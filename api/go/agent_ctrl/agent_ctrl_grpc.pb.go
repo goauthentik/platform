@@ -23,6 +23,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	AgentCtrl_ListProfiles_FullMethodName   = "/agent_ctrl.AgentCtrl/ListProfiles"
 	AgentCtrl_Setup_FullMethodName          = "/agent_ctrl.AgentCtrl/Setup"
+	AgentCtrl_PrepareDpopKey_FullMethodName = "/agent_ctrl.AgentCtrl/PrepareDpopKey"
 	AgentCtrl_SwitchProfile_FullMethodName  = "/agent_ctrl.AgentCtrl/SwitchProfile"
 	AgentCtrl_CurrentProfile_FullMethodName = "/agent_ctrl.AgentCtrl/CurrentProfile"
 	AgentCtrl_DeleteProfile_FullMethodName  = "/agent_ctrl.AgentCtrl/DeleteProfile"
@@ -34,6 +35,7 @@ const (
 type AgentCtrlClient interface {
 	ListProfiles(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*ListProfilesResponse, error)
 	Setup(ctx context.Context, in *SetupRequest, opts ...grpc.CallOption) (*SetupResponse, error)
+	PrepareDpopKey(ctx context.Context, in *PrepareDpopKeyRequest, opts ...grpc.CallOption) (*PrepareDpopKeyResponse, error)
 	SwitchProfile(ctx context.Context, in *agent.RequestHeader, opts ...grpc.CallOption) (*agent.ResponseHeader, error)
 	CurrentProfile(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*CurrentProfileResponse, error)
 	DeleteProfile(ctx context.Context, in *agent.RequestHeader, opts ...grpc.CallOption) (*agent.ResponseHeader, error)
@@ -61,6 +63,16 @@ func (c *agentCtrlClient) Setup(ctx context.Context, in *SetupRequest, opts ...g
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetupResponse)
 	err := c.cc.Invoke(ctx, AgentCtrl_Setup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentCtrlClient) PrepareDpopKey(ctx context.Context, in *PrepareDpopKeyRequest, opts ...grpc.CallOption) (*PrepareDpopKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PrepareDpopKeyResponse)
+	err := c.cc.Invoke(ctx, AgentCtrl_PrepareDpopKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +115,7 @@ func (c *agentCtrlClient) DeleteProfile(ctx context.Context, in *agent.RequestHe
 type AgentCtrlServer interface {
 	ListProfiles(context.Context, *emptypb.Empty) (*ListProfilesResponse, error)
 	Setup(context.Context, *SetupRequest) (*SetupResponse, error)
+	PrepareDpopKey(context.Context, *PrepareDpopKeyRequest) (*PrepareDpopKeyResponse, error)
 	SwitchProfile(context.Context, *agent.RequestHeader) (*agent.ResponseHeader, error)
 	CurrentProfile(context.Context, *emptypb.Empty) (*CurrentProfileResponse, error)
 	DeleteProfile(context.Context, *agent.RequestHeader) (*agent.ResponseHeader, error)
@@ -121,6 +134,9 @@ func (UnimplementedAgentCtrlServer) ListProfiles(context.Context, *emptypb.Empty
 }
 func (UnimplementedAgentCtrlServer) Setup(context.Context, *SetupRequest) (*SetupResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Setup not implemented")
+}
+func (UnimplementedAgentCtrlServer) PrepareDpopKey(context.Context, *PrepareDpopKeyRequest) (*PrepareDpopKeyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PrepareDpopKey not implemented")
 }
 func (UnimplementedAgentCtrlServer) SwitchProfile(context.Context, *agent.RequestHeader) (*agent.ResponseHeader, error) {
 	return nil, status.Error(codes.Unimplemented, "method SwitchProfile not implemented")
@@ -184,6 +200,24 @@ func _AgentCtrl_Setup_Handler(srv interface{}, ctx context.Context, dec func(int
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentCtrlServer).Setup(ctx, req.(*SetupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentCtrl_PrepareDpopKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PrepareDpopKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentCtrlServer).PrepareDpopKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentCtrl_PrepareDpopKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentCtrlServer).PrepareDpopKey(ctx, req.(*PrepareDpopKeyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -256,6 +290,10 @@ var AgentCtrl_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Setup",
 			Handler:    _AgentCtrl_Setup_Handler,
+		},
+		{
+			MethodName: "PrepareDpopKey",
+			Handler:    _AgentCtrl_PrepareDpopKey_Handler,
 		},
 		{
 			MethodName: "SwitchProfile",

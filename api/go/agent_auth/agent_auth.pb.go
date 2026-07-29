@@ -638,6 +638,131 @@ func (x *AuthorizeResponse) GetSignature() []byte {
 	return nil
 }
 
+// Signs an RFC 9449 DPoP proof for a request using the calling profile's DPoP
+// key. The key itself (which may be hardware-backed and non-exportable) never
+// leaves ak-agent; only the resulting signed proof is returned.
+type SignDpopProofRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Header *agent.RequestHeader   `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	Htm    string                 `protobuf:"bytes,2,opt,name=htm,proto3" json:"htm,omitempty"`
+	Htu    string                 `protobuf:"bytes,3,opt,name=htu,proto3" json:"htu,omitempty"`
+	// Set only for authorization_code/device_code exchanges (c_s256 over the
+	// raw code); omitted for refresh_token proofs.
+	CodeForCS256  *string `protobuf:"bytes,4,opt,name=code_for_c_s256,json=codeForCS256,proto3,oneof" json:"code_for_c_s256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignDpopProofRequest) Reset() {
+	*x = SignDpopProofRequest{}
+	mi := &file_agent_auth_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignDpopProofRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignDpopProofRequest) ProtoMessage() {}
+
+func (x *SignDpopProofRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_auth_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignDpopProofRequest.ProtoReflect.Descriptor instead.
+func (*SignDpopProofRequest) Descriptor() ([]byte, []int) {
+	return file_agent_auth_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SignDpopProofRequest) GetHeader() *agent.RequestHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+func (x *SignDpopProofRequest) GetHtm() string {
+	if x != nil {
+		return x.Htm
+	}
+	return ""
+}
+
+func (x *SignDpopProofRequest) GetHtu() string {
+	if x != nil {
+		return x.Htu
+	}
+	return ""
+}
+
+func (x *SignDpopProofRequest) GetCodeForCS256() string {
+	if x != nil && x.CodeForCS256 != nil {
+		return *x.CodeForCS256
+	}
+	return ""
+}
+
+type SignDpopProofResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Header        *agent.ResponseHeader  `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	Proof         string                 `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignDpopProofResponse) Reset() {
+	*x = SignDpopProofResponse{}
+	mi := &file_agent_auth_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignDpopProofResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignDpopProofResponse) ProtoMessage() {}
+
+func (x *SignDpopProofResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_auth_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignDpopProofResponse.ProtoReflect.Descriptor instead.
+func (*SignDpopProofResponse) Descriptor() ([]byte, []int) {
+	return file_agent_auth_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SignDpopProofResponse) GetHeader() *agent.ResponseHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+func (x *SignDpopProofResponse) GetProof() string {
+	if x != nil {
+		return x.Proof
+	}
+	return ""
+}
+
 var File_agent_auth_proto protoreflect.FileDescriptor
 
 const file_agent_auth_proto_rawDesc = "" +
@@ -694,12 +819,22 @@ const file_agent_auth_proto_rawDesc = "" +
 	"\acommand\x18\x03 \x01(\tR\acommand\"`\n" +
 	"\x11AuthorizeResponse\x12-\n" +
 	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\fR\tsignature2\xc8\x02\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature\"\xa8\x01\n" +
+	"\x14SignDpopProofRequest\x12,\n" +
+	"\x06header\x18\x01 \x01(\v2\x14.agent.RequestHeaderR\x06header\x12\x10\n" +
+	"\x03htm\x18\x02 \x01(\tR\x03htm\x12\x10\n" +
+	"\x03htu\x18\x03 \x01(\tR\x03htu\x12*\n" +
+	"\x0fcode_for_c_s256\x18\x04 \x01(\tH\x00R\fcodeForCS256\x88\x01\x01B\x12\n" +
+	"\x10_code_for_c_s256\"\\\n" +
+	"\x15SignDpopProofResponse\x12-\n" +
+	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\x12\x14\n" +
+	"\x05proof\x18\x02 \x01(\tR\x05proof2\x9e\x03\n" +
 	"\tAgentAuth\x12?\n" +
 	"\x06WhoAmI\x12\x19.agent_auth.WhoAmIRequest\x1a\x1a.agent_auth.WhoAmIResponse\x12T\n" +
 	"\x0fGetCurrentToken\x12\x1f.agent_auth.CurrentTokenRequest\x1a .agent_auth.CurrentTokenResponse\x12Z\n" +
 	"\x13CachedTokenExchange\x12 .agent_auth.TokenExchangeRequest\x1a!.agent_auth.TokenExchangeResponse\x12H\n" +
-	"\tAuthorize\x12\x1c.agent_auth.AuthorizeRequest\x1a\x1d.agent_auth.AuthorizeResponseB\x03\xba\x02\x00b\x06proto3"
+	"\tAuthorize\x12\x1c.agent_auth.AuthorizeRequest\x1a\x1d.agent_auth.AuthorizeResponse\x12T\n" +
+	"\rSignDpopProof\x12 .agent_auth.SignDpopProofRequest\x1a!.agent_auth.SignDpopProofResponseB\x03\xba\x02\x00b\x06proto3"
 
 var (
 	file_agent_auth_proto_rawDescOnce sync.Once
@@ -714,7 +849,7 @@ func file_agent_auth_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agent_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_agent_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_agent_auth_proto_goTypes = []any{
 	(CurrentTokenRequest_Type)(0), // 0: agent_auth.CurrentTokenRequest.Type
 	(*WhoAmIRequest)(nil),         // 1: agent_auth.WhoAmIRequest
@@ -726,35 +861,41 @@ var file_agent_auth_proto_goTypes = []any{
 	(*AuthorizeRequest)(nil),      // 7: agent_auth.AuthorizeRequest
 	(*AuthorizeContext)(nil),      // 8: agent_auth.AuthorizeContext
 	(*AuthorizeResponse)(nil),     // 9: agent_auth.AuthorizeResponse
-	(*agent.RequestHeader)(nil),   // 10: agent.RequestHeader
-	(*agent.ResponseHeader)(nil),  // 11: agent.ResponseHeader
-	(*agent.Token)(nil),           // 12: agent.Token
+	(*SignDpopProofRequest)(nil),  // 10: agent_auth.SignDpopProofRequest
+	(*SignDpopProofResponse)(nil), // 11: agent_auth.SignDpopProofResponse
+	(*agent.RequestHeader)(nil),   // 12: agent.RequestHeader
+	(*agent.ResponseHeader)(nil),  // 13: agent.ResponseHeader
+	(*agent.Token)(nil),           // 14: agent.Token
 }
 var file_agent_auth_proto_depIdxs = []int32{
-	10, // 0: agent_auth.WhoAmIRequest.header:type_name -> agent.RequestHeader
-	11, // 1: agent_auth.WhoAmIResponse.header:type_name -> agent.ResponseHeader
-	10, // 2: agent_auth.CurrentTokenRequest.header:type_name -> agent.RequestHeader
+	12, // 0: agent_auth.WhoAmIRequest.header:type_name -> agent.RequestHeader
+	13, // 1: agent_auth.WhoAmIResponse.header:type_name -> agent.ResponseHeader
+	12, // 2: agent_auth.CurrentTokenRequest.header:type_name -> agent.RequestHeader
 	0,  // 3: agent_auth.CurrentTokenRequest.type:type_name -> agent_auth.CurrentTokenRequest.Type
-	11, // 4: agent_auth.CurrentTokenResponse.header:type_name -> agent.ResponseHeader
-	12, // 5: agent_auth.CurrentTokenResponse.token:type_name -> agent.Token
-	10, // 6: agent_auth.TokenExchangeRequest.header:type_name -> agent.RequestHeader
-	11, // 7: agent_auth.TokenExchangeResponse.header:type_name -> agent.ResponseHeader
-	10, // 8: agent_auth.AuthorizeRequest.header:type_name -> agent.RequestHeader
+	13, // 4: agent_auth.CurrentTokenResponse.header:type_name -> agent.ResponseHeader
+	14, // 5: agent_auth.CurrentTokenResponse.token:type_name -> agent.Token
+	12, // 6: agent_auth.TokenExchangeRequest.header:type_name -> agent.RequestHeader
+	13, // 7: agent_auth.TokenExchangeResponse.header:type_name -> agent.ResponseHeader
+	12, // 8: agent_auth.AuthorizeRequest.header:type_name -> agent.RequestHeader
 	8,  // 9: agent_auth.AuthorizeRequest.context:type_name -> agent_auth.AuthorizeContext
-	11, // 10: agent_auth.AuthorizeResponse.header:type_name -> agent.ResponseHeader
-	1,  // 11: agent_auth.AgentAuth.WhoAmI:input_type -> agent_auth.WhoAmIRequest
-	3,  // 12: agent_auth.AgentAuth.GetCurrentToken:input_type -> agent_auth.CurrentTokenRequest
-	5,  // 13: agent_auth.AgentAuth.CachedTokenExchange:input_type -> agent_auth.TokenExchangeRequest
-	7,  // 14: agent_auth.AgentAuth.Authorize:input_type -> agent_auth.AuthorizeRequest
-	2,  // 15: agent_auth.AgentAuth.WhoAmI:output_type -> agent_auth.WhoAmIResponse
-	4,  // 16: agent_auth.AgentAuth.GetCurrentToken:output_type -> agent_auth.CurrentTokenResponse
-	6,  // 17: agent_auth.AgentAuth.CachedTokenExchange:output_type -> agent_auth.TokenExchangeResponse
-	9,  // 18: agent_auth.AgentAuth.Authorize:output_type -> agent_auth.AuthorizeResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	13, // 10: agent_auth.AuthorizeResponse.header:type_name -> agent.ResponseHeader
+	12, // 11: agent_auth.SignDpopProofRequest.header:type_name -> agent.RequestHeader
+	13, // 12: agent_auth.SignDpopProofResponse.header:type_name -> agent.ResponseHeader
+	1,  // 13: agent_auth.AgentAuth.WhoAmI:input_type -> agent_auth.WhoAmIRequest
+	3,  // 14: agent_auth.AgentAuth.GetCurrentToken:input_type -> agent_auth.CurrentTokenRequest
+	5,  // 15: agent_auth.AgentAuth.CachedTokenExchange:input_type -> agent_auth.TokenExchangeRequest
+	7,  // 16: agent_auth.AgentAuth.Authorize:input_type -> agent_auth.AuthorizeRequest
+	10, // 17: agent_auth.AgentAuth.SignDpopProof:input_type -> agent_auth.SignDpopProofRequest
+	2,  // 18: agent_auth.AgentAuth.WhoAmI:output_type -> agent_auth.WhoAmIResponse
+	4,  // 19: agent_auth.AgentAuth.GetCurrentToken:output_type -> agent_auth.CurrentTokenResponse
+	6,  // 20: agent_auth.AgentAuth.CachedTokenExchange:output_type -> agent_auth.TokenExchangeResponse
+	9,  // 21: agent_auth.AgentAuth.Authorize:output_type -> agent_auth.AuthorizeResponse
+	11, // 22: agent_auth.AgentAuth.SignDpopProof:output_type -> agent_auth.SignDpopProofResponse
+	18, // [18:23] is the sub-list for method output_type
+	13, // [13:18] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_agent_auth_proto_init() }
@@ -764,13 +905,14 @@ func file_agent_auth_proto_init() {
 	}
 	file_agent_auth_proto_msgTypes[4].OneofWrappers = []any{}
 	file_agent_auth_proto_msgTypes[6].OneofWrappers = []any{}
+	file_agent_auth_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_auth_proto_rawDesc), len(file_agent_auth_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

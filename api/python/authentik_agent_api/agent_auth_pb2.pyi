@@ -109,3 +109,23 @@ class AuthorizeResponse(_message.Message):
     header: _agent_pb2.ResponseHeader
     signature: bytes
     def __init__(self, header: _Optional[_Union[_agent_pb2.ResponseHeader, _Mapping]] = ..., signature: _Optional[bytes] = ...) -> None: ...
+
+class SignDpopProofRequest(_message.Message):
+    __slots__ = ("header", "htm", "htu", "code_for_c_s256")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    HTM_FIELD_NUMBER: _ClassVar[int]
+    HTU_FIELD_NUMBER: _ClassVar[int]
+    CODE_FOR_C_S256_FIELD_NUMBER: _ClassVar[int]
+    header: _agent_pb2.RequestHeader
+    htm: str
+    htu: str
+    code_for_c_s256: str
+    def __init__(self, header: _Optional[_Union[_agent_pb2.RequestHeader, _Mapping]] = ..., htm: _Optional[str] = ..., htu: _Optional[str] = ..., code_for_c_s256: _Optional[str] = ...) -> None: ...
+
+class SignDpopProofResponse(_message.Message):
+    __slots__ = ("header", "proof")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    PROOF_FIELD_NUMBER: _ClassVar[int]
+    header: _agent_pb2.ResponseHeader
+    proof: str
+    def __init__(self, header: _Optional[_Union[_agent_pb2.ResponseHeader, _Mapping]] = ..., proof: _Optional[str] = ...) -> None: ...

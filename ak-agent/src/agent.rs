@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
 use ak_platform::{
+    dpop::{
+        DpopKeyPair, DpopSigner, LocalDpopProver,
+        hardware::{HardwareKeyError, HardwareSigningKey},
+    },
     events::EventBus,
     generated::agent_ctrl::{Profile, ProfileStatus},
     paths::xdg_config_path,
@@ -13,12 +17,12 @@ use ak_platform_authz::{
     sys::{self, AuthorizationRequest},
 };
 use authentik_client::{apis::core_api::core_users_me_retrieve, models::SessionUser};
-use eyre::{OptionExt as _, Result, WrapErr as _, bail};
+use eyre::{OptionExt as _, Result, WrapErr as _, bail, eyre};
 use url::Url;
 use waitgroup::WaitGroup;
 
 use crate::{
-    config::{ConfigV1, ConfigV1Profile, Settings, SettingsView},
+    config::{ConfigV1, ConfigV1Profile, DpopKeyBackend, Settings, SettingsView},
     grpc::AgentGRPCServer,
     ssh::AgentSSHServer,
     token::global::GlobalTokenManager,
@@ -104,6 +108,15 @@ impl Agent {
         // Checked again when saving; this only spares a login that can't be saved.
         let rules = self.settings().await.profile_management;
         rules.check_url(&authentik_url)?;
+        let (signer, _) = self
+            .prepare_dpop_key(
+                name,
+                authentik_url.clone(),
+                app_slug.clone(),
+                client_id.clone(),
+            )
+            .await
+            .wrap_err("failed to prepare DPoP key")?;
         let prof = setup::setup(
             setup::Options {
                 authentik_url: Url::parse(&authentik_url).wrap_err("invalid authentik URL")?,
@@ -111,6 +124,10 @@ impl Agent {
                 client_id: client_id.clone(),
                 user_agent: ak_meta::user_agent(),
                 require_dpop: rules.require_dpop.unwrap_or(false),
+            },
+            setup::DpopKey {
+                jkt: signer.thumbprint()?,
+                prover: &LocalDpopProver(&signer),
             },
             on_url,
         )
@@ -121,14 +138,8 @@ impl Agent {
         };
         self.setup_profile(
             name,
-            ConfigV1Profile::from_tokens(
-                authentik_url,
-                app_slug,
-                client_id,
-                at,
-                rt,
-                prof.dpop_private_key_pem.unwrap_or_default(),
-            ),
+            ConfigV1Profile::from_tokens(authentik_url, app_slug, client_id, at, rt),
+            prof.dpop_bound,
         )
         .await
         .wrap_err("failed to save profile")
@@ -186,10 +197,103 @@ impl Agent {
         })
     }
 
-    /// Store a new profile, activate it if no profile is active yet and wait for its token manager.
-    pub async fn setup_profile(&self, name: &str, profile: ConfigV1Profile) -> Result<()> {
+    /// Establish (generating if needed) the `DPoP` key for a profile before the
+    /// device flow starts, since its thumbprint must ride the initial
+    /// device-authorization request. Creates the profile if it doesn't exist
+    /// yet. Returns the signer and whether it is hardware-backed.
+    pub async fn prepare_dpop_key(
+        &self,
+        name: &str,
+        authentik_url: String,
+        app_slug: String,
+        client_id: String,
+    ) -> Result<(DpopSigner, bool)> {
+        let software = || -> Result<_> {
+            let kp = DpopKeyPair::generate();
+            let pem = kp.to_pkcs8_pem()?;
+            Ok((
+                DpopSigner::Software(kp),
+                DpopKeyBackend::Software,
+                pem,
+                false,
+            ))
+        };
+        let (signer, dpop_key_backend, dpop_private_key, hardware_backed) =
+            match HardwareSigningKey::open_or_generate(name) {
+                Ok(hw) => (
+                    DpopSigner::Hardware(hw),
+                    DpopKeyBackend::Hardware,
+                    String::new(),
+                    true,
+                ),
+                Err(HardwareKeyError::NotAvailable) => {
+                    tracing::info!(
+                        profile = name,
+                        "no hardware key storage available on this device, using a software DPoP \
+                         key"
+                    );
+                    software()?
+                }
+                Err(HardwareKeyError::Other(e)) => {
+                    tracing::warn!(
+                        profile = name,
+                        error = %e,
+                        "hardware DPoP key generation failed, falling back to a software key"
+                    );
+                    software()?
+                }
+            };
+
         {
             let mut cfg = self.cfg.write().await;
+            cfg.settings
+                .effective()
+                .profile_management
+                .check_url(&authentik_url)?;
+            let profile = cfg.profiles.entry(name.to_owned()).or_insert_with(|| {
+                ConfigV1Profile::from_tokens(
+                    authentik_url.clone(),
+                    app_slug.clone(),
+                    client_id.clone(),
+                    String::new(),
+                    String::new(),
+                )
+            });
+            profile.authentik_url = authentik_url;
+            profile.app_slug = app_slug;
+            profile.client_id = client_id;
+            profile.dpop_key_backend = dpop_key_backend;
+            profile.set_dpop_private_key(&dpop_private_key);
+        }
+        self.cfg.save().await?;
+        tracing::info!(
+            profile = name,
+            hardware_backed,
+            "prepared DPoP key for profile"
+        );
+        Ok((signer, hardware_backed))
+    }
+
+    /// Store a new profile, activate it if no profile is active yet and wait for its token manager.
+    /// With `dpop_bound`, the key from a prior [`Self::prepare_dpop_key`] is carried over;
+    /// otherwise the profile is stored without a `DPoP` key.
+    pub async fn setup_profile(
+        &self,
+        name: &str,
+        mut profile: ConfigV1Profile,
+        dpop_bound: bool,
+    ) -> Result<()> {
+        {
+            let mut cfg = self.cfg.write().await;
+            if dpop_bound {
+                let prepared = cfg
+                    .profiles
+                    .get(name)
+                    .filter(|p| p.dpop_enabled())
+                    .ok_or_else(|| eyre!("no DPoP key prepared for profile '{name}'"))?;
+                profile.dpop_key_backend = prepared.dpop_key_backend;
+                profile.set_dpop_private_key(&prepared.dpop_private_key());
+            }
             let rules = cfg.settings.effective().profile_management;
             rules.check_url(&profile.authentik_url)?;
             rules.check_dpop(profile.dpop_enabled())?;

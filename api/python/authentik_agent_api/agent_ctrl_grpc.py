@@ -26,6 +26,10 @@ class AgentCtrlBase(abc.ABC):
         pass
 
     @abc.abstractmethod
+    async def PrepareDpopKey(self, stream: 'grpclib.server.Stream[agent_ctrl_pb2.PrepareDpopKeyRequest, agent_ctrl_pb2.PrepareDpopKeyResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
     async def SwitchProfile(self, stream: 'grpclib.server.Stream[agent_pb2.RequestHeader, agent_pb2.ResponseHeader]') -> None:
         pass
 
@@ -50,6 +54,12 @@ class AgentCtrlBase(abc.ABC):
                 grpclib.const.Cardinality.UNARY_UNARY,
                 agent_ctrl_pb2.SetupRequest,
                 agent_ctrl_pb2.SetupResponse,
+            ),
+            '/agent_ctrl.AgentCtrl/PrepareDpopKey': grpclib.const.Handler(
+                self.PrepareDpopKey,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                agent_ctrl_pb2.PrepareDpopKeyRequest,
+                agent_ctrl_pb2.PrepareDpopKeyResponse,
             ),
             '/agent_ctrl.AgentCtrl/SwitchProfile': grpclib.const.Handler(
                 self.SwitchProfile,
@@ -86,6 +96,12 @@ class AgentCtrlStub:
             '/agent_ctrl.AgentCtrl/Setup',
             agent_ctrl_pb2.SetupRequest,
             agent_ctrl_pb2.SetupResponse,
+        )
+        self.PrepareDpopKey = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/agent_ctrl.AgentCtrl/PrepareDpopKey',
+            agent_ctrl_pb2.PrepareDpopKeyRequest,
+            agent_ctrl_pb2.PrepareDpopKeyResponse,
         )
         self.SwitchProfile = grpclib.client.UnaryUnaryMethod(
             channel,

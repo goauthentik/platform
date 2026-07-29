@@ -1,9 +1,12 @@
 use std::env;
 
 use ak_platform::{
+    client::user::AnyService,
+    dpop::DpopProver,
     generated::{
         agent::RequestHeader,
-        agent_ctrl::{ProfileStatus, SetupRequest},
+        agent_auth::{SignDpopProofRequest, agent_auth_client::AgentAuthClient},
+        agent_ctrl::{PrepareDpopKeyRequest, ProfileStatus, SetupRequest},
     },
     grpc::assert_response_valid,
     setup::{
@@ -88,6 +91,34 @@ pub async fn list_profiles(app: App, check: bool) -> Result<()> {
     Ok(())
 }
 
+/// Signs `DPoP` proofs by asking ak-agent over gRPC: ak-cli never holds the
+/// profile's `DPoP` key itself (it may be hardware-backed and non-exportable).
+struct RpcDpopProver {
+    auth: AgentAuthClient<AnyService>,
+    profile_name: String,
+}
+
+#[tonic::async_trait]
+impl DpopProver for RpcDpopProver {
+    async fn prove(&self, htm: &str, htu: &str, code_for_c_s256: Option<&str>) -> Result<String> {
+        let res = self
+            .auth
+            .clone()
+            .sign_dpop_proof(SignDpopProofRequest {
+                header: Some(RequestHeader {
+                    profile: self.profile_name.clone(),
+                }),
+                htm: htm.to_owned(),
+                htu: htu.to_owned(),
+                code_for_c_s256: code_for_c_s256.map(str::to_owned),
+            })
+            .await
+            .wrap_err("failed to sign `DPoP` proof")?
+            .into_inner();
+        Ok(res.proof)
+    }
+}
+
 #[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn setup(
     mut app: App,
@@ -97,13 +128,35 @@ pub async fn setup(
 ) -> Result<()> {
     let access_token: String;
     let refresh_token: String;
-    let mut dpop_private_key = String::new();
+    let mut dpop_bound = false;
     if let Ok(at) = env::var("AK_CLI_ACCESS_TOKEN")
         && let Ok(rt) = env::var("AK_CLI_REFRESH_TOKEN")
     {
         access_token = at;
         refresh_token = rt;
     } else {
+        let profile_name = app.args.profile.clone().unwrap_or(app.profile().await);
+        let agent = app.clone().user().await?;
+        let key = agent
+            .clone()
+            .ctrl()
+            .prepare_dpop_key(PrepareDpopKeyRequest {
+                header: Some(RequestHeader {
+                    profile: profile_name.clone(),
+                }),
+                authentik_url: authentik_url.to_owned(),
+                app_slug: app_slug.to_owned(),
+                client_id: client_id.to_owned(),
+            })
+            .await
+            .wrap_err("failed to prepare DPoP key")?
+            .into_inner();
+        assert_response_valid(key.header)?;
+        tracing::debug!(hardware_backed = key.hardware_backed, "prepared DPoP key");
+        let prover = RpcDpopProver {
+            auth: agent.auth(),
+            profile_name,
+        };
         let prof = setup::setup(
             setup::Options {
                 authentik_url: Url::parse(authentik_url).wrap_err("invalid authentik URL")?,
@@ -112,6 +165,10 @@ pub async fn setup(
                 user_agent: ak_meta::user_agent(),
                 // The agent enforces its policy when the profile is saved.
                 require_dpop: false,
+            },
+            setup::DpopKey {
+                jkt: key.dpop_jkt,
+                prover: &prover,
             },
             |url| {
                 if let Err(e) = open::that(url.to_string()) {
@@ -139,9 +196,7 @@ pub async fn setup(
         } else {
             bail!("Device-flow setup did not return access/refresh token");
         }
-        if let Some(key) = prof.dpop_private_key_pem {
-            dpop_private_key = key;
-        }
+        dpop_bound = prof.dpop_bound;
     }
 
     let res = app
@@ -158,7 +213,7 @@ pub async fn setup(
             client_id: client_id.to_owned(),
             access_token: access_token.clone(),
             refresh_token: refresh_token.clone(),
-            dpop_private_key,
+            dpop_bound,
         })
         .await
         .wrap_err("failed to register profile with agent")?

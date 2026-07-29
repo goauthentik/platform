@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt::Debug};
 
 use ak_meta::user_agent;
 use ak_platform::{
-    dpop::DpopKeyPair,
+    dpop::{DpopKeyPair, DpopSigner, hardware::HardwareSigningKey},
     http::client_builder,
     log::{LevelFilter, set_log_level},
     paths::DEFAULT_PROFILE,
@@ -17,6 +17,15 @@ use serde::{Deserialize, Serialize};
 pub mod policy;
 pub mod settings;
 pub use settings::{Settings, SettingsView, SshFallbackAgentConfig};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DpopKeyBackend {
+    #[default]
+    None,
+    Software,
+    Hardware,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigV1 {
@@ -54,16 +63,22 @@ pub struct ConfigV1Profile {
     pub fallback_access_token: String,
     #[serde(rename = "refresh_token")]
     pub fallback_refresh_token: String,
-    // Empty string if this profile is not DPoP key-bound.
+    // Empty string unless dpop_key_backend == Software.
     #[serde(rename = "dpop_private_key", default)]
     pub fallback_dpop_private_key: String,
+    // Which key backend (if any) this profile's DPoP proofs are signed with.
+    // Plain, non-secret — stored directly in the config JSON, not the keyring.
+    #[serde(default)]
+    pub dpop_key_backend: DpopKeyBackend,
 
     // Not saved to JSON, loaded from keychain
     #[serde(skip)]
     access_token: String,
     #[serde(skip)]
     refresh_token: String,
-    // PKCS#8 PEM; empty string if this profile is not DPoP key-bound.
+    // PKCS#8 PEM; only meaningful when dpop_key_backend == Software. A
+    // Hardware-backed key has no material to store here — the enclave itself
+    // durably persists it, addressable again via (app_name, profile_name).
     #[serde(skip)]
     dpop_private_key: String,
 
@@ -85,6 +100,7 @@ impl Debug for ConfigV1Profile {
                 "fallback_dpop_private_key",
                 &self.fallback_dpop_private_key.len(),
             )
+            .field("dpop_key_backend", &self.dpop_key_backend)
             .field("access_token", &self.access_token.len())
             .field("refresh_token", &self.refresh_token.len())
             .field("dpop_private_key", &self.dpop_private_key.len())
@@ -94,13 +110,16 @@ impl Debug for ConfigV1Profile {
 }
 
 impl ConfigV1Profile {
+    /// Builds a fresh, non-`DPoP` profile. Profiles that use a `DPoP` key are
+    /// created ahead of time by the `PrepareDpopKey` RPC (see
+    /// `grpc/agent_ctrl.rs::prepare_dpop_key`); `Setup` only fills in tokens
+    /// onto that existing entry, preserving its `dpop_key_backend`.
     pub fn from_tokens(
         authentik_url: String,
         app_slug: String,
         client_id: String,
         access_token: String,
         refresh_token: String,
-        dpop_private_key: String,
     ) -> Self {
         let mut profile = Self {
             authentik_url,
@@ -111,9 +130,10 @@ impl ConfigV1Profile {
             fallback_access_token: String::new(),
             fallback_refresh_token: String::new(),
             fallback_dpop_private_key: String::new(),
+            dpop_key_backend: DpopKeyBackend::None,
             access_token,
             refresh_token,
-            dpop_private_key,
+            dpop_private_key: String::new(),
             http_client: None,
         };
         profile.update_username();
@@ -144,17 +164,36 @@ impl ConfigV1Profile {
         t.clone_into(&mut self.refresh_token);
     }
 
-    /// Whether this profile has a `DPoP` keypair bound to it.
-    pub fn dpop_enabled(&self) -> bool {
-        !self.dpop_private_key.is_empty()
+    pub fn dpop_private_key(&self) -> String {
+        self.dpop_private_key.clone()
     }
 
-    /// The profile's `DPoP` keypair, if it has one.
-    pub fn dpop_keypair(&self) -> Result<Option<DpopKeyPair>> {
-        if self.dpop_private_key.is_empty() {
-            return Ok(None);
+    /// Sets the profile's stored `DPoP` private-key material. Only meaningful
+    /// for `DpopKeyBackend::Software` — pass an empty string for `None`/`Hardware`.
+    pub fn set_dpop_private_key(&mut self, t: &str) {
+        t.clone_into(&mut self.dpop_private_key);
+    }
+
+    /// Whether this profile has a `DPoP` key bound to it.
+    pub fn dpop_enabled(&self) -> bool {
+        self.dpop_key_backend != DpopKeyBackend::None
+    }
+
+    /// The profile's `DPoP` signer, if it has one. `profile_name` is the
+    /// caller's own key into `ConfigV1::profiles` (not stored redundantly on
+    /// `ConfigV1Profile` itself) — for a hardware-backed profile it doubles as
+    /// the enclave key label, so it must be the exact same name used when the
+    /// key was created via `PrepareDpopKey`.
+    pub fn dpop_signer(&self, profile_name: &str) -> Result<Option<DpopSigner>> {
+        match self.dpop_key_backend {
+            DpopKeyBackend::None => Ok(None),
+            DpopKeyBackend::Software => Ok(Some(DpopSigner::Software(
+                DpopKeyPair::from_pkcs8_pem(&self.dpop_private_key)?,
+            ))),
+            DpopKeyBackend::Hardware => Ok(Some(DpopSigner::Hardware(
+                HardwareSigningKey::open_or_generate(profile_name)?,
+            ))),
         }
-        Ok(Some(DpopKeyPair::from_pkcs8_pem(&self.dpop_private_key)?))
     }
 
     pub fn http_client(mut self) -> Result<Client> {
@@ -269,6 +308,10 @@ impl Config for ConfigV1 {
                     val.dpop_private_key = fallback(&val.fallback_dpop_private_key);
                 }
                 Err(e) => return Err(e.into()),
+            }
+            // Profiles saved before `dpop_key_backend` existed only had software keys.
+            if val.dpop_key_backend == DpopKeyBackend::None && !val.dpop_private_key.is_empty() {
+                val.dpop_key_backend = DpopKeyBackend::Software;
             }
         }
         Ok(())
