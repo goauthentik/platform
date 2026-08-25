@@ -18,7 +18,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
         with:
-          pattern: authentik_{macos-26_{ak-agent-desktop,ak-cli,ak-sysd,ak-browser-support},xcode-27_psso}
+          pattern: authentik_{macos-26_{ak-agent-desktop,ak-cli,ak-sysd,ak-sysd-ctrl-relay,ak-browser-support},xcode-27_psso}
           path: bin/
           merge-multiple: true
       - run: tar -xf bin/psso.tar -C bin && rm bin/psso.tar

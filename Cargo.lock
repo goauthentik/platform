@@ -490,6 +490,7 @@ dependencies = [
  "notify",
  "oauth2",
  "objc2",
+ "objc2-foundation",
  "oslog",
  "p256",
  "pbjson",
@@ -681,8 +682,10 @@ dependencies = [
 name = "ak-sysd-ctrl-relay"
 version = "0.75.0"
 dependencies = [
+ "ak-meta",
  "ak-platform",
  "eyre",
+ "sentry",
  "tokio",
  "tracing",
 ]

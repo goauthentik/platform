@@ -59,6 +59,7 @@ oslog = "0.2.0"
 # talk raw XPC — no maintained high-level binding exists for either, so both
 # go through objc2's `msg_send!`/blocks directly.
 objc2 = "0.6"
+objc2-foundation = "0.3"
 block2 = "0.6"
 
 [target.'cfg(unix)'.dependencies]
@@ -71,13 +72,13 @@ tokio = { workspace = true, features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
 eventlog = "0.4.0"
+# SDDL literals for the named-pipe DACLs in `net::server`; must stay on the
+# same major as the `widestring` re-exported through `interprocess`.
+widestring = "1"
 # `net::elevate::windows` builds a locked-down rendezvous pipe and launches
 # the CTRL relay helper elevated.
 tokio = { workspace = true, features = ["net"] }
 windows = { workspace = true }
-# SDDL literals for the named-pipe DACLs in `net::server`; must stay on the same
-# major as the `widestring` re-exported through `interprocess`.
-widestring = "1"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "io-util", "time"] }
