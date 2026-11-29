@@ -285,7 +285,7 @@ impl Vm {
         })
     }
 
-    pub async fn delete(self) -> Result<()> {
+    pub async fn delete(&self) -> Result<()> {
         // Fails if already stopped (e.g. after `publish`), which is fine.
         let _ = self.stop(true).await;
         let op = instances_api::instance_delete(&self.cfg, &self.name, None).await?;

@@ -267,13 +267,52 @@ pub async fn exec_command(
     cmd: &str,
     env_vars: &[(&str, &str)],
 ) -> Result<(i64, String)> {
-    tm.exec(cmd, env_vars).await
+    if !is_ci() {
+        tracing::info!("[exec] {}", cmd);
+    }
+    // Every exec reports coverage, including the PAM/NSS modules it loads.
+    let profile = format!("{}/default_%m_%p.profraw", test_machine::PROFILE_DIR);
+    let mut env_vars = env_vars.to_vec();
+    env_vars.push(("LLVM_PROFILE_FILE", &profile));
+    let (exit_code, stdout_str, stderr_str) = tm
+        .vm
+        .exec(cmd, &env_vars)
+        .await
+        .wrap_err(format!("exec failed: '{}'", cmd))?;
+
+    if is_ci() {
+        eprintln!("::group::{cmd} (Exit code {exit_code})");
+    } else {
+        tracing::info!("[exec] {} exit={}", cmd, exit_code);
+    }
+    stdout_str
+        .lines()
+        .for_each(|l| tracing::info!("[stdout] {}", l));
+    stderr_str
+        .lines()
+        .for_each(|l| tracing::warn!("[stderr] {}", l));
+
+    if is_ci() {
+        eprintln!("::endgroup::");
+    }
+    let output = format!("{}{}", stdout_str, stderr_str);
+
+    Ok((exit_code, output))
 }
 
-/// Executes a shell command in the test machine, returning its output or an
-/// error on non-zero exit code.
+/// Executes a shell command in the test machine, returning its output or an error on
+/// non-zero exit code.
 pub async fn must_exec(tm: &TestMachine, cmd: &str, env_vars: &[(&str, &str)]) -> Result<String> {
-    tm.must_exec(cmd, env_vars).await
+    let (exit_code, output) = exec_command(tm, cmd, env_vars).await?;
+    if exit_code != 0 {
+        bail!(
+            "command '{}' exited with code {}: {}",
+            cmd,
+            exit_code,
+            output
+        );
+    }
+    Ok(output)
 }
 
 /// Fails if the kernel logged an AppArmor denial for an authentik path
