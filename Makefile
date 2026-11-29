@@ -141,8 +141,9 @@ test-e2e-ci:
 	$(call cargo_test,ak-platform-e2e -E 'not binary(pkg)')
 
 # Installs the packages on fresh distro images; no coverage, nothing instrumented runs.
+# Each image is its own test; 3 at a time fit a 4 vCPU / 16 GB runner.
 test-e2e-pkg:
-	cargo nextest run -p ak-platform-e2e --no-tests fail -E 'binary(pkg)' --test-threads 1
+	cargo nextest run -p ak-platform-e2e --no-tests fail -E 'binary(pkg)' --test-threads 3
 
 test-e2e-convert:
 	$(call rs_e2e_coverage_convert)
