@@ -13,8 +13,28 @@ runs:
         test -c /dev/kvm
         sudo apt-get update
         # genisoimage builds the agent:config disk for VMs without incus-agent.
-        sudo apt-get install -y incus genisoimage
-        sudo incus admin init --minimal
+        sudo apt-get install -y incus genisoimage btrfs-progs
+        # Like --minimal, but on btrfs instead of dir: each instance is a
+        # snapshot of the unpacked image instead of a full copy of it, which
+        # took ~40s per VM (more for desktop images). The loop file is sparse.
+        sudo incus admin init --preseed <<'EOF'
+        storage_pools:
+          - name: default
+            driver: btrfs
+            config:
+              size: 40GiB
+        networks:
+          - name: incusbr0
+            type: bridge
+            config:
+              ipv4.address: auto
+              ipv6.address: auto
+        profiles:
+          - name: default
+            devices:
+              root: { path: /, pool: default, type: disk }
+              eth0: { name: eth0, network: incusbr0, type: nic }
+        EOF
         # Joining incus-admin would only apply to new logins; open the admin
         # socket instead (ephemeral runner). Path differs between packages.
         for s in /run/incus/unix.socket /var/lib/incus/unix.socket; do
