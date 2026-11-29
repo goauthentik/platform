@@ -43,6 +43,12 @@ step "configure"
 cp /etc/systemd/user/ak-agent.service /usr/lib/systemd/system
 systemctl daemon-reload
 systemctl enable ak-agent serial-getty@ttyS0.service
+# Desktop images hand the NIC to NetworkManager, so networkd's wait-online
+# has nothing to wait for and holds network-online.target for its full 2min
+# timeout, and with it GDM, the boot splash and the serial getty.
+if systemctl is-enabled -q NetworkManager.service 2>/dev/null; then
+  systemctl mask systemd-networkd-wait-online.service
+fi
 sed -i 's/false/true/g' /etc/authentik/config.json
 sed -i 's/pam_authentik.so/pam_authentik.so debug/g' /etc/pam.d/*
 # The image ships without host keys; each machine makes its own at boot.
