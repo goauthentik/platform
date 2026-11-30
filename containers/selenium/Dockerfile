@@ -1,4 +1,4 @@
-FROM docker.io/library/node:24-trixie AS browser-ext
+FROM docker.io/library/node:26-trixie AS browser-ext
 
 WORKDIR /src
 COPY --from=repo package.json pnpm-lock.yaml pnpm-workspace.yaml ./
