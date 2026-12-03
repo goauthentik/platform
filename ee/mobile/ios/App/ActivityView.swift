@@ -27,7 +27,6 @@ struct ActivityView: View {
                 }
             }
             .brandBar("Activity")
-            .toolbar { LogoToolbar(title: "Activity") }
             // The notification extension appends while the app is in the background.
             .refreshable { model.reloadActivity() }
             .onAppear { model.reloadActivity() }

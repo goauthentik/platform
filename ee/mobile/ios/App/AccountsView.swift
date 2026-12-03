@@ -52,7 +52,7 @@ struct AccountsView: View {
                     )
                 }
             }
-            .brandBar("Accounts")
+            .brandLogoBar("Accounts")
             .refreshable { await model.refresh() }
             .alert("Camera Access Needed", isPresented: $cameraDenied) {
                 Button("Open Settings") {

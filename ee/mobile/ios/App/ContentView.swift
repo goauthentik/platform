@@ -64,25 +64,14 @@ struct OrgIcon: View {
 }
 
 /// authentik wordmark for the navigation bar.
-/// The orange bar's leading item: the authentik wordmark on the main tab, the tab's title elsewhere.
+/// authentik wordmark for the navigation bar.
 struct LogoToolbar: ToolbarContent {
-    var title: LocalizedStringKey?
-
     var body: some ToolbarContent {
-        // From iOS 26 bar items sit on a glass button; the wordmark and title shouldn't.
+        // From iOS 26 bar items sit on a glass button; the wordmark shouldn't.
         if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarLeading) { content }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarLeading) { logo }.sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarLeading) { content }
-        }
-    }
-
-    @ViewBuilder private var content: some View {
-        if let title {
-            Text(title).font(.title2.bold()).foregroundStyle(.white).fixedSize()
-                .accessibilityAddTraits(.isHeader)
-        } else {
-            logo
+            ToolbarItem(placement: .topBarLeading) { logo }
         }
     }
 
@@ -101,16 +90,20 @@ struct LogoToolbar: ToolbarContent {
 }
 
 extension View {
-    /// Orange navigation bar; the title shows in the bar's leading item (see [LogoToolbar]).
-    /// The system large title can't be used: it's drawn under the bar, so an opaque orange bar hides it.
+    /// Orange navigation bar with the system's inline title.
     func brandBar(_ title: LocalizedStringKey) -> some View {
         navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            // The list shows the title; keep the bar's inline copy out of the way.
+            .brandBarBackground()
+    }
+
+    /// Orange navigation bar showing the authentik wordmark (see [LogoToolbar]) instead of the title;
+    /// the title still names the screen for VoiceOver and the back button.
+    func brandLogoBar(_ title: LocalizedStringKey) -> some View {
+        brandBar(title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
             }
-            .brandBarBackground()
     }
 
     /// Just the orange behind the navigation bar, for pushed screens that keep their own title.

@@ -55,11 +55,7 @@ fun AuthentikTheme(content: @Composable () -> Unit) {
 /** Orange top bar with the white authentik logo. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrandTopBar(
-    title: String? = null,
-    navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {}
-) {
+fun BrandTopBar(title: String? = null, navigationIcon: @Composable () -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
         // The authentik wordmark on the main tab, the tab's title elsewhere.
         title = {

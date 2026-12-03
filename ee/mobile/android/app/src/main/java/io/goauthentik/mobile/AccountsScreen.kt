@@ -49,7 +49,6 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
 
-
 @Composable
 fun EmptyState(title: String, body: String) {
     Column(

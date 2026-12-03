@@ -70,7 +70,6 @@ struct SettingsView: View {
                 }
             }
             .brandBar("Settings")
-            .toolbar { LogoToolbar(title: "Settings") }
             .refreshable { await reload() }
             .task { await reload() }
         }
