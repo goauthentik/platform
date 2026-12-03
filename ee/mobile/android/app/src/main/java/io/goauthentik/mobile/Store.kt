@@ -84,6 +84,18 @@ object Store {
         },
     )
 
+    /** Diagnostics shown in Settings, newest first. No secrets. */
+    fun log() = read("log.json").map { it.getLong("date") to it.getString("message") }
+
+    // ponytail: whole list rewritten on each add, capped at 200; fine for a handful of pushes.
+    @Synchronized
+    fun log(message: String) = write(
+        "log.json",
+        (listOf(System.currentTimeMillis() to message) + log()).take(200).map { (d, m) -> JSONObject().put("date", d).put("message", m) },
+    )
+
+    fun clearLog() = File(dir, "log.json").delete()
+
     // ponytail: plain app-private file, only protects push contents. Wrap with a Keystore AES key if needed.
     fun encryptionKey(device: String): ByteArray? = File(dir, "enc.$device").takeIf { it.exists() }?.readBytes()
 

@@ -77,6 +77,7 @@ object Model {
         } catch (_: Cancelled) {
             // Biometric prompt dismissed: leave the request open to answer again.
         } catch (e: Exception) {
+            Store.log("Error: $e")
             error = e.message ?: e.toString()
         }
     }

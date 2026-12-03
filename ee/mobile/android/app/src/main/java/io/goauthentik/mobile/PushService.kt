@@ -19,15 +19,27 @@ class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) = Model.pushTokenChanged(token)
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val enc = message.data["enc"] ?: return
-        val ct = message.data["ct"] ?: return
-        for (account in Store.accounts()) {
-            val key = Store.encryptionKey(account.deviceUuid) ?: continue
-            val push = try {
-                openPush(key, enc, ct)
-            } catch (_: MobileException) {
+        val enc = message.data["enc"]
+        val ct = message.data["ct"]
+        if (enc == null || ct == null) {
+            Store.log("Push without enc/ct: ${message.data.keys}")
+            return
+        }
+        val accounts = Store.accounts()
+        val errors = mutableListOf<String>()
+        for (account in accounts) {
+            val key = Store.encryptionKey(account.deviceUuid)
+            if (key == null) {
+                errors += "no key for ${account.deviceUuid.take(8)}"
                 continue
             }
+            val push = try {
+                openPush(key, enc, ct)
+            } catch (e: MobileException) {
+                errors += "${account.deviceUuid.take(8)}: ${e.message}"
+                continue
+            }
+            Store.log("Push decrypted: ${push.kind}, priority ${message.priority}")
             val intent = Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (push.kind == PushKind.MFA) {
@@ -59,5 +71,6 @@ class PushService : FirebaseMessagingService() {
             getSystemService(NotificationManager::class.java).notify(id, builder.build())
             return
         }
+        Store.log("Push not decrypted: ${accounts.size} accounts; ${errors.joinToString("; ")}")
     }
 }

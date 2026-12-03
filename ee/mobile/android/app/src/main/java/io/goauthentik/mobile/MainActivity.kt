@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,6 +90,7 @@ class MainActivity : FragmentActivity() {
 private enum class Tab(val label: String, val icon: ImageVector) {
     ACCOUNTS("Accounts", Icons.Filled.Lock),
     ACTIVITY("Activity", Icons.Filled.Notifications),
+    SETTINGS("Settings", Icons.Filled.Settings),
 }
 
 @Composable
@@ -147,6 +149,7 @@ private fun Main(activity: MainActivity) {
                 account != null -> AccountScreen(account) { open = null }
                 tab == Tab.ACCOUNTS -> AccountsScreen { open = it.deviceUuid }
                 tab == Tab.ACTIVITY -> ActivityScreen()
+                tab == Tab.SETTINGS -> SettingsScreen()
             }
         }
     }
