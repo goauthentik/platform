@@ -9,6 +9,7 @@ members = [
     "ak-cli",
     "ak-flow-executor",
     "ak-meta",
+    "ee/mobile/core",
     "ak-meta-macros",
     "ak-nss",
     "ak-pam",

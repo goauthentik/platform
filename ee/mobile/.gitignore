@@ -1,0 +1,13 @@
+ios/Generated/
+ios/*.xcodeproj/
+GoogleService-Info.plist
+google-services.json
+android/app/src/generated/
+android/app/src/main/jniLibs/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+ios/DerivedData/
+# The root .gitignore drops every bin/; this one holds the uniffi-bindgen binary source.
+!core/src/bin/

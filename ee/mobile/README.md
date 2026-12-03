@@ -1,0 +1,24 @@
+# authentik mobile
+
+Native iOS (SwiftUI) and Android (Kotlin) apps for push MFA and notifications, on a shared
+Rust core (`core/`, exposed via uniffi).
+
+- iOS: `make ios-core ios-project`, then open `ios/authentik.xcodeproj`. Put `GoogleService-Info.plist` into `ios/App/` first.
+- Android: `make android-build` (runs in docker). Put `google-services.json` into `android/app/` first.
+
+Generate bindings: `cargo run -p ak-mobile-core --bin uniffi-bindgen -- generate --library <built lib> --language swift|kotlin --out-dir <dir>`
+
+## Contract
+
+Builds on [cloud-gateway](https://github.com/goauthentik/cloud-gateway)'s `authenticators/mobile` API.
+Everything below lives under `{instance}/api/v3/authenticators/mobile/{uuid}/`, using `Authorization: Bearer <token>`.
+
+| Endpoint | Change vs cloud-gateway |
+|---|---|
+| `POST enrollment_callback/` | Called with the one-time QR token. Body adds `signing_key` (base64 DER SPKI, P-256, hardware-backed), `encryption_key` (base64 X25519) and `firebase_key`. Returns `{token, username, brand_title, brand_icon}`: the device token used for all other calls, plus the enrolling user and the instance brand (`brand_icon` is the absolute favicon URL, or null). |
+| `POST set_notification_key/` | Unchanged: `{firebase_key}`. |
+| `GET challenge/?tx_id=` | **New.** Returns `{tx_id, nonce, title, body, client_ip?, geo?: {lat, long, city?, country?}, extra, number_choices, number_input, expires_at}`. Non-empty `number_choices`: pick one; `number_input`: type the number; neither: accept/deny. 404 means unknown, expired or answered. |
+| `POST receive_response/` | Body is `{tx_id, nonce, status: accept\|deny\|report, number?}`. The `X-Authentik-Signature` header carries a base64 DER ECDSA-SHA256 signature over the raw body bytes, made with the enrolled signing key. `wait` was removed. |
+
+- **Enrollment QR:** `authentik://enroll?url=<https instance>&device=<uuid>&token=<one-time token>`.
+- **Push:** an FCM data message with base64 fields `enc` and `ct`. They are HPKE base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and ChaCha20-Poly1305, `info = "authentik mobile push v1"` and empty aad. The plaintext is `{kind: mfa|notification, tx_id, title, body}`. For `mfa` the push only says that a request is waiting and the app fetches the details from `challenge/`; a `notification` is shown as is.

@@ -1,0 +1,29 @@
+[package]
+name = "ak-mobile-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The Makefile picks the crate type per target (staticlib for iOS, cdylib for Android/bindgen).
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+base64 = { workspace = true }
+hpke = { version = "0.15.2", default-features = false, features = ["alloc", "getrandom", "x25519", "chacha"] }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = "2.0.21"
+uniffi = { version = "0.33.0", features = ["tokio"] }
+url = { workspace = true }
