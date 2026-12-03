@@ -1,5 +1,6 @@
 import FirebaseCore
 import FirebaseMessaging
+import Sentry
 import SwiftUI
 import UserNotifications
 
@@ -34,6 +35,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         // Bar buttons (e.g. Back) sit on the orange bar.
         UINavigationBar.appearance().tintColor = .white
+        SentrySDK.start { options in
+            // Same project as the rest of authentik-platform (ak-meta, ee/psso, browser-ext).
+            options.dsn =
+                "https://c83cdbb55c9bd568ecfa275932b6de17@o4504163616882688.ingest.us.sentry.io/4509208005312512"
+            options.sendDefaultPii = false
+            options.releaseName =
+                "ak-platform-ee-mobile-ios@\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")"
+            #if DEBUG
+                options.environment = "development"
+            #endif
+        }
         UNUserNotificationCenter.current().delegate = self
         // Lock screen answers. Both open the app: signing needs Face ID, which can't prompt in the background.
         UNUserNotificationCenter.current().setNotificationCategories([
