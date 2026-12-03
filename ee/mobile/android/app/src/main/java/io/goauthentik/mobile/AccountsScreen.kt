@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -123,13 +124,20 @@ fun SectionHeader(title: String) {
 @Composable
 private fun ProtectedCard(count: Int) {
     Box(
-        Modifier.padding(16.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brand)
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brand)
     ) {
-        Image(
-            painterResource(R.drawable.icon_white),
-            contentDescription = null,
-            Modifier.size(150.dp).align(Alignment.TopEnd).offset(34.dp, (-26).dp).alpha(0.22f)
-        )
+        // Decoration only: matchParentSize keeps it out of the card's measurement, so the text sets the height.
+        Box(Modifier.matchParentSize()) {
+            Image(
+                painterResource(R.drawable.icon_white),
+                contentDescription = null,
+                Modifier.requiredSize(150.dp).align(Alignment.TopEnd).offset(34.dp, (-26).dp).alpha(0.22f)
+            )
+        }
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
