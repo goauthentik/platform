@@ -8,15 +8,20 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["osquery"]
+osquery = ["dep:osquery", "dep:ak-meta", "dep:eyre", "dep:tracing"]
+
 [dependencies]
-ak-meta = { workspace = true }
 authentik-client = { workspace = true }
-eyre = { workspace = true }
+eyre = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tracing = { workspace = true }
+tracing = { workspace = true, optional = true }
 sysinfo = { workspace = true, features = ["system", "disk", "network"] }
-osquery = { git = "https://github.com/BeryJu/osquery-rs", version = "=0.2.6" }
+# osquery has no iOS/Android builds; ee/mobile/core turns this off and uses `mobile::gather`.
+ak-meta = { workspace = true, optional = true }
+osquery = { git = "https://github.com/BeryJu/osquery-rs", version = "=0.2.6", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 wmi = "0.18"
@@ -24,3 +29,7 @@ winreg = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+[[example]]
+name = "facts_print"
+required-features = ["osquery"]

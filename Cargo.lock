@@ -443,6 +443,8 @@ dependencies = [
 name = "ak-mobile-core"
 version = "0.74.0"
 dependencies = [
+ "ak-platform-facts",
+ "authentik-client",
  "base64 0.23.1",
  "hpke",
  "jni 0.22.4",

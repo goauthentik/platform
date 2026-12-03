@@ -1,20 +1,48 @@
+#[cfg(feature = "osquery")]
 pub mod disk;
+#[cfg(feature = "osquery")]
 pub mod group;
+#[cfg(feature = "osquery")]
 pub mod hardware;
+pub mod mobile;
+#[cfg(feature = "osquery")]
 pub mod network;
+#[cfg(feature = "osquery")]
 pub mod os;
+#[cfg(feature = "osquery")]
 pub mod process;
+#[cfg(feature = "osquery")]
 mod query;
+#[cfg(feature = "osquery")]
 pub mod user;
+#[cfg(feature = "osquery")]
 mod util;
+#[cfg(feature = "osquery")]
 pub mod vendor;
 
+#[cfg(feature = "osquery")]
 pub use hardware::serial;
 
+#[cfg(feature = "osquery")]
 use std::collections::HashMap;
 
+#[cfg(feature = "osquery")]
 use authentik_client::models::DeviceFactsRequest;
+#[cfg(feature = "osquery")]
 use util::attempt;
+
+// Map rust's arch to go's arch for compat
+fn go_style_arch() -> String {
+    match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        "x86" => "386",
+        "loongarch64" => "loong64",
+        "powerpc64" => "ppc64",
+        other => other,
+    }
+    .to_string()
+}
 
 pub fn hostname() -> String {
     sysinfo::System::host_name().unwrap_or_default()
@@ -22,6 +50,7 @@ pub fn hostname() -> String {
 
 /// Each subsystem is attempted independently: a failure in one leaves
 /// that section unset rather than failing the whole call.
+#[cfg(feature = "osquery")]
 pub fn gather() -> DeviceFactsRequest {
     // Namespaced so other vendors/agents can write their own top-level
     // keys into the same shared map.
@@ -44,7 +73,7 @@ pub fn gather() -> DeviceFactsRequest {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "osquery"))]
 mod tests {
     use super::*;
 
