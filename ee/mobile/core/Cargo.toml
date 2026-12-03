@@ -19,6 +19,8 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
+ak-platform-facts = { path = "../../../ak-platform-facts", default-features = false }
+authentik-client = { workspace = true }
 base64 = { workspace = true }
 hpke = { version = "0.15.2", default-features = false, features = ["alloc", "getrandom", "x25519", "chacha"] }
 reqwest = { workspace = true }

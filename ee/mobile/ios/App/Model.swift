@@ -114,17 +114,10 @@ final class Model: ObservableObject {
         UserDefaults.standard.set(name, forKey: "deviceName")
         run {
             let keys = generateEncryptionKey()
-            let device = UIDevice.current
+            let uid = UIDevice.current.identifierForVendor?.uuidString ?? enrollment.deviceUuid
             let request = EnrollmentRequest(
-                deviceUid: device.identifierForVendor?.uuidString ?? enrollment.deviceUuid,
-                info: DeviceInfo(
-                    platform: .ios,
-                    osVersion: device.systemVersion,
-                    model: device.model,
-                    hostname: name,
-                    appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-                        ?? ""
-                ),
+                deviceUid: uid,
+                info: Self.deviceInfo(name: name),
                 signingKey: try SigningKey.create(device: enrollment.deviceUuid),
                 encryptionKey: keys.publicKey.base64EncodedString(),
                 firebaseKey: self.pushToken,
@@ -140,10 +133,40 @@ final class Model: ObservableObject {
                 brandTitle: enrolled.brandTitle,
                 brandIcon: enrolled.brandIcon,
                 added: Date(),
-                deviceName: name
+                deviceName: name,
+                agentToken: enrolled.agentToken,
+                deviceUID: uid
             )
             self.accounts = self.accounts.filter { $0.id != account.id } + [account]
             Account.saveAll(self.accounts)
+        }
+    }
+
+    private static func deviceInfo(name: String) -> DeviceInfo {
+        let device = UIDevice.current
+        return DeviceInfo(
+            platform: .ios,
+            osVersion: device.systemVersion,
+            model: device.model,
+            hostname: name,
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        )
+    }
+
+    /// Reports this phone's facts for accounts that are also endpoint devices. Failures only go to
+    /// the log: sign-in requests work without them.
+    private func reportFacts(_ account: Account) async {
+        guard let agentToken = account.agentToken, let uid = account.deviceUID else { return }
+        do {
+            try await checkIn(
+                instanceUrl: account.instanceURL,
+                agentToken: agentToken,
+                deviceUid: uid,
+                info: Self.deviceInfo(name: account.deviceName ?? UIDevice.current.model),
+                screenLock: LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+            )
+        } catch {
+            Log.add("Check-in with \(account.host) failed: \(error)")
         }
     }
 
@@ -178,6 +201,7 @@ final class Model: ObservableObject {
                 if sheet == nil, let first = pending.first {
                     sheet = .request(Pending(account: account, challenge: first))
                 }
+                await reportFacts(account)
             } catch MobileError.Removed {
                 markRemoved(account)
             } catch {

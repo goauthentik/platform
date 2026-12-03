@@ -17,7 +17,11 @@ data class Account(
     val added: Long? = null,
     val deviceName: String? = null,
     /** authentik answered 401: the device was deleted there or its token revoked. */
-    val removed: Boolean = false
+    val removed: Boolean = false,
+    /** Agent token for endpoint check-ins; set when the instance registers phones as endpoint devices. */
+    val agentToken: String? = null,
+    /** The device ID sent at enrollment, the endpoint device's serial. */
+    val deviceUid: String? = null
 ) {
     val host: String get() = Uri.parse(instanceUrl).host ?: instanceUrl
 
@@ -65,7 +69,9 @@ object Store {
             it.str("brand_icon"),
             it.optLong("added").takeIf { t -> t > 0 },
             it.str("device_name"),
-            it.optBoolean("removed")
+            it.optBoolean("removed"),
+            it.str("agent_token"),
+            it.str("device_uid")
         )
     }
 
@@ -75,7 +81,7 @@ object Store {
             JSONObject().put("instance_url", it.instanceUrl).put("device_uuid", it.deviceUuid).put("token", it.token)
                 .put("username", it.username).put("brand_title", it.brandTitle).put("brand_icon", it.brandIcon)
                 .put("added", it.added).put("device_name", it.deviceName)
-                .put("removed", it.removed)
+                .put("removed", it.removed).put("agent_token", it.agentToken).put("device_uid", it.deviceUid)
         }
     )
 

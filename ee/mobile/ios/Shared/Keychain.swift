@@ -49,6 +49,10 @@ struct Account: Codable, Identifiable, Hashable {
     var deviceName: String?
     /// Set when authentik answered 401: the device was deleted there or its token revoked.
     var removed: Bool?
+    /// Agent token for endpoint check-ins; set when the instance registers phones as endpoint devices.
+    var agentToken: String?
+    /// The device ID sent at enrollment, the endpoint device's serial.
+    var deviceUID: String?
     var id: String { deviceUUID }
 
     var host: String { URL(string: instanceURL)?.host() ?? instanceURL }

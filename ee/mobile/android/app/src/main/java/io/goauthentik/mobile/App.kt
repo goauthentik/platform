@@ -31,6 +31,7 @@ class App : Application() {
         }
         initTls(this)
         Store.init(this)
+        Model.app = this
         Model.accounts = Store.accounts()
         Model.reloadActivity()
         getSystemService(NotificationManager::class.java).createNotificationChannels(

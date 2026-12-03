@@ -289,6 +289,12 @@ pub struct Enrolled {
     pub brand_title: Option<String>,
     /// Absolute URL of the brand's square icon (favicon).
     pub brand_icon: Option<String>,
+    /// Agent device token for [`check_in`]; set when the stage registers phones as endpoint devices.
+    #[serde(default)]
+    pub agent_token: Option<String>,
+    /// The endpoint device's uuid, alongside `agent_token`.
+    #[serde(default)]
+    pub endpoint_device: Option<String>,
 }
 
 /// Exchange the one-time QR token for the long-lived device token.
@@ -306,6 +312,54 @@ pub async fn enroll(enrollment: &Enrollment, request: EnrollmentRequest) -> Resu
         .error_for_status()?
         .json()
         .await?)
+}
+
+/// Reports this phone's facts to authentik's agent connector, like ak-sysd's check-in.
+/// `device_uid` must be the one sent at enrollment: it's the endpoint device's serial.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn check_in(
+    instance_url: String,
+    agent_token: String,
+    device_uid: String,
+    info: DeviceInfo,
+    screen_lock: bool,
+) -> Result<()> {
+    use ak_platform_facts::mobile::{MobileInfo, gather};
+    use authentik_client::models::DeviceFactsOsFamily;
+
+    let (family, os_name, manufacturer) = match info.platform {
+        Platform::Ios => (DeviceFactsOsFamily::IOs, "iOS", Some("Apple".to_owned())),
+        Platform::Android => (DeviceFactsOsFamily::Android, "Android", None),
+    };
+    let facts = gather(MobileInfo {
+        family,
+        os_name: os_name.to_owned(),
+        os_version: info.os_version,
+        manufacturer,
+        model: info.model,
+        serial: device_uid,
+        hostname: info.hostname,
+        app_version: info.app_version,
+        screen_lock,
+    });
+    let mut url = Url::parse(&instance_url).map_err(|e| MobileError::Invalid(e.to_string()))?;
+    if !url.path().ends_with('/') {
+        url.set_path(&format!("{}/", url.path()));
+    }
+    let url = url
+        .join("api/v3/endpoints/agents/connectors/check_in/")
+        .map_err(|e| MobileError::Invalid(e.to_string()))?;
+    reqwest::Client::new()
+        .post(url)
+        .header(
+            reqwest::header::AUTHORIZATION,
+            format!("Bearer+agent {agent_token}"),
+        )
+        .json(&facts)
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(())
 }
 
 /// An enrolled device on one instance. The app may hold several (one per instance).

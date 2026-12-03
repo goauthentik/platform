@@ -29,6 +29,7 @@ import uniffi.ak_mobile_core.DeviceInfo
 import uniffi.ak_mobile_core.EnrollmentRequest
 import uniffi.ak_mobile_core.MobileException
 import uniffi.ak_mobile_core.Platform
+import uniffi.ak_mobile_core.checkIn
 import uniffi.ak_mobile_core.decisionBody
 import uniffi.ak_mobile_core.enroll
 import uniffi.ak_mobile_core.generateEncryptionKey
@@ -83,6 +84,8 @@ object Model {
 
     /** …and inside the request sheet, above its answers. */
     var sheetError by mutableStateOf<String?>(null)
+    /** The application context, set in [App.onCreate]. */
+    lateinit var app: Context
     var pushToken = ""
 
     /** Firebase Installation ID, sent next to the token for FCM's move from tokens to FIDs. */
@@ -135,15 +138,10 @@ object Model {
         val keys = generateEncryptionKey()
         // Unlike iOS, Android exposes the user-assigned device name.
         val name = Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
+        val uid = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: enrollment.deviceUuid
         val request = EnrollmentRequest(
-            deviceUid = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: enrollment.deviceUuid,
-            info = DeviceInfo(
-                platform = Platform.ANDROID,
-                osVersion = Build.VERSION.RELEASE,
-                model = "${Build.MANUFACTURER} ${Build.MODEL}",
-                hostname = name,
-                appVersion = BuildConfig.VERSION_NAME
-            ),
+            deviceUid = uid,
+            info = deviceInfo(name),
             signingKey = SigningKey.create(enrollment.deviceUuid),
             encryptionKey = android.util.Base64.encodeToString(keys.publicKey, android.util.Base64.NO_WRAP),
             firebaseKey = pushToken,
@@ -159,10 +157,32 @@ object Model {
             enrolled.brandTitle,
             enrolled.brandIcon,
             System.currentTimeMillis(),
-            name
+            name,
+            agentToken = enrolled.agentToken,
+            deviceUid = uid
         )
         accounts = accounts.filter { it.deviceUuid != account.deviceUuid } + account
         Store.saveAccounts(accounts)
+    }
+
+    private fun deviceInfo(name: String) = DeviceInfo(
+        platform = Platform.ANDROID,
+        osVersion = Build.VERSION.RELEASE,
+        model = "${Build.MANUFACTURER} ${Build.MODEL}",
+        hostname = name,
+        appVersion = BuildConfig.VERSION_NAME
+    )
+
+    /** Reports this phone's facts for accounts that are also endpoint devices. Failures only go to the log. */
+    private suspend fun reportFacts(account: Account) {
+        val token = account.agentToken ?: return
+        val uid = account.deviceUid ?: return
+        try {
+            val screenLock = app.getSystemService(KeyguardManager::class.java).isDeviceSecure
+            io { checkIn(account.instanceUrl, token, uid, deviceInfo(account.deviceName ?: Build.MODEL), screenLock) }
+        } catch (e: Exception) {
+            Store.log("Check-in with ${account.host} failed: $e")
+        }
     }
 
     /** Forgets the account and its keys on this phone. The instance keeps the device until it's deleted there. */
@@ -192,6 +212,7 @@ object Model {
                 val pending = io { device(account).use { it.pending() } }
                 accountErrors = accountErrors - account.deviceUuid
                 if (sheet == null) pending.firstOrNull()?.let { sheet = Sheet.Request(Pending(account, it)) }
+                reportFacts(account)
             } catch (_: MobileException.Removed) {
                 markRemoved(account)
             } catch (e: Exception) {
