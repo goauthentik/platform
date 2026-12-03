@@ -60,6 +60,8 @@ pub enum ProfileStatus {
     Unspecified = 0,
     Active = 1,
     Failed = 2,
+    /// The refresh token was rejected (e.g. expired); the user must sign in again.
+    ReauthRequired = 3,
 }
 impl ProfileStatus {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -71,6 +73,7 @@ impl ProfileStatus {
             Self::Unspecified => "UNSPECIFIED",
             Self::Active => "ACTIVE",
             Self::Failed => "FAILED",
+            Self::ReauthRequired => "REAUTH_REQUIRED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -79,6 +82,7 @@ impl ProfileStatus {
             "UNSPECIFIED" => Some(Self::Unspecified),
             "ACTIVE" => Some(Self::Active),
             "FAILED" => Some(Self::Failed),
+            "REAUTH_REQUIRED" => Some(Self::ReauthRequired),
             _ => None,
         }
     }

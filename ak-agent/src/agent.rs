@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use ak_platform::events::EventBus;
+use ak_platform::generated::agent_ctrl::{Profile, ProfileStatus};
 use ak_platform::paths::xdg_config_path;
 use ak_platform::storage::cfgmgr::ConfigManager;
 use eyre::{Result, bail};
@@ -50,6 +51,50 @@ impl Agent {
         self.gtm.wait_for_profile(name).await;
         tracing::info!(profile = name, "setup new profile");
         Ok(())
+    }
+
+    /// Status of all profiles, renewing expired access tokens on the way.
+    pub async fn list_profiles(&self) -> Vec<Profile> {
+        let snapshot: Vec<_> = {
+            let cfg = self.cfg.read().await;
+            cfg.profiles
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        };
+        let mut profiles = vec![];
+        for (name, c_prof) in snapshot {
+            let mut profile = Profile {
+                name: name.clone(),
+                authentik_url: c_prof.authentik_url.clone(),
+                dpop_bound: c_prof.dpop_enabled(),
+                status: ProfileStatus::Failed as i32,
+                ..Default::default()
+            };
+            let Some(ptm) = self.gtm.for_profile(&name).await else {
+                let reason = self.gtm.creation_failure(&name).await;
+                tracing::warn!(profile = name, "no token manager for profile: {reason:?}");
+                profiles.push(profile);
+                continue;
+            };
+            // Renewal errors are reflected by failure() below.
+            if let Ok(claims) = ptm.token().await.and_then(|t| t.claims()) {
+                profile.username = claims.preferred_username;
+                profile.last_renewed = Some(claims.iat.into());
+                profile.next_renew = Some(claims.exp.into());
+                profile.status = ProfileStatus::Active as i32;
+            }
+            if let Some(f) = ptm.failure().await {
+                tracing::warn!(profile = name, "last renewal failed: {}", f.error);
+                profile.status = if f.reauth {
+                    ProfileStatus::ReauthRequired
+                } else {
+                    ProfileStatus::Failed
+                } as i32;
+            }
+            profiles.push(profile);
+        }
+        profiles
     }
 
     /// Remove a profile. If it was active, another remaining profile (if any) becomes active.

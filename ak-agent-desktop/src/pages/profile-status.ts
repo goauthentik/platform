@@ -217,13 +217,20 @@ export class ProfileStatus extends LitElement {
                                                       : nothing
                                               }
                                               ${
-                                                  p.status === "FAILED"
+                                                  p.status === "REAUTH_REQUIRED"
                                                       ? html`<span class="status-badge failed"
-                                                            >Renewal Failed</span
-                                                        >`
-                                                      : html`<span class="status-badge ${status}"
-                                                            >${STATUS_LABELS[status]}</span
-                                                        >`
+                                                                >Session expired</span
+                                                            >
+                                                            <ak-profile-setup
+                                                                reauth=${p.name}
+                                                            ></ak-profile-setup>`
+                                                      : p.status === "FAILED"
+                                                        ? html`<span class="status-badge failed"
+                                                              >Renewal Failed</span
+                                                          >`
+                                                        : html`<span class="status-badge ${status}"
+                                                              >${STATUS_LABELS[status]}</span
+                                                          >`
                                               }
                                               ${
                                                   p.dpopBound

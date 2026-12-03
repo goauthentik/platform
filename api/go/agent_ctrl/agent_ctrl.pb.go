@@ -30,6 +30,8 @@ const (
 	ProfileStatus_UNSPECIFIED ProfileStatus = 0
 	ProfileStatus_ACTIVE      ProfileStatus = 1
 	ProfileStatus_FAILED      ProfileStatus = 2
+	// The refresh token was rejected (e.g. expired); the user must sign in again.
+	ProfileStatus_REAUTH_REQUIRED ProfileStatus = 3
 )
 
 // Enum value maps for ProfileStatus.
@@ -38,11 +40,13 @@ var (
 		0: "UNSPECIFIED",
 		1: "ACTIVE",
 		2: "FAILED",
+		3: "REAUTH_REQUIRED",
 	}
 	ProfileStatus_value = map[string]int32{
-		"UNSPECIFIED": 0,
-		"ACTIVE":      1,
-		"FAILED":      2,
+		"UNSPECIFIED":     0,
+		"ACTIVE":          1,
+		"FAILED":          2,
+		"REAUTH_REQUIRED": 3,
 	}
 )
 
@@ -437,13 +441,14 @@ const file_agent_ctrl_proto_rawDesc = "" +
 	"\bprofiles\x18\x02 \x03(\v2\x13.agent_ctrl.ProfileR\bprofiles\"a\n" +
 	"\x16CurrentProfileResponse\x12-\n" +
 	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\x12\x18\n" +
-	"\aprofile\x18\x02 \x01(\tR\aprofile*8\n" +
+	"\aprofile\x18\x02 \x01(\tR\aprofile*M\n" +
 	"\rProfileStatus\x12\x0f\n" +
 	"\vUNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
 	"\x06ACTIVE\x10\x01\x12\n" +
 	"\n" +
-	"\x06FAILED\x10\x022\xdd\x02\n" +
+	"\x06FAILED\x10\x02\x12\x13\n" +
+	"\x0fREAUTH_REQUIRED\x10\x032\xdd\x02\n" +
 	"\tAgentCtrl\x12H\n" +
 	"\fListProfiles\x12\x16.google.protobuf.Empty\x1a .agent_ctrl.ListProfilesResponse\x12<\n" +
 	"\x05Setup\x12\x18.agent_ctrl.SetupRequest\x1a\x19.agent_ctrl.SetupResponse\x12<\n" +
