@@ -3,6 +3,7 @@ package io.goauthentik.mobile
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
@@ -54,8 +55,6 @@ sealed interface Sheet {
 
     /** After "No, it's not me": report or just deny. */
     data class Report(val pending: Pending) : Sheet
-
-    data class Approved(val pending: Pending) : Sheet
 
     data object Expired : Sheet
 }
@@ -171,7 +170,9 @@ object Model {
         }
         Store.addActivity(ActivityItem(p.account.deviceUuid, kind, p.app, p.location))
         reloadActivity()
-        sheet = if (decision == Decision.ACCEPT) Sheet.Approved(p) else null
+        // No result screen to dismiss: close and confirm with a toast.
+        if (decision == Decision.ACCEPT) Toast.makeText(activity, "Signed in to ${p.app}", Toast.LENGTH_SHORT).show()
+        sheet = null
     }
 }
 
@@ -196,6 +197,8 @@ private suspend fun FragmentActivity.unlock(sig: Signature, reason: String): Sig
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
             .setTitle(reason)
+            // Tapping the answer already showed intent; don't ask again after face unlock.
+            .setConfirmationRequired(false)
             .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
             .build(),
         BiometricPrompt.CryptoObject(sig),

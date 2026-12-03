@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Warning
@@ -79,13 +78,6 @@ fun RequestSheets(activity: FragmentActivity) {
             when (sheet) {
                 is Sheet.Request -> RequestContent(activity, sheet.pending)
                 is Sheet.Report -> ReportContent(activity, sheet.pending)
-                is Sheet.Approved -> {
-                    LaunchedEffect(sheet) {
-                        delay(2000)
-                        if (Model.sheet == sheet) Model.sheet = null
-                    }
-                    Result(Icons.Filled.CheckCircle, Color(0xFF248A3D), "You're signed in", "${sheet.pending.app} · ${sheet.pending.account.name}", "Done")
-                }
                 Sheet.Expired -> Result(Icons.Filled.Info, MaterialTheme.colorScheme.onSurfaceVariant, "Request expired", "Start signing in again to get a new request.", "OK")
             }
         }

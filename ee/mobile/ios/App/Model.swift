@@ -21,14 +21,12 @@ enum Sheet: Identifiable {
     case request(Pending)
     /// After "No, it's not me": report or just deny.
     case report(Pending)
-    case approved(Pending)
     case expired
 
     var id: String {
         switch self {
         case let .request(p): "request.\(p.challenge.txId)"
         case let .report(p): "report.\(p.challenge.txId)"
-        case let .approved(p): "approved.\(p.challenge.txId)"
         case .expired: "expired"
         }
     }
@@ -168,7 +166,9 @@ final class Model: ObservableObject {
                 deviceUUID: pending.account.deviceUUID, kind: kind, title: pending.app, detail: pending.location
             ))
             self.reloadActivity()
-            self.sheet = decision == .accept ? .approved(pending) : nil
+            // No result screen to dismiss: close and confirm with a haptic.
+            if decision == .accept { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            self.sheet = nil
         }
     }
 

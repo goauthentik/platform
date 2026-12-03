@@ -180,22 +180,6 @@ struct ReportView: View {
     }
 }
 
-struct ApprovedView: View {
-    @EnvironmentObject var model: Model
-    let pending: Pending
-
-    var body: some View {
-        ResultView(
-            symbol: "checkmark.circle.fill", color: .green, title: "You're Signed In",
-            detail: "\(pending.app) · \(pending.account.name)", button: "Done"
-        )
-        .task {
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { model.sheet = nil }
-        }
-    }
-}
-
 struct ExpiredView: View {
     var body: some View {
         ResultView(

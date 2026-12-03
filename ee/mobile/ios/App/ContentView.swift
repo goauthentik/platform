@@ -20,7 +20,6 @@ struct ContentView: View {
             case let .report(p): ReportView(pending: p).presentationDetents([.medium])
                 // An unanswered "no" would leave the request pending until it expires.
                 .interactiveDismissDisabled()
-            case let .approved(p): ApprovedView(pending: p).presentationDetents([.medium])
             case .expired: ExpiredView().presentationDetents([.medium])
             }
         }
