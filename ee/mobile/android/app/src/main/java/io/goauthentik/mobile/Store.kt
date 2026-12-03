@@ -15,7 +15,9 @@ data class Account(
     val brandTitle: String? = null,
     val brandIcon: String? = null,
     val added: Long? = null,
-    val deviceName: String? = null
+    val deviceName: String? = null,
+    /** authentik answered 401: the device was deleted there or its token revoked. */
+    val removed: Boolean = false
 ) {
     val host: String get() = Uri.parse(instanceUrl).host ?: instanceUrl
 
@@ -62,7 +64,8 @@ object Store {
             it.str("brand_title"),
             it.str("brand_icon"),
             it.optLong("added").takeIf { t -> t > 0 },
-            it.str("device_name")
+            it.str("device_name"),
+            it.optBoolean("removed")
         )
     }
 
@@ -72,6 +75,7 @@ object Store {
             JSONObject().put("instance_url", it.instanceUrl).put("device_uuid", it.deviceUuid).put("token", it.token)
                 .put("username", it.username).put("brand_title", it.brandTitle).put("brand_icon", it.brandIcon)
                 .put("added", it.added).put("device_name", it.deviceName)
+                .put("removed", it.removed)
         }
     )
 
@@ -111,6 +115,12 @@ object Store {
     fun encryptionKey(device: String): ByteArray? = File(dir, "enc.$device").takeIf { it.exists() }?.readBytes()
 
     fun setEncryptionKey(device: String, key: ByteArray) = File(dir, "enc.$device").writeBytes(key)
+
+    @Synchronized
+    fun removeActivity(device: String) = write(
+        "activity.json",
+        read("activity.json").filter { it.getString("device_uuid") != device }
+    )
 
     fun deleteEncryptionKey(device: String) = File(dir, "enc.$device").delete()
 }

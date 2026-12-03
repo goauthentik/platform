@@ -1,5 +1,6 @@
 package io.goauthentik.mobile
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
@@ -70,11 +71,15 @@ object Model {
     var pushToken = ""
     private val scope = MainScope()
 
-    private fun run(block: suspend () -> Unit) = scope.launch {
+    /** Runs [block], turning core errors into UI state. [account] is the one [block] talks to. */
+    private fun run(account: Account? = null, block: suspend () -> Unit) = scope.launch {
         try {
             block()
         } catch (_: MobileException.Expired) {
             sheet = Sheet.Expired
+        } catch (_: MobileException.Removed) {
+            account?.let { markRemoved(it) }
+            sheet = null
         } catch (_: Cancelled) {
             // Biometric prompt dismissed: leave the request open to answer again.
         } catch (e: Exception) {
@@ -98,6 +103,11 @@ object Model {
 
     /** Handles `authentik://enroll?...`, from the camera app or the in-app scanner. */
     fun addAccount(uri: String, ctx: Context) = run {
+        // The signing key needs user authentication, which Android can't do without a screen lock.
+        if (!ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+            error = "Set a screen lock on this phone first. authentik keeps this account's key in the Keystore, which needs one."
+            return@run
+        }
         val enrollment = parseEnrollment(uri)
         val keys = generateEncryptionKey()
         // Unlike iOS, Android exposes the user-assigned device name.
@@ -137,17 +147,43 @@ object Model {
         Store.deleteEncryptionKey(account.deviceUuid)
         accounts = accounts.filter { it.deviceUuid != account.deviceUuid }
         Store.saveAccounts(accounts)
+        // A re-added account is a new device; it starts with a clean history.
+        Store.removeActivity(account.deviceUuid)
+        reloadActivity()
+    }
+
+    private fun markRemoved(account: Account) {
+        Store.log("Device ${account.deviceUuid.take(8)} was removed in authentik")
+        accounts = accounts.map { if (it.deviceUuid == account.deviceUuid) it.copy(removed = true) else it }
+        Store.saveAccounts(accounts)
+    }
+
+    /**
+     * Asks every account for requests still waiting, for pushes that never arrived, and opens the
+     * newest. Also notices devices deleted in authentik.
+     */
+    suspend fun refresh() {
+        for (account in accounts.filter { !it.removed }) {
+            try {
+                val pending = io { device(account).use { it.pending() } }
+                if (sheet == null) pending.firstOrNull()?.let { sheet = Sheet.Request(Pending(account, it)) }
+            } catch (_: MobileException.Removed) {
+                markRemoved(account)
+            } catch (e: Exception) {
+                Store.log("Checking ${account.host} failed: $e")
+            }
+        }
     }
 
     fun pushTokenChanged(token: String) {
         pushToken = token
-        Store.accounts().forEach { a -> run { io { device(a).use { it.setNotificationKey(token) } } } }
+        Store.accounts().forEach { a -> run(a) { io { device(a).use { it.setNotificationKey(token) } } } }
     }
 
     /** Opened from a notification. [answer] is the notification action, if one was picked. */
     fun open(txId: String, deviceUuid: String, activity: FragmentActivity, answer: Boolean? = null) {
         val account = accounts.firstOrNull { it.deviceUuid == deviceUuid } ?: return
-        run {
+        run(account) {
             val pending = Pending(account, io { device(account).use { it.challenge(txId) } })
             val c = pending.challenge
             when {
@@ -159,7 +195,7 @@ object Model {
         }
     }
 
-    fun decide(activity: FragmentActivity, p: Pending, decision: Decision, number: UInt? = null) = run {
+    fun decide(activity: FragmentActivity, p: Pending, decision: Decision, number: UInt? = null) = run(p.account) {
         val body = decisionBody(p.challenge, decision, number)
         val reason = when (decision) {
             Decision.ACCEPT -> "Approve sign-in to ${p.app}"

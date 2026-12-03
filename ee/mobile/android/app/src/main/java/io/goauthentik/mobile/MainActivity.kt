@@ -35,9 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +48,12 @@ class MainActivity : FragmentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         handle(intent)
         setContent { AuthentikTheme { Main(this) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Catch requests whose push never arrived.
+        lifecycleScope.launch { Model.refresh() }
     }
 
     override fun onNewIntent(intent: Intent) {

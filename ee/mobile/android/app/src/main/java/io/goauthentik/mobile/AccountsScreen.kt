@@ -21,15 +21,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 /** Large title as the first list item, so it scrolls with the content. */
 @Composable
@@ -66,6 +70,7 @@ fun EmptyState(title: String, body: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsScreen(onOpen: (Account) -> Unit) {
     if (Model.accounts.isEmpty()) {
@@ -75,12 +80,32 @@ fun AccountsScreen(onOpen: (Account) -> Unit) {
         }
         return
     }
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    // Pull down to look for requests whose push never arrived.
+    PullToRefreshBox(refreshing, onRefresh = {
+        scope.launch {
+            refreshing = true
+            Model.refresh()
+            refreshing = false
+        }
+    }) { AccountList(onOpen) }
+}
+
+@Composable
+private fun AccountList(onOpen: (Account) -> Unit) {
     LazyColumn {
         item { ListTitle("Accounts") }
         item { ProtectedCard(Model.accounts.size) }
         items(Model.accounts, key = { it.deviceUuid }) { account ->
             ListItem(
-                supportingContent = { Text(listOfNotNull(account.username, account.host).joinToString(" · ")) },
+                supportingContent = {
+                    if (account.removed) {
+                        Text("Removed in authentik", color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text(listOfNotNull(account.username, account.host).joinToString(" · "))
+                    }
+                },
                 leadingContent = { OrgIcon(account) },
                 modifier = Modifier.clickable { onOpen(account) }
             ) { Text(account.name) }
@@ -136,6 +161,15 @@ fun AccountScreen(account: Account, onRemoved: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Text(account.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(account.host, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (account.removed) {
+            item {
+                Text(
+                    "This phone was removed from ${account.name} in authentik. Remove the account here and add it again to keep getting sign-in requests.",
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
             }
         }
         account.username?.let { item { ListItem(trailingContent = { Text(it) }) { Text("User") } } }
