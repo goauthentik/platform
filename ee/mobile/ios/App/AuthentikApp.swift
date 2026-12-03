@@ -17,7 +17,9 @@ struct AuthentikApp: App {
     }
 }
 
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate,
+    MessagingDelegate
+{
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -36,23 +38,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 identifier: "cat_authentik_push_authorization",
                 actions: [
                     UNNotificationAction(
-                        identifier: "accept", title: "Yes, It's Me", options: [.foreground, .authenticationRequired],
+                        identifier: "accept", title: "Yes, It's Me",
+                        options: [.foreground, .authenticationRequired],
                         icon: UNNotificationActionIcon(systemImageName: "faceid")
                     ),
                     UNNotificationAction(
-                        identifier: "deny", title: "No, It's Not Me", options: [.foreground, .destructive],
+                        identifier: "deny", title: "No, It's Not Me",
+                        options: [.foreground, .destructive],
                         icon: UNNotificationActionIcon(systemImageName: "xmark.circle")
                     ),
                 ],
                 intentIdentifiers: []
-            ),
+            )
         ])
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) {
+            _, _ in
+        }
         application.registerForRemoteNotifications()
         return true
     }
 
-    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data)
+    {
         Messaging.messaging().apnsToken = token
     }
 
@@ -65,7 +72,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     // trips a UIKit assertion when a notification tap cold-launches the app.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent _: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+        withCompletionHandler completionHandler:
+            @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .sound])
     }
@@ -77,14 +85,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         defer { completionHandler() }
         let info = response.notification.request.content.userInfo
         guard let tx = info["tx_id"] as? String, let device = info["device_uuid"] as? String else {
-            Log.add("Tap without tx_id: \(info.keys.map { "\($0)" }), action \(response.actionIdentifier)")
+            Log.add(
+                "Tap without tx_id: \(info.keys.map { "\($0)" }), action \(response.actionIdentifier)"
+            )
             return
         }
-        let answer: Bool? = switch response.actionIdentifier {
-        case "accept": true
-        case "deny": false
-        default: nil
-        }
+        let answer: Bool? =
+            switch response.actionIdentifier {
+            case "accept": true
+            case "deny": false
+            default: nil
+            }
         Log.add("Tap: action \(response.actionIdentifier), tx \(tx.prefix(8))")
         MainActor.assumeIsolated { Model.shared.open(txId: tx, deviceUUID: device, answer: answer) }
     }

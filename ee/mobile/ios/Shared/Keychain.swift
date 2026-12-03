@@ -84,7 +84,9 @@ struct ActivityItem: Codable, Identifiable, Hashable {
     }
 
     static func append(_ item: ActivityItem) {
-        guard let data = try? JSONEncoder().encode(Array(([item] + loadAll()).prefix(100))) else { return }
+        guard let data = try? JSONEncoder().encode(Array(([item] + loadAll()).prefix(100))) else {
+            return
+        }
         Keychain.set(data, for: "activity")
     }
 }
@@ -98,7 +100,10 @@ enum Log {
 
     // ponytail: whole list rewritten on each add, capped at 200; fine for a handful of pushes.
     static func add(_ message: String) {
-        guard let data = try? JSONEncoder().encode(Array(([Entry(message: message)] + all()).prefix(200))) else { return }
+        guard
+            let data = try? JSONEncoder().encode(
+                Array(([Entry(message: message)] + all()).prefix(200)))
+        else { return }
         Keychain.set(data, for: "log")
     }
 

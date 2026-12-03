@@ -59,10 +59,13 @@ struct AccountsView: View {
                 }
             }
             // Enroll after the scanner is gone, so the naming prompt has somewhere to appear.
-            .sheet(isPresented: $scanning, onDismiss: {
-                if let link = scanned { model.addAccount(uri: link) }
-                scanned = nil
-            }) {
+            .sheet(
+                isPresented: $scanning,
+                onDismiss: {
+                    if let link = scanned { model.addAccount(uri: link) }
+                    scanned = nil
+                }
+            ) {
                 Scanner { link in
                     scanned = link
                     scanning = false
@@ -85,7 +88,8 @@ private struct ProtectedCard: View {
                 .background(.white, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text("You're Protected").font(.headline)
-                Text("Sign-in requests are on for ^[\(count) account](inflect: true).").font(.subheadline)
+                Text("Sign-in requests are on for ^[\(count) account](inflect: true).").font(
+                    .subheadline)
             }
         }
         .foregroundStyle(Color(red: 0.1, green: 0.03, blue: 0.01))
@@ -130,18 +134,23 @@ struct AccountView: View {
                 if let user = account.username { LabeledContent("User", value: user) }
                 LabeledContent("Device Name", value: account.deviceName ?? UIDevice.current.model)
                 if let added = account.added {
-                    LabeledContent("Added", value: added.formatted(date: .abbreviated, time: .omitted))
+                    LabeledContent(
+                        "Added", value: added.formatted(date: .abbreviated, time: .omitted))
                 }
             }
             Section {
                 Button("Remove from This iPhone", role: .destructive) { confirming = true }
             } footer: {
-                Text("The keys for this account never leave this iPhone and can't be backed up. On a new phone, add the account again.")
+                Text(
+                    "The keys for this account never leave this iPhone and can't be backed up. On a new phone, add the account again."
+                )
             }
         }
         .navigationBarTitleDisplayMode(.inline)
         .brandBarBackground()
-        .confirmationDialog("Remove \(account.name)?", isPresented: $confirming, titleVisibility: .visible) {
+        .confirmationDialog(
+            "Remove \(account.name)?", isPresented: $confirming, titleVisibility: .visible
+        ) {
             Button("Remove", role: .destructive) {
                 model.remove(account)
                 dismiss()

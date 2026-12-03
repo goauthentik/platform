@@ -21,7 +21,9 @@ struct ActivityView: View {
                     ContentUnavailableView(
                         "No Activity",
                         systemImage: "bell",
-                        description: Text("Sign-in requests you answer and notifications from your organisations show up here.")
+                        description: Text(
+                            "Sign-in requests you answer and notifications from your organisations show up here."
+                        )
                     )
                 }
             }
@@ -75,9 +77,12 @@ struct ActivityRow: View {
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
-            Text(item.date.formatted(
-                Calendar.current.isDateInToday(item.date) ? .dateTime.hour().minute() : .dateTime.weekday()
-            ))
+            Text(
+                item.date.formatted(
+                    Calendar.current.isDateInToday(item.date)
+                        ? .dateTime.hour().minute() : .dateTime.weekday()
+                )
+            )
             .font(.subheadline).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)

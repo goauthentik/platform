@@ -8,8 +8,8 @@ class NotificationService: UNNotificationServiceExtension {
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent,
-              let enc = content.userInfo["enc"] as? String,
-              let ct = content.userInfo["ct"] as? String
+            let enc = content.userInfo["enc"] as? String,
+            let ct = content.userInfo["ct"] as? String
         else {
             debug("Push without enc/ct", "\(request.content.userInfo.keys.map { "\($0)" })")
             contentHandler(request.content)
@@ -38,11 +38,15 @@ class NotificationService: UNNotificationServiceExtension {
             } else {
                 // The relay sets the approve/deny category on every push; notifications have no answer.
                 content.categoryIdentifier = ""
-                ActivityItem.append(ActivityItem(
-                    deviceUUID: account.deviceUUID, kind: .notification, title: push.title, detail: push.body
-                ))
+                ActivityItem.append(
+                    ActivityItem(
+                        deviceUUID: account.deviceUUID, kind: .notification, title: push.title,
+                        detail: push.body
+                    ))
             }
-            debug("Push decrypted", "\(push.kind) at \(Date().formatted(date: .omitted, time: .standard))")
+            debug(
+                "Push decrypted",
+                "\(push.kind) at \(Date().formatted(date: .omitted, time: .standard))")
             contentHandler(content)
             return
         }

@@ -25,8 +25,8 @@ enum Sheet: Identifiable {
 
     var id: String {
         switch self {
-        case let .request(p): "request.\(p.challenge.txId)"
-        case let .report(p): "report.\(p.challenge.txId)"
+        case .request(let p): "request.\(p.challenge.txId)"
+        case .report(let p): "report.\(p.challenge.txId)"
         case .expired: "expired"
         }
     }
@@ -34,7 +34,8 @@ enum Sheet: Identifiable {
 
 /// Django sends microseconds, which `ISO8601DateFormatter` rejects; seconds are precise enough.
 func parseDate(_ s: String) -> Date? {
-    ISO8601DateFormatter().date(from: s.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))
+    ISO8601DateFormatter().date(
+        from: s.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))
 }
 
 @MainActor
@@ -48,7 +49,8 @@ final class Model: ObservableObject {
     /// A scanned enrollment waiting for the user to name this device.
     @Published var naming: Enrollment?
     /// iOS only reveals the real device name with a special entitlement, so the user types it.
-    @Published var deviceName = UserDefaults.standard.string(forKey: "deviceName") ?? UIDevice.current.model
+    @Published var deviceName =
+        UserDefaults.standard.string(forKey: "deviceName") ?? UIDevice.current.model
     var pushToken = ""
 
     private func run(_ work: @escaping () async throws -> Void) {
@@ -79,7 +81,9 @@ final class Model: ObservableObject {
     func finishEnrollment() {
         guard let enrollment = naming else { return }
         naming = nil
-        let name = deviceName.trimmingCharacters(in: .whitespaces).isEmpty ? UIDevice.current.model : deviceName
+        let name =
+            deviceName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? UIDevice.current.model : deviceName
         UserDefaults.standard.set(name, forKey: "deviceName")
         run {
             let keys = generateEncryptionKey()
@@ -91,7 +95,8 @@ final class Model: ObservableObject {
                     osVersion: device.systemVersion,
                     model: device.model,
                     hostname: name,
-                    appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                    appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+                        ?? ""
                 ),
                 signingKey: try SigningKey.create(device: enrollment.deviceUuid),
                 encryptionKey: keys.publicKey.base64EncodedString(),
@@ -149,31 +154,40 @@ final class Model: ObservableObject {
 
     func decide(_ pending: Pending, _ decision: Decision, number: UInt32? = nil) {
         run {
-            let body = decisionBody(challenge: pending.challenge, decision: decision, number: number)
-            let reason = switch decision {
-            case .accept: "Approve sign-in to \(pending.app)"
-            case .deny: "Cancel sign-in to \(pending.app)"
-            case .report: "Report sign-in to \(pending.app)"
-            }
-            let sig = try await SigningKey.sign(body, device: pending.account.deviceUUID, reason: reason)
+            let body = decisionBody(
+                challenge: pending.challenge, decision: decision, number: number)
+            let reason =
+                switch decision {
+                case .accept: "Approve sign-in to \(pending.app)"
+                case .deny: "Cancel sign-in to \(pending.app)"
+                case .report: "Report sign-in to \(pending.app)"
+                }
+            let sig = try await SigningKey.sign(
+                body, device: pending.account.deviceUUID, reason: reason)
             try await self.device(pending.account).respond(body: body, signature: sig)
-            let kind: ActivityItem.Kind = switch decision {
-            case .accept: .approved
-            case .deny: .denied
-            case .report: .reported
-            }
-            ActivityItem.append(ActivityItem(
-                deviceUUID: pending.account.deviceUUID, kind: kind, title: pending.app, detail: pending.location
-            ))
+            let kind: ActivityItem.Kind =
+                switch decision {
+                case .accept: .approved
+                case .deny: .denied
+                case .report: .reported
+                }
+            ActivityItem.append(
+                ActivityItem(
+                    deviceUUID: pending.account.deviceUUID, kind: kind, title: pending.app,
+                    detail: pending.location
+                ))
             self.reloadActivity()
             // No result screen to dismiss: close and confirm with a haptic.
-            if decision == .accept { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            if decision == .accept {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
             self.sheet = nil
         }
     }
 
     private func device(_ account: Account) throws -> Device {
-        try Device(instanceUrl: account.instanceURL, deviceUuid: account.deviceUUID, token: account.token)
+        try Device(
+            instanceUrl: account.instanceURL, deviceUuid: account.deviceUUID, token: account.token)
     }
 }
 

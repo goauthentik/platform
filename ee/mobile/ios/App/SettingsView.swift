@@ -11,16 +11,24 @@ struct SettingsView: View {
             List {
                 ListTitle(title: "Settings")
                 Section {
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    LabeledContent(
+                        "Version",
+                        value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+                            ?? "")
                 }
                 Section {
                     LabeledContent("Permission", value: permission)
-                    LabeledContent("Time Sensitive", value: notifications?.timeSensitiveSetting == .enabled ? "On" : "Off")
-                    LabeledContent("Push Token", value: model.pushToken.isEmpty ? "Missing" : "Registered")
+                    LabeledContent(
+                        "Time Sensitive",
+                        value: notifications?.timeSensitiveSetting == .enabled ? "On" : "Off")
+                    LabeledContent(
+                        "Push Token", value: model.pushToken.isEmpty ? "Missing" : "Registered")
                     Button("Send Test Notification") { Task { await sendTest() } }
                     if notifications?.authorizationStatus == .denied {
                         Button("Open Notification Settings") {
-                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                            if let url = URL(
+                                string: UIApplication.openNotificationSettingsURLString)
+                            {
                                 UIApplication.shared.open(url)
                             }
                         }
@@ -28,7 +36,9 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("The test arrives after 5 seconds, so you can lock your phone first. It's local, so it checks permissions and alert style, not delivery through the push gateway.")
+                    Text(
+                        "The test arrives after 5 seconds, so you can lock your phone first. It's local, so it checks permissions and alert style, not delivery through the push gateway."
+                    )
                 }
                 Section {
                     if log.isEmpty {
@@ -49,7 +59,10 @@ struct SettingsView: View {
                 }
                 if !log.isEmpty {
                     Section {
-                        ShareLink("Share Log", item: log.map { "\($0.date.ISO8601Format()) \($0.message)" }.joined(separator: "\n"))
+                        ShareLink(
+                            "Share Log",
+                            item: log.map { "\($0.date.ISO8601Format()) \($0.message)" }.joined(
+                                separator: "\n"))
                         Button("Clear Log", role: .destructive) {
                             Log.clear()
                             log = []

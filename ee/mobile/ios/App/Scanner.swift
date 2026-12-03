@@ -25,9 +25,12 @@ struct Scanner: UIViewControllerRepresentable {
 
         init(onScan: @escaping (String) -> Void) { self.onScan = onScan }
 
-        func dataScanner(_: DataScannerViewController, didAdd items: [RecognizedItem], allItems _: [RecognizedItem]) {
+        func dataScanner(
+            _: DataScannerViewController, didAdd items: [RecognizedItem],
+            allItems _: [RecognizedItem]
+        ) {
             guard !done else { return }
-            for case let .barcode(code) in items {
+            for case .barcode(let code) in items {
                 guard let payload = code.payloadStringValue else { continue }
                 done = true
                 onScan(payload)

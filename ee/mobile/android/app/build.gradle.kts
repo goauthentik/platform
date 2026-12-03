@@ -1,6 +1,11 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jlleitschuh.gradle.ktlint")
+}
+
+ktlint {
+    filter { exclude { it.file.path.contains("/generated/") } }
 }
 
 // google-services.json isn't committed; without it the app builds but gets no pushes.

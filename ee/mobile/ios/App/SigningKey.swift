@@ -12,14 +12,19 @@ enum SigningKey {
         0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
     ])
 
-    private static func tag(_ device: String) -> Data { Data("io.goauthentik.app.sign.\(device)".utf8) }
+    private static func tag(_ device: String) -> Data {
+        Data("io.goauthentik.app.sign.\(device)".utf8)
+    }
 
     /// Creates the key and returns its public key as base64 DER SPKI.
     static func create(device: String) throws -> String {
         var error: Unmanaged<CFError>?
-        guard let access = SecAccessControlCreateWithFlags(
-            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], &error
-        ) else { throw Failure.keychain("access control: \(String(describing: error))") }
+        guard
+            let access = SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                [.privateKeyUsage, .userPresence], &error
+            )
+        else { throw Failure.keychain("access control: \(String(describing: error))") }
         var attrs: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeySizeInBits as String: 256,
@@ -30,21 +35,22 @@ enum SigningKey {
             ],
         ]
         #if !targetEnvironment(simulator)
-        // ponytail: simulator has no Secure Enclave, keys there are software keys.
-        attrs[kSecAttrTokenID as String] = kSecAttrTokenIDSecureEnclave
+            // ponytail: simulator has no Secure Enclave, keys there are software keys.
+            attrs[kSecAttrTokenID as String] = kSecAttrTokenIDSecureEnclave
         #endif
         guard let key = SecKeyCreateRandomKey(attrs as CFDictionary, &error),
-              let pub = SecKeyCopyPublicKey(key),
-              let raw = SecKeyCopyExternalRepresentation(pub, &error) as Data?
+            let pub = SecKeyCopyPublicKey(key),
+            let raw = SecKeyCopyExternalRepresentation(pub, &error) as Data?
         else { throw Failure.keychain("create: \(String(describing: error))") }
         return (spkiHeader + raw).base64EncodedString()
     }
 
     static func delete(device: String) {
-        SecItemDelete([
-            kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: tag(device),
-        ] as CFDictionary)
+        SecItemDelete(
+            [
+                kSecClass as String: kSecClassKey,
+                kSecAttrApplicationTag as String: tag(device),
+            ] as CFDictionary)
     }
 
     /// DER ECDSA-SHA256 signature over `data`. Always asks for Face ID / Touch ID / passcode first,
@@ -61,12 +67,14 @@ enum SigningKey {
         ]
         var ref: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &ref) == errSecSuccess, let ref,
-              CFGetTypeID(ref) == SecKeyGetTypeID()
+            CFGetTypeID(ref) == SecKeyGetTypeID()
         else { throw Failure.keychain("signing key missing") }
         var error: Unmanaged<CFError>?
-        guard let sig = SecKeyCreateSignature(
-            ref as! SecKey, .ecdsaSignatureMessageX962SHA256, data as CFData, &error
-        ) as Data? else { throw Failure.keychain("sign: \(String(describing: error))") }
+        guard
+            let sig = SecKeyCreateSignature(
+                ref as! SecKey, .ecdsaSignatureMessageX962SHA256, data as CFData, &error
+            ) as Data?
+        else { throw Failure.keychain("sign: \(String(describing: error))") }
         return sig
     }
 }

@@ -16,16 +16,20 @@ struct ContentView: View {
         }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
-            case let .request(p): RequestView(pending: p).presentationDetents([.large])
-            case let .report(p): ReportView(pending: p).presentationDetents([.medium])
-                // An unanswered "no" would leave the request pending until it expires.
-                .interactiveDismissDisabled()
+            case .request(let p): RequestView(pending: p).presentationDetents([.large])
+            case .report(let p):
+                ReportView(pending: p).presentationDetents([.medium])
+                    // An unanswered "no" would leave the request pending until it expires.
+                    .interactiveDismissDisabled()
             case .expired: ExpiredView().presentationDetents([.medium])
             }
         }
-        .alert("Name This iPhone", isPresented: Binding(
-            get: { model.naming != nil }, set: { if !$0 { model.naming = nil } }
-        )) {
+        .alert(
+            "Name This iPhone",
+            isPresented: Binding(
+                get: { model.naming != nil }, set: { if !$0 { model.naming = nil } }
+            )
+        ) {
             TextField("Device Name", text: $model.deviceName)
             Button("Cancel", role: .cancel) {}
             Button("Add Account") { model.finishEnrollment() }
@@ -50,12 +54,16 @@ struct OrgIcon: View {
             if let image = phase.image {
                 image.resizable().scaledToFit().padding(size * 0.12).background(.white)
             } else {
-                Image("IconWhite").resizable().scaledToFit().padding(size * 0.15).background(Color.brand)
+                Image("IconWhite").resizable().scaledToFit().padding(size * 0.15).background(
+                    Color.brand)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).strokeBorder(.quaternary, lineWidth: 0.5))
+        .overlay(
+            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).strokeBorder(
+                .quaternary, lineWidth: 0.5)
+        )
         .accessibilityHidden(true)
     }
 }
@@ -92,7 +100,9 @@ extension View {
         navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             // The list shows the title; keep the bar's inline copy out of the way.
-            .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) } }
+            .toolbar {
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+            }
             .brandBarBackground()
     }
 
@@ -110,7 +120,8 @@ struct ListTitle: View {
     let title: LocalizedStringKey
 
     var body: some View {
-        Section {} header: {
+        Section {
+        } header: {
             Text(title)
                 .font(.largeTitle.bold())
                 // Section headers force the secondary colour; an explicit label colour wins.

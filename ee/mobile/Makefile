@@ -9,6 +9,22 @@ IOS_GEN := ${PWD}/ios/Generated
 test:
 	$(call cargo_test,$(CRATE))
 
+SWIFT_SOURCES := ios/App ios/Shared ios/PushExtension
+
+.PHONY: lint
+lint: ios-lint android-lint
+
+.PHONY: lint-fix
+lint-fix: ios-lint-fix android-lint-fix
+
+.PHONY: ios-lint
+ios-lint:
+	swift format lint --strict --configuration "${TOP}/.github/swift-format.json" --recursive --parallel $(SWIFT_SOURCES)
+
+.PHONY: ios-lint-fix
+ios-lint-fix:
+	swift format format -i --configuration "${TOP}/.github/swift-format.json" --recursive --parallel $(SWIFT_SOURCES)
+
 .PHONY: ios-core
 ios-core:
 	cargo rustc -p $(CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios
@@ -67,6 +83,22 @@ android-wrapper:
 .PHONY: android-build
 android-build: android-image
 	$(call android_docker,make android-build-local)
+
+.PHONY: android-lint
+android-lint: android-image
+	$(call android_docker,make android-lint-local)
+
+.PHONY: android-lint-fix
+android-lint-fix: android-image
+	$(call android_docker,make android-lint-fix-local)
+
+.PHONY: android-lint-local
+android-lint-local:
+	cd android && ./gradlew --no-daemon ktlintCheck
+
+.PHONY: android-lint-fix-local
+android-lint-fix-local:
+	cd android && ./gradlew --no-daemon ktlintFormat
 
 .PHONY: android-core-local
 android-core-local:
