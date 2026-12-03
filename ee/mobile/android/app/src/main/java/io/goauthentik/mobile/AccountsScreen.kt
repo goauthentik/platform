@@ -71,7 +71,7 @@ fun AccountsScreen(onOpen: (Account) -> Unit) {
     if (Model.accounts.isEmpty()) {
         Column {
             ListTitle("Accounts")
-            EmptyState("No Accounts", "Tap + to scan the enrollment QR code from authentik.")
+            EmptyState("No accounts", "Tap + to scan the enrollment QR code from authentik.")
         }
         return
     }

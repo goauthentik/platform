@@ -40,6 +40,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.biometric:biometric:1.4.0")
     implementation("com.google.firebase:firebase-messaging:26.0.2")
+    // Google's scanner UI: no camera permission or camera code in the app.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
