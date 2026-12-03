@@ -14,6 +14,9 @@ import uniffi.ak_mobile_core.openPush
 class PushService : FirebaseMessagingService() {
     companion object {
         const val CHANNEL = "mfa"
+
+        /** Event notifications; default importance, like the normal FCM priority they're sent with. */
+        const val EVENTS = "events"
     }
 
     override fun onNewToken(token: String) = Model.pushTokenChanged(token)
@@ -39,7 +42,8 @@ class PushService : FirebaseMessagingService() {
                 errors += "${account.deviceUuid.take(8)}: ${e.message}"
                 continue
             }
-            Store.log("Push decrypted: ${push.kind}, priority ${message.priority}")
+            // Lower than sent means FCM downgraded us, e.g. for high-priority pushes that showed nothing.
+            Store.log("Push decrypted: ${push.kind}, priority ${message.priority} (sent ${message.originalPriority})")
             val intent = Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (push.kind == PushKind.MFA) {
@@ -50,7 +54,7 @@ class PushService : FirebaseMessagingService() {
             val id = push.txId.hashCode()
             intent.putExtra("notification_id", id)
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            val builder = Notification.Builder(this, CHANNEL)
+            val builder = Notification.Builder(this, if (push.kind == PushKind.MFA) CHANNEL else EVENTS)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(getColor(R.color.brand))
                 .setContentTitle(push.title)
@@ -73,5 +77,21 @@ class PushService : FirebaseMessagingService() {
             return
         }
         Store.log("Push not decrypted: ${accounts.size} accounts; ${errors.joinToString("; ")}")
+        // FCM downgrades future high-priority pushes when they don't show a notification, so show one
+        // anyway; opening the app checks for pending requests.
+        if (message.originalPriority == RemoteMessage.PRIORITY_HIGH) {
+            val intent = Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val notification = Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(getColor(R.color.brand))
+                .setContentTitle("New sign-in request")
+                .setContentText("Open authentik to answer it.")
+                .setContentIntent(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .setTimeoutAfter(120_000)
+                .build()
+            getSystemService(NotificationManager::class.java).notify(enc.hashCode(), notification)
+        }
     }
 }

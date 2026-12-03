@@ -33,8 +33,11 @@ class App : Application() {
         Store.init(this)
         Model.accounts = Store.accounts()
         Model.reloadActivity()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(PushService.CHANNEL, "Sign-in requests", NotificationManager.IMPORTANCE_HIGH)
+        getSystemService(NotificationManager::class.java).createNotificationChannels(
+            listOf(
+                NotificationChannel(PushService.CHANNEL, "Sign-in requests", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(PushService.EVENTS, "Notifications", NotificationManager.IMPORTANCE_DEFAULT)
+            )
         )
         // Firebase is only configured when google-services.json was present at build time.
         if (FirebaseApp.getApps(this).isNotEmpty()) {
