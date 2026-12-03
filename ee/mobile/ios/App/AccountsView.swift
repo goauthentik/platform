@@ -66,7 +66,6 @@ struct AccountsView: View {
             }
             .navigationDestination(for: Account.self) { AccountView(account: $0) }
             .toolbar {
-                LogoToolbar()
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button("Scan QR Code", systemImage: "qrcode.viewfinder") {

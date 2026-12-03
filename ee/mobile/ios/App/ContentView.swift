@@ -69,9 +69,9 @@ struct LogoToolbar: ToolbarContent {
     var body: some ToolbarContent {
         // From iOS 26 bar items sit on a glass button; the wordmark shouldn't.
         if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarLeading) { logo }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .principal) { logo }.sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarLeading) { logo }
+            ToolbarItem(placement: .principal) { logo }
         }
     }
 
@@ -97,13 +97,10 @@ extension View {
             .brandBarBackground()
     }
 
-    /// Orange navigation bar showing the authentik wordmark (see [LogoToolbar]) instead of the title;
-    /// the title still names the screen for VoiceOver and the back button.
+    /// Orange navigation bar with the authentik wordmark centred in place of the title; the title
+    /// still names the screen for VoiceOver and the back button.
     func brandLogoBar(_ title: LocalizedStringKey) -> some View {
-        brandBar(title)
-            .toolbar {
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-            }
+        brandBar(title).toolbar { LogoToolbar() }
     }
 
     /// Just the orange behind the navigation bar, for pushed screens that keep their own title.
