@@ -1,4 +1,5 @@
-# Android build environment, so the host needs only docker.
+# Android build environment, so the host needs only docker. CI installs the same versions
+# on the runner instead (.github/workflows/mobile.yml); keep them in sync.
 # linux/amd64: Google ships the NDK and build-tools for x86_64 Linux only.
 FROM --platform=linux/amd64 docker.io/library/eclipse-temurin:21-jdk
 
