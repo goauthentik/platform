@@ -1,11 +1,26 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jlleitschuh.gradle.ktlint")
 }
 
-ktlint {
-    filter { exclude { it.file.path.contains("/generated/") } }
+// ktlint's CLI as plain tasks: its gradle plugin doesn't see AGP 9's built-in Kotlin sources.
+val ktlint: Configuration by configurations.creating
+
+val ktlintSources = listOf("src/main/java/**/*.kt", "*.kts")
+
+tasks.register<JavaExec>("ktlintCheck") {
+    group = "verification"
+    classpath = ktlint
+    mainClass.set("com.pinterest.ktlint.Main")
+    args(ktlintSources)
+}
+
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    classpath = ktlint
+    mainClass.set("com.pinterest.ktlint.Main")
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args(listOf("-F") + ktlintSources)
 }
 
 // google-services.json isn't committed; without it the app builds but gets no pushes.
@@ -38,6 +53,9 @@ android {
 }
 
 dependencies {
+    ktlint("com.pinterest.ktlint:ktlint-cli:1.7.1") {
+        attributes { attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL)) }
+    }
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     // Frozen at 1.7.8 and no longer in the BOM.
