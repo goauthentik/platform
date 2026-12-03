@@ -24,6 +24,15 @@ struct ContentView: View {
             case .expired: ExpiredView().presentationDetents([.medium])
             }
         }
+        .alert("Name This iPhone", isPresented: Binding(
+            get: { model.naming != nil }, set: { if !$0 { model.naming = nil } }
+        )) {
+            TextField("Device Name", text: $model.deviceName)
+            Button("Cancel", role: .cancel) {}
+            Button("Add Account") { model.finishEnrollment() }
+        } message: {
+            Text("Shown in authentik so you can tell your devices apart.")
+        }
         .alert("Error", isPresented: .constant(model.error != nil)) {
             Button("OK") { model.error = nil }
         } message: {

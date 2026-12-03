@@ -47,6 +47,10 @@ final class Model: ObservableObject {
     @Published var activity = ActivityItem.loadAll()
     @Published var sheet: Sheet?
     @Published var error: String?
+    /// A scanned enrollment waiting for the user to name this device.
+    @Published var naming: Enrollment?
+    /// iOS only reveals the real device name with a special entitlement, so the user types it.
+    @Published var deviceName = UserDefaults.standard.string(forKey: "deviceName") ?? UIDevice.current.model
     var pushToken = ""
 
     private func run(_ work: @escaping () async throws -> Void) {
@@ -64,10 +68,22 @@ final class Model: ObservableObject {
         }
     }
 
-    /// Handles `authentik://enroll?...`, from the in-app scanner or the Camera app.
+    /// Handles `authentik://enroll?...`, from the in-app scanner or the Camera app; asks for a device name next.
     func addAccount(uri: String) {
+        do {
+            naming = try parseEnrollment(uri: uri)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Enrolls the scanned code under the name the user picked.
+    func finishEnrollment() {
+        guard let enrollment = naming else { return }
+        naming = nil
+        let name = deviceName.trimmingCharacters(in: .whitespaces).isEmpty ? UIDevice.current.model : deviceName
+        UserDefaults.standard.set(name, forKey: "deviceName")
         run {
-            let enrollment = try parseEnrollment(uri: uri)
             let keys = generateEncryptionKey()
             let device = UIDevice.current
             let request = EnrollmentRequest(
@@ -76,7 +92,7 @@ final class Model: ObservableObject {
                     platform: .ios,
                     osVersion: device.systemVersion,
                     model: device.model,
-                    hostname: device.name,
+                    hostname: name,
                     appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
                 ),
                 signingKey: try SigningKey.create(device: enrollment.deviceUuid),
@@ -92,7 +108,8 @@ final class Model: ObservableObject {
                 username: enrolled.username,
                 brandTitle: enrolled.brandTitle,
                 brandIcon: enrolled.brandIcon,
-                added: Date()
+                added: Date(),
+                deviceName: name
             )
             self.accounts = self.accounts.filter { $0.id != account.id } + [account]
             Account.saveAll(self.accounts)

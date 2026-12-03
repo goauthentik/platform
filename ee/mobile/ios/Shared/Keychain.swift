@@ -46,6 +46,7 @@ struct Account: Codable, Identifiable, Hashable {
     var brandTitle: String?
     var brandIcon: String?
     var added: Date?
+    var deviceName: String?
     var id: String { deviceUUID }
 
     var host: String { URL(string: instanceURL)?.host() ?? instanceURL }

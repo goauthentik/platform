@@ -4,6 +4,7 @@ import VisionKit
 struct AccountsView: View {
     @EnvironmentObject var model: Model
     @State private var scanning = false
+    @State private var scanned: String?
 
     var body: some View {
         NavigationStack {
@@ -57,10 +58,14 @@ struct AccountsView: View {
                     .tint(.white)
                 }
             }
-            .sheet(isPresented: $scanning) {
+            // Enroll after the scanner is gone, so the naming prompt has somewhere to appear.
+            .sheet(isPresented: $scanning, onDismiss: {
+                if let link = scanned { model.addAccount(uri: link) }
+                scanned = nil
+            }) {
                 Scanner { link in
+                    scanned = link
                     scanning = false
-                    model.addAccount(uri: link)
                 }
                 .ignoresSafeArea()
             }
@@ -123,7 +128,7 @@ struct AccountView: View {
             }
             Section {
                 if let user = account.username { LabeledContent("User", value: user) }
-                LabeledContent("Device Name", value: UIDevice.current.name)
+                LabeledContent("Device Name", value: account.deviceName ?? UIDevice.current.model)
                 if let added = account.added {
                     LabeledContent("Added", value: added.formatted(date: .abbreviated, time: .omitted))
                 }
