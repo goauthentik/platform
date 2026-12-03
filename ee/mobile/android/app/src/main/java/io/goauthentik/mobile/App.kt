@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import io.sentry.android.core.SentryAndroid
 
 class App : Application() {
     companion object {
@@ -21,6 +22,13 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        SentryAndroid.init(this) {
+            // Same project as the rest of authentik-platform (ak-meta, ee/psso, browser-ext).
+            it.dsn = "https://c83cdbb55c9bd568ecfa275932b6de17@o4504163616882688.ingest.us.sentry.io/4509208005312512"
+            it.release = "ak-platform-ee-mobile-android@${BuildConfig.VERSION_NAME}"
+            it.isSendDefaultPii = false
+            if (BuildConfig.DEBUG) it.environment = "development"
+        }
         initTls(this)
         Store.init(this)
         Model.accounts = Store.accounts()

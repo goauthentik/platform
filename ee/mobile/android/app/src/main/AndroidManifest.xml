@@ -12,6 +12,9 @@
         android:label="authentik"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
+        <!-- Initialized in App with the DSN; no manifest-driven auto-init. -->
+        <meta-data android:name="io.sentry.auto-init" android:value="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

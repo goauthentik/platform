@@ -66,6 +66,7 @@ dependencies {
     // Google's scanner UI: no camera permission or camera code in the app.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    implementation("io.sentry:sentry-android:8.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // ponytail: pinned by hand; must equal rustls-platform-verifier-android in Cargo.lock or TLS fails at runtime.
     implementation("org.rustls:rustls-platform-verifier:0.2.0")
