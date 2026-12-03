@@ -5,6 +5,10 @@ LIB := libak_mobile_core
 TARGET_DIR := ${TOP}/cache/_local
 IOS_GEN := ${PWD}/ios/Generated
 
+.PHONY: test
+test:
+	$(call cargo_test,$(CRATE))
+
 .PHONY: ios-core
 ios-core:
 	cargo rustc -p $(CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios

@@ -239,6 +239,9 @@ ak-cli/ui/%:
 ee/psso/%:
 	"$(MAKE)" -C "${TOP}/ee/psso/" $*
 
+ee/mobile/%:
+	"$(MAKE)" -C "${TOP}/ee/mobile/" $*
+
 ee/wcp/%:
 	"$(MAKE)" -C "${TOP}/ee/wcp/" $*
 

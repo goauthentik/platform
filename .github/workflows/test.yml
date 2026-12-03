@@ -55,6 +55,9 @@ jobs:
             target: ak-pam
           - platform: ubuntu-26.04-arm
             target: ak-pam
+          # Platform independent, the apps are built in mobile.yml
+          - platform: ubuntu-26.04
+            target: ee/mobile
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5

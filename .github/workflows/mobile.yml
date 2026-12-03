@@ -1,0 +1,55 @@
+name: mobile
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ee/mobile/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/mobile.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - ee/mobile/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/mobile.yml
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  build_ios:
+    name: Build (iOS)
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          rustflags: ""
+          build-warnings: warn
+          target: aarch64-apple-ios,aarch64-apple-ios-sim
+      - run: |
+          brew install xcodegen xcbeautify
+          make ee/mobile/ios-build-sim
+  build_android:
+    name: Build (Android)
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ponytail: the builder image is rebuilt on every run (~7 min); cache it in a registry if that hurts.
+      - run: make ee/mobile/android-build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
+        with:
+          name: authentik_android_debug
+          path: ee/mobile/android/app/build/outputs/apk/debug/app-debug.apk
