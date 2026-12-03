@@ -66,8 +66,22 @@ private class Cancelled : Exception()
 object Model {
     var accounts by mutableStateOf(listOf<Account>())
     var activity by mutableStateOf(listOf<ActivityItem>())
-    var sheet by mutableStateOf<Sheet?>(null)
+    private var currentSheet by mutableStateOf<Sheet?>(null)
+    var sheet: Sheet?
+        get() = currentSheet
+        set(value) {
+            currentSheet = value
+            sheetError = null
+        }
+
+    /** Errors are shown where they happened, never as dialogs: this one at the top of Accounts… */
     var error by mutableStateOf<String?>(null)
+
+    /** …per account, until that account's next successful request… */
+    var accountErrors by mutableStateOf(mapOf<String, String>())
+
+    /** …and inside the request sheet, above its answers. */
+    var sheetError by mutableStateOf<String?>(null)
     var pushToken = ""
     private val scope = MainScope()
 
@@ -75,6 +89,7 @@ object Model {
     private fun run(account: Account? = null, block: suspend () -> Unit) = scope.launch {
         try {
             block()
+            account?.let { accountErrors = accountErrors - it.deviceUuid }
         } catch (_: MobileException.Expired) {
             sheet = Sheet.Expired
         } catch (_: MobileException.Removed) {
@@ -84,7 +99,11 @@ object Model {
             // Biometric prompt dismissed: leave the request open to answer again.
         } catch (e: Exception) {
             Store.log("Error: $e")
-            error = e.message ?: e.toString()
+            when {
+                sheet != null -> sheetError = describe(e)
+                account != null -> accountErrors = accountErrors + (account.deviceUuid to describe(e))
+                else -> error = describe(e)
+            }
         }
     }
 
@@ -166,11 +185,13 @@ object Model {
         for (account in accounts.filter { !it.removed }) {
             try {
                 val pending = io { device(account).use { it.pending() } }
+                accountErrors = accountErrors - account.deviceUuid
                 if (sheet == null) pending.firstOrNull()?.let { sheet = Sheet.Request(Pending(account, it)) }
             } catch (_: MobileException.Removed) {
                 markRemoved(account)
             } catch (e: Exception) {
                 Store.log("Checking ${account.host} failed: $e")
+                accountErrors = accountErrors + (account.deviceUuid to describe(e))
             }
         }
     }
@@ -245,4 +266,11 @@ private suspend fun FragmentActivity.unlock(sig: Signature, reason: String): Sig
             .build(),
         BiometricPrompt.CryptoObject(sig)
     )
+}
+
+/** Short, user-facing text for an error; the details go to the diagnostics log. */
+fun describe(e: Exception): String = when (e) {
+    is MobileException.Http -> "Couldn't reach the server. Check your connection and try again."
+    is MobileException.Invalid -> e.message ?: "Invalid enrollment code."
+    else -> e.message ?: e.toString()
 }

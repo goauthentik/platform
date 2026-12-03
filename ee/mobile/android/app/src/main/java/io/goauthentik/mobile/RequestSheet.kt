@@ -130,6 +130,10 @@ private fun ColumnScope.RequestContent(activity: FragmentActivity, pending: Pend
     (c.extra.filterKeys { it != "Application" }.toSortedMap() + listOfNotNull(c.clientIp?.let { "IP address" to it }))
         .forEach { (k, v) -> ListItem(trailingContent = { Text(v) }) { Text(k) } }
     Spacer(Modifier.height(12.dp))
+    Model.sheetError?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+    }
     Answers(activity, pending, c)
 }
 
@@ -193,6 +197,10 @@ private fun ReportContent(activity: FragmentActivity, pending: Pending) {
         )
     }
     Spacer(Modifier.height(24.dp))
+    Model.sheetError?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+    }
     Button(
         { Model.decide(activity, pending, Decision.REPORT) },
         wide,

@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +78,7 @@ fun AccountsScreen(onOpen: (Account) -> Unit) {
     if (Model.accounts.isEmpty()) {
         Column {
             ListTitle("Accounts")
+            ErrorBanner()
             EmptyState("No accounts", "Tap + to scan the enrollment QR code from authentik.")
         }
         return
@@ -96,12 +99,15 @@ fun AccountsScreen(onOpen: (Account) -> Unit) {
 private fun AccountList(onOpen: (Account) -> Unit) {
     LazyColumn {
         item { ListTitle("Accounts") }
+        item { ErrorBanner() }
         item { ProtectedCard(Model.accounts.size) }
         items(Model.accounts, key = { it.deviceUuid }) { account ->
             ListItem(
                 supportingContent = {
                     if (account.removed) {
                         Text("Removed in authentik", color = MaterialTheme.colorScheme.error)
+                    } else if (Model.accountErrors.containsKey(account.deviceUuid)) {
+                        Text("Couldn't reach the server", color = MaterialTheme.colorScheme.tertiary)
                     } else {
                         Text(listOfNotNull(account.username, account.host).joinToString(" · "))
                     }
@@ -171,6 +177,16 @@ fun AccountScreen(account: Account, onRemoved: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )
             }
+        } else {
+            Model.accountErrors[account.deviceUuid]?.let {
+                item {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+                }
+            }
         }
         account.username?.let { item { ListItem(trailingContent = { Text(it) }) { Text("User") } } }
         account.deviceName?.let { item { ListItem(trailingContent = { Text(it) }) { Text("Device name") } } }
@@ -204,5 +220,25 @@ fun AccountScreen(account: Account, onRemoved: () -> Unit) {
             },
             dismissButton = { TextButton({ confirming = false }) { Text("Cancel") } }
         )
+    }
+}
+
+/** [Model.error] as a dismissible card; errors never open dialogs. */
+@Composable
+private fun ErrorBanner() {
+    val error = Model.error ?: return
+    Row(
+        Modifier
+            .padding(16.dp, 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(error, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+        IconButton({ Model.error = null }) {
+            Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.onErrorContainer)
+        }
     }
 }
