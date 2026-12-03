@@ -60,6 +60,11 @@ struct RequestView: View {
                     Color(.secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
 
+                if let error = model.sheetError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 answers(c)
 
                 Label {
@@ -200,6 +205,10 @@ struct ReportView: View {
             )
             .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Spacer()
+            if let error = model.sheetError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(.red)
+            }
             Button {
                 model.decide(pending, .report)
             } label: {

@@ -36,11 +36,6 @@ struct ContentView: View {
         } message: {
             Text("Shown in authentik so you can tell your devices apart.")
         }
-        .alert("Error", isPresented: .constant(model.error != nil)) {
-            Button("OK") { model.error = nil }
-        } message: {
-            Text(model.error ?? "")
-        }
     }
 }
 

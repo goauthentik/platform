@@ -12,6 +12,17 @@ struct AccountsView: View {
         NavigationStack {
             List {
                 ListTitle(title: "Accounts")
+                if let error = model.error {
+                    Section {
+                        HStack(alignment: .top) {
+                            Label(error, systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
+                            Spacer()
+                            Button("Dismiss", systemImage: "xmark") { model.error = nil }
+                                .labelStyle(.iconOnly).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 if !model.accounts.isEmpty {
                     Section { ProtectedCard(count: model.accounts.count) }
                         .listRowBackground(
@@ -127,6 +138,7 @@ private struct ProtectedCard: View {
 }
 
 private struct AccountRow: View {
+    @EnvironmentObject var model: Model
     let account: Account
 
     var body: some View {
@@ -137,6 +149,9 @@ private struct AccountRow: View {
                 if account.removed == true {
                     Label("Removed in authentik", systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline).foregroundStyle(.red)
+                } else if model.accountErrors[account.id] != nil {
+                    Label("Couldn't reach the server", systemImage: "wifi.exclamationmark")
+                        .font(.subheadline).foregroundStyle(.orange)
                 } else {
                     Text(
                         [account.username, account.host].compactMap { $0 }.joined(separator: " · ")
@@ -173,6 +188,10 @@ struct AccountView: View {
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .foregroundStyle(.red)
+                }
+            } else if let error = model.accountErrors[account.id] {
+                Section {
+                    Label(error, systemImage: "wifi.exclamationmark").foregroundStyle(.orange)
                 }
             }
             Section {

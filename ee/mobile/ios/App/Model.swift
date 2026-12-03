@@ -44,8 +44,15 @@ final class Model: ObservableObject {
 
     @Published var accounts = Account.loadAll()
     @Published var activity = ActivityItem.loadAll()
-    @Published var sheet: Sheet?
+    @Published var sheet: Sheet? {
+        didSet { sheetError = nil }
+    }
+    /// Errors are shown where they happened, never as pop-ups: this one at the top of Accounts…
     @Published var error: String?
+    /// …per account, until that account's next successful request…
+    @Published var accountErrors: [String: String] = [:]
+    /// …and inside the request sheet, above its answers.
+    @Published var sheetError: String?
     /// A scanned enrollment waiting for the user to name this device.
     @Published var naming: Enrollment?
     /// iOS only reveals the real device name with a special entitlement, so the user types it.
@@ -58,6 +65,7 @@ final class Model: ObservableObject {
         Task {
             do {
                 try await work()
+                if let account { self.accountErrors[account.id] = nil }
             } catch MobileError.Expired {
                 self.sheet = .expired
             } catch MobileError.Removed {
@@ -67,7 +75,13 @@ final class Model: ObservableObject {
                 // Face ID dismissed: leave the request open to answer again.
             } catch {
                 Log.add("Error: \(error)")
-                self.error = error.localizedDescription
+                if self.sheet != nil {
+                    self.sheetError = describe(error)
+                } else if let account {
+                    self.accountErrors[account.id] = describe(error)
+                } else {
+                    self.error = describe(error)
+                }
             }
         }
     }
@@ -82,8 +96,9 @@ final class Model: ObservableObject {
         }
         do {
             naming = try parseEnrollment(uri: uri)
+            error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = describe(error)
         }
     }
 
@@ -156,6 +171,7 @@ final class Model: ObservableObject {
         for account in accounts where account.removed != true {
             do {
                 let pending = try await device(account).pending()
+                accountErrors[account.id] = nil
                 if sheet == nil, let first = pending.first {
                     sheet = .request(Pending(account: account, challenge: first))
                 }
@@ -163,6 +179,7 @@ final class Model: ObservableObject {
                 markRemoved(account)
             } catch {
                 Log.add("Checking \(account.host) failed: \(error)")
+                accountErrors[account.id] = describe(error)
             }
         }
     }
@@ -237,5 +254,15 @@ extension Pending {
         let geo = challenge.geo
         let place = [geo?.city, geo?.country].compactMap { $0 }.joined(separator: ", ")
         return place.isEmpty ? (challenge.clientIp ?? "Unknown location") : place
+    }
+}
+
+/// Short, user-facing text for an error; the details go to the diagnostics log.
+func describe(_ error: Error) -> String {
+    switch error {
+    case MobileError.Http: "Couldn't reach the server. Check your connection and try again."
+    case MobileError.Invalid(let message): message
+    case let error as SigningKey.Failure: "Couldn't use this iPhone's key: \(error)"
+    default: error.localizedDescription
     }
 }
