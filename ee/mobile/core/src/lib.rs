@@ -36,6 +36,9 @@ pub enum MobileError {
     /// The request expired, was already answered, or never existed (HTTP 404).
     #[error("request expired")]
     Expired,
+    /// The device was deleted in authentik or its token revoked (HTTP 401); enroll again.
+    #[error("device removed")]
+    Removed,
 }
 
 impl From<reqwest::Error> for MobileError {
@@ -63,10 +66,13 @@ pub extern "system" fn Java_io_goauthentik_mobile_App_initTls<'caller>(
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
 }
 
-/// Like [`reqwest::Response::error_for_status`], but a 404 becomes [`MobileError::Expired`].
+/// Like [`reqwest::Response::error_for_status`], but a 404 becomes [`MobileError::Expired`] and a
+/// 401 [`MobileError::Removed`].
 fn check(res: reqwest::Response) -> Result<reqwest::Response> {
-    if res.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err(MobileError::Expired);
+    match res.status() {
+        reqwest::StatusCode::NOT_FOUND => return Err(MobileError::Expired),
+        reqwest::StatusCode::UNAUTHORIZED => return Err(MobileError::Removed),
+        _ => {}
     }
     Ok(res.error_for_status()?)
 }
@@ -330,14 +336,26 @@ impl Device {
 
     /// Call whenever the FCM token rotates.
     pub async fn set_notification_key(&self, firebase_key: String) -> Result<()> {
-        self.http
+        let res = self
+            .http
             .post(self.url("set_notification_key/")?)
             .bearer_auth(&self.token)
             .json(&serde_json::json!({ "firebase_key": firebase_key }))
             .send()
-            .await?
-            .error_for_status()?;
+            .await?;
+        check(res)?;
         Ok(())
+    }
+
+    /// Requests still waiting for this device, newest first; for pushes that never arrived.
+    pub async fn pending(&self) -> Result<Vec<Challenge>> {
+        let res = self
+            .http
+            .get(self.url("pending/")?)
+            .bearer_auth(&self.token)
+            .send()
+            .await?;
+        Ok(check(res)?.json().await?)
     }
 
     pub async fn challenge(&self, tx_id: String) -> Result<Challenge> {
