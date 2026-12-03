@@ -32,10 +32,13 @@ class PushService : FirebaseMessagingService() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (push.kind == PushKind.MFA) {
                 intent.putExtra("tx_id", push.txId).putExtra("device_uuid", account.deviceUuid)
+            } else {
+                Store.addActivity(ActivityItem(account.deviceUuid, ActivityKind.NOTIFICATION, push.title, push.body))
             }
             val id = push.txId.hashCode()
             val notification = Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(getColor(R.color.brand))
                 .setContentTitle(push.title)
                 .setContentText(push.body)
                 .setContentIntent(PendingIntent.getActivity(this, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

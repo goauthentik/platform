@@ -1,44 +1,43 @@
 package io.goauthentik.mobile
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.fragment.app.FragmentActivity
-import uniffi.ak_mobile_core.Decision
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         handle(intent)
-        setContent { MaterialTheme { Main(this) } }
+        setContent { AuthentikTheme { Main(this) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -53,59 +52,72 @@ class MainActivity : FragmentActivity() {
         val device = intent.getStringExtra("device_uuid")
         if (tx != null && device != null) Model.open(tx, device)
     }
-}
 
-@Composable
-private fun Main(activity: FragmentActivity) {
-    Scaffold { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            val pending = Model.pending
-            if (pending != null) {
-                ChallengeScreen(activity, pending)
-            } else if (Model.accounts.isEmpty()) {
-                Text("Scan the enrollment QR code from authentik with your camera.", Modifier.padding(16.dp))
-            } else {
-                LazyColumn {
-                    items(Model.accounts) {
-                        ListItem(headlineContent = { Text(android.net.Uri.parse(it.instanceUrl).host ?: it.instanceUrl) }, supportingContent = { Text(it.deviceUuid) })
-                    }
-                }
-            }
-        }
-        Model.error?.let {
-            AlertDialog(
-                onDismissRequest = { Model.error = null },
-                confirmButton = { TextButton({ Model.error = null }) { Text("OK") } },
-                text = { Text(it) },
-            )
-        }
+    /** Enrolls from an `authentik://enroll?...` link copied to the clipboard. */
+    fun paste() {
+        val text = getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (text != null) Model.addAccount(text, this) else Model.error = "Copy the enrollment link from authentik first."
     }
 }
 
+private enum class Tab(val label: String, val icon: ImageVector) {
+    ACCOUNTS("Accounts", Icons.Filled.Lock),
+    ACTIVITY("Activity", Icons.Filled.Notifications),
+}
+
 @Composable
-private fun ChallengeScreen(activity: FragmentActivity, p: Pending) {
-    val c = p.challenge
-    Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(c.title, style = MaterialTheme.typography.headlineSmall)
-        Text(c.body)
-        c.clientIp?.let { Text(it) }
-        c.extra.toSortedMap().forEach { (k, v) -> Text("$k: $v") }
-        if (c.numberInput) {
-            var typed by remember { mutableStateOf("") }
-            OutlinedTextField(typed, { typed = it.filter(Char::isDigit).take(2) }, label = { Text("Number shown on your login screen") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-            Button({ Model.decide(activity, p, Decision.ACCEPT, typed.toUIntOrNull()) }, enabled = typed.toUIntOrNull() != null) { Text("Continue") }
-        } else if (c.numberChoices.isEmpty()) {
-            Button({ Model.decide(activity, p, Decision.ACCEPT) }) { Text("Approve") }
-        } else {
-            Text("Tap the number shown on your login screen")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                c.numberChoices.forEach { n ->
-                    Button({ Model.decide(activity, p, Decision.ACCEPT, n) }) { Text("$n", style = MaterialTheme.typography.headlineMedium) }
+private fun Main(activity: MainActivity) {
+    var tab by rememberSaveable { mutableStateOf(Tab.ACCOUNTS) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val account = Model.accounts.firstOrNull { it.deviceUuid == open }
+    BackHandler(account != null) { open = null }
+
+    Scaffold(
+        topBar = {
+            BrandTopBar(
+                navigationIcon = {
+                    if (account != null) {
+                        IconButton({ open = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    }
+                },
+                actions = {
+                    if (account == null && tab == Tab.ACCOUNTS) {
+                        IconButton({ activity.paste() }) { Icon(Icons.Filled.Add, contentDescription = "Add account") }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach {
+                    NavigationBarItem(
+                        selected = tab == it,
+                        onClick = {
+                            tab = it
+                            open = null
+                        },
+                        icon = { Icon(it.icon, contentDescription = null) },
+                        label = { Text(it.label) },
+                    )
                 }
             }
+        },
+    ) { pad ->
+        Box(Modifier.padding(pad)) {
+            when {
+                account != null -> AccountScreen(account) { open = null }
+                tab == Tab.ACCOUNTS -> AccountsScreen { open = it.deviceUuid }
+                tab == Tab.ACTIVITY -> ActivityScreen()
+            }
         }
-        OutlinedButton({ Model.decide(activity, p, Decision.DENY) }) { Text("Deny") }
-        OutlinedButton({ Model.decide(activity, p, Decision.REPORT) }) { Text("This wasn't me") }
+    }
+    RequestSheets(activity)
+    Model.error?.let {
+        AlertDialog(
+            onDismissRequest = { Model.error = null },
+            confirmButton = { TextButton({ Model.error = null }) { Text("OK") } },
+            title = { Text("Error") },
+            text = { Text(it) },
+        )
     }
 }

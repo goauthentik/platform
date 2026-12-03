@@ -35,6 +35,8 @@ object SigningKey {
         return Base64.encodeToString(pair.public.encoded, Base64.NO_WRAP)
     }
 
+    fun delete(device: String) = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias(device))
+
     /** Initialized signature; unlock it through BiometricPrompt before use. */
     fun signature(device: String): Signature {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

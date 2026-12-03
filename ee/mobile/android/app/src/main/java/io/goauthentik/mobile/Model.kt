@@ -1,5 +1,6 @@
 package io.goauthentik.mobile
 
+import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -17,20 +18,53 @@ import uniffi.ak_mobile_core.Decision
 import uniffi.ak_mobile_core.Device
 import uniffi.ak_mobile_core.DeviceInfo
 import uniffi.ak_mobile_core.EnrollmentRequest
+import uniffi.ak_mobile_core.MobileException
 import uniffi.ak_mobile_core.Platform
 import uniffi.ak_mobile_core.decisionBody
 import uniffi.ak_mobile_core.enroll
 import uniffi.ak_mobile_core.generateEncryptionKey
 import uniffi.ak_mobile_core.parseEnrollment
 import java.security.Signature
+import java.time.OffsetDateTime
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-data class Pending(val account: Account, val challenge: Challenge)
+data class Pending(val account: Account, val challenge: Challenge) {
+    /** When the request was opened; the countdown ring starts full here. */
+    val opened: Long = System.currentTimeMillis()
+
+    val expires: Long = runCatching { OffsetDateTime.parse(challenge.expiresAt).toInstant().toEpochMilli() }
+        .getOrDefault(opened + 120_000)
+
+    /** The application being signed in to, for result screens and the activity log. */
+    val app: String get() = challenge.extra["Application"] ?: challenge.title
+
+    /** "Berlin, DE", or the IP when there's no location. */
+    val location: String get() {
+        val place = listOfNotNull(challenge.geo?.city, challenge.geo?.country).joinToString(", ")
+        return place.ifEmpty { challenge.clientIp ?: "Unknown location" }
+    }
+}
+
+/** What the sheet over the app shows. */
+sealed interface Sheet {
+    data class Request(val pending: Pending) : Sheet
+
+    /** After "No, it's not me": report or just deny. */
+    data class Report(val pending: Pending) : Sheet
+
+    data class Approved(val pending: Pending) : Sheet
+
+    data object Expired : Sheet
+}
+
+/** The biometric prompt was dismissed; nothing to report. */
+private class Cancelled : Exception()
 
 object Model {
     var accounts by mutableStateOf(listOf<Account>())
-    var pending by mutableStateOf<Pending?>(null)
+    var activity by mutableStateOf(listOf<ActivityItem>())
+    var sheet by mutableStateOf<Sheet?>(null)
     var error by mutableStateOf<String?>(null)
     var pushToken = ""
     private val scope = MainScope()
@@ -38,6 +72,10 @@ object Model {
     private fun run(block: suspend () -> Unit) = scope.launch {
         try {
             block()
+        } catch (_: MobileException.Expired) {
+            sheet = Sheet.Expired
+        } catch (_: Cancelled) {
+            // Biometric prompt dismissed: leave the request open to answer again.
         } catch (e: Exception) {
             error = e.message ?: e.toString()
         }
@@ -45,27 +83,44 @@ object Model {
 
     private fun device(a: Account) = Device(a.instanceUrl, a.deviceUuid, a.token)
 
-    /** Handles `authentik://enroll?...`, e.g. from scanning the QR code with the camera app. */
-    fun addAccount(uri: String, ctx: android.content.Context) = run {
+    fun reloadActivity() {
+        activity = Store.activity()
+    }
+
+    /** Handles `authentik://enroll?...`, from the camera app or the in-app scanner. */
+    fun addAccount(uri: String, ctx: Context) = run {
         val enrollment = parseEnrollment(uri)
         val keys = generateEncryptionKey()
+        // Unlike iOS, Android exposes the user-assigned device name.
+        val name = Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
         val request = EnrollmentRequest(
             deviceUid = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: enrollment.deviceUuid,
             info = DeviceInfo(
                 platform = Platform.ANDROID,
                 osVersion = Build.VERSION.RELEASE,
                 model = "${Build.MANUFACTURER} ${Build.MODEL}",
-                hostname = Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
+                hostname = name,
                 appVersion = BuildConfig.VERSION_NAME,
             ),
             signingKey = SigningKey.create(enrollment.deviceUuid),
             encryptionKey = android.util.Base64.encodeToString(keys.publicKey, android.util.Base64.NO_WRAP),
             firebaseKey = pushToken,
         )
-        val token = enroll(enrollment, request).token
+        val enrolled = enroll(enrollment, request)
         Store.setEncryptionKey(enrollment.deviceUuid, keys.privateKey)
-        val account = Account(enrollment.instanceUrl, enrollment.deviceUuid, token)
+        val account = Account(
+            enrollment.instanceUrl, enrollment.deviceUuid, enrolled.token,
+            enrolled.username, enrolled.brandTitle, enrolled.brandIcon, System.currentTimeMillis(), name,
+        )
         accounts = accounts.filter { it.deviceUuid != account.deviceUuid } + account
+        Store.saveAccounts(accounts)
+    }
+
+    /** Forgets the account and its keys on this phone. The instance keeps the device until it's deleted there. */
+    fun remove(account: Account) {
+        SigningKey.delete(account.deviceUuid)
+        Store.deleteEncryptionKey(account.deviceUuid)
+        accounts = accounts.filter { it.deviceUuid != account.deviceUuid }
         Store.saveAccounts(accounts)
     }
 
@@ -74,22 +129,35 @@ object Model {
         Store.accounts().forEach { a -> run { device(a).use { it.setNotificationKey(token) } } }
     }
 
-    /** Opened from a (decrypted) notification. */
+    /** Opened from a notification. */
     fun open(txId: String, deviceUuid: String) {
         val account = accounts.firstOrNull { it.deviceUuid == deviceUuid } ?: return
-        run { pending = Pending(account, device(account).use { it.challenge(txId) }) }
+        run { sheet = Sheet.Request(Pending(account, device(account).use { it.challenge(txId) })) }
     }
 
     fun decide(activity: FragmentActivity, p: Pending, decision: Decision, number: UInt? = null) = run {
         val body = decisionBody(p.challenge, decision, number)
-        val sig = activity.unlock(SigningKey.signature(p.account.deviceUuid))
+        val reason = when (decision) {
+            Decision.ACCEPT -> "Approve sign-in to ${p.app}"
+            Decision.DENY -> "Cancel sign-in to ${p.app}"
+            Decision.REPORT -> "Report sign-in to ${p.app}"
+        }
+        val sig = activity.unlock(SigningKey.signature(p.account.deviceUuid), reason)
         sig.update(body)
         device(p.account).use { it.respond(body, sig.sign()) }
-        pending = null
+        val kind = when (decision) {
+            Decision.ACCEPT -> ActivityKind.APPROVED
+            Decision.DENY -> ActivityKind.DENIED
+            Decision.REPORT -> ActivityKind.REPORTED
+        }
+        Store.addActivity(ActivityItem(p.account.deviceUuid, kind, p.app, p.location))
+        reloadActivity()
+        sheet = if (decision == Decision.ACCEPT) Sheet.Approved(p) else null
     }
 }
 
-private suspend fun FragmentActivity.unlock(sig: Signature): Signature = suspendCancellableCoroutine { c ->
+/** Unlocks the Keystore signature with biometrics or the device credential. */
+private suspend fun FragmentActivity.unlock(sig: Signature, reason: String): Signature = suspendCancellableCoroutine { c ->
     val prompt = BiometricPrompt(
         this,
         mainExecutor,
@@ -100,13 +168,15 @@ private suspend fun FragmentActivity.unlock(sig: Signature): Signature = suspend
             }
 
             override fun onAuthenticationError(code: Int, msg: CharSequence) {
-                c.resumeWithException(IllegalStateException(msg.toString()))
+                val cancelled = code == BiometricPrompt.ERROR_USER_CANCELED || code == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                    code == BiometricPrompt.ERROR_CANCELED
+                c.resumeWithException(if (cancelled) Cancelled() else IllegalStateException(msg.toString()))
             }
         },
     )
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Confirm sign-in")
+            .setTitle(reason)
             .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
             .build(),
         BiometricPrompt.CryptoObject(sig),
