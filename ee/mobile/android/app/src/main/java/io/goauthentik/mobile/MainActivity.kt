@@ -1,6 +1,7 @@
 package io.goauthentik.mobile
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
@@ -56,7 +57,18 @@ class MainActivity : FragmentActivity() {
         if (data?.scheme == "authentik") Model.addAccount(data.toString(), this)
         val tx = intent.getStringExtra("tx_id")
         val device = intent.getStringExtra("device_uuid")
-        if (tx != null && device != null) Model.open(tx, device)
+        if (tx != null && device != null) {
+            // Action buttons don't dismiss their notification by themselves.
+            getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra("notification_id", 0))
+            val answer = when (intent.getStringExtra("answer")) {
+                "accept" -> true
+                "deny" -> false
+                else -> null
+            }
+            Model.open(tx, device, this, answer)
+        }
+        // A recreated activity would otherwise act on the same notification again.
+        intent.removeExtra("tx_id")
     }
 
     /** Scans the enrollment QR code with Google's code scanner. */

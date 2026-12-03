@@ -36,15 +36,27 @@ class PushService : FirebaseMessagingService() {
                 Store.addActivity(ActivityItem(account.deviceUuid, ActivityKind.NOTIFICATION, push.title, push.body))
             }
             val id = push.txId.hashCode()
-            val notification = Notification.Builder(this, CHANNEL)
+            intent.putExtra("notification_id", id)
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            val builder = Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(getColor(R.color.brand))
                 .setContentTitle(push.title)
                 .setContentText(push.body)
-                .setContentIntent(PendingIntent.getActivity(this, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setContentIntent(PendingIntent.getActivity(this, id, intent, flags))
                 .setAutoCancel(true)
-                .build()
-            getSystemService(NotificationManager::class.java).notify(id, notification)
+            if (push.kind == PushKind.MFA) {
+                // Both answers open the app: signing needs the biometric prompt, which needs an activity.
+                fun answer(label: String, value: String) = Notification.Action.Builder(
+                    null, label,
+                    PendingIntent.getActivity(this, id + value.hashCode(), Intent(intent).putExtra("answer", value), flags),
+                ).build()
+                builder.addAction(answer("Yes, it's me", "accept"))
+                    .addAction(answer("No, it's not me", "deny"))
+                    .setCategory(Notification.CATEGORY_STATUS)
+                    .setTimeoutAfter(120_000)
+            }
+            getSystemService(NotificationManager::class.java).notify(id, builder.build())
             return
         }
     }

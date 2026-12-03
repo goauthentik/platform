@@ -129,10 +129,19 @@ object Model {
         Store.accounts().forEach { a -> run { device(a).use { it.setNotificationKey(token) } } }
     }
 
-    /** Opened from a notification. */
-    fun open(txId: String, deviceUuid: String) {
+    /** Opened from a notification. [answer] is the notification action, if one was picked. */
+    fun open(txId: String, deviceUuid: String, activity: FragmentActivity, answer: Boolean? = null) {
         val account = accounts.firstOrNull { it.deviceUuid == deviceUuid } ?: return
-        run { sheet = Sheet.Request(Pending(account, device(account).use { it.challenge(txId) })) }
+        run {
+            val pending = Pending(account, device(account).use { it.challenge(txId) })
+            val c = pending.challenge
+            when {
+                answer == false -> sheet = Sheet.Report(pending)
+                // A plain yes only works without number matching; otherwise the user still has to pick.
+                answer == true && c.numberChoices.isEmpty() && !c.numberInput -> decide(activity, pending, Decision.ACCEPT)
+                else -> sheet = Sheet.Request(pending)
+            }
+        }
     }
 
     fun decide(activity: FragmentActivity, p: Pending, decision: Decision, number: UInt? = null) = run {
