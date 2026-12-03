@@ -40,7 +40,6 @@ fun SettingsScreen() {
     LaunchedEffect(Unit) { version++ }
 
     LazyColumn {
-        item { ListTitle("Settings") }
         item { ListItem(trailingContent = { Text(BuildConfig.VERSION_NAME) }) { Text("Version") } }
         item { SectionHeader("Notifications") }
         item { ListItem(trailingContent = { Text(if (enabled) "Allowed" else "Blocked") }) { Text("Permission") } }

@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.net.URL
@@ -53,10 +55,19 @@ fun AuthentikTheme(content: @Composable () -> Unit) {
 /** Orange top bar with the white authentik logo. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrandTopBar(navigationIcon: @Composable () -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+fun BrandTopBar(
+    title: String? = null,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {}
+) {
     TopAppBar(
+        // The authentik wordmark on the main tab, the tab's title elsewhere.
         title = {
-            Image(painterResource(R.drawable.logo_white), contentDescription = "authentik", Modifier.height(26.dp))
+            if (title != null) {
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+            } else {
+                Image(painterResource(R.drawable.logo_white), contentDescription = "authentik", Modifier.height(26.dp))
+            }
         },
         navigationIcon = navigationIcon,
         actions = actions,

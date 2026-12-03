@@ -8,7 +8,6 @@ struct ActivityView: View {
         let earlier = model.activity.filter { !Calendar.current.isDateInToday($0.date) }
         NavigationStack {
             List {
-                ListTitle(title: "Activity")
                 if !today.isEmpty {
                     Section("Today") { ForEach(today) { ActivityRow(item: $0) } }
                 }
@@ -28,7 +27,7 @@ struct ActivityView: View {
                 }
             }
             .brandBar("Activity")
-            .toolbar { LogoToolbar() }
+            .toolbar { LogoToolbar(title: "Activity") }
             // The notification extension appends while the app is in the background.
             .refreshable { model.reloadActivity() }
             .onAppear { model.reloadActivity() }

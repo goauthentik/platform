@@ -9,7 +9,6 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                ListTitle(title: "Settings")
                 Section {
                     LabeledContent(
                         "Version",
@@ -71,7 +70,7 @@ struct SettingsView: View {
                 }
             }
             .brandBar("Settings")
-            .toolbar { LogoToolbar() }
+            .toolbar { LogoToolbar(title: "Settings") }
             .refreshable { await reload() }
             .task { await reload() }
         }

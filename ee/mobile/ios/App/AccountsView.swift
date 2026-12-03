@@ -11,7 +11,6 @@ struct AccountsView: View {
     var body: some View {
         NavigationStack {
             List {
-                ListTitle(title: "Accounts")
                 if let error = model.error {
                     Section {
                         HStack(alignment: .top) {

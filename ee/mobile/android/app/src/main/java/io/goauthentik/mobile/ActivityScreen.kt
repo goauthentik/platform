@@ -33,14 +33,12 @@ fun ActivityScreen() {
     LaunchedEffect(Unit) { Model.reloadActivity() }
     if (Model.activity.isEmpty()) {
         Column {
-            ListTitle("Activity")
             EmptyState("No Activity", "Sign-in requests you answer and notifications from your organisations show up here.")
         }
         return
     }
     val (today, earlier) = Model.activity.partition { DateUtils.isToday(it.date) }
     LazyColumn {
-        item { ListTitle("Activity") }
         if (today.isNotEmpty()) {
             item { SectionHeader("Today") }
             items(today) { ActivityRow(it) }

@@ -64,13 +64,25 @@ struct OrgIcon: View {
 }
 
 /// authentik wordmark for the navigation bar.
+/// The orange bar's leading item: the authentik wordmark on the main tab, the tab's title elsewhere.
 struct LogoToolbar: ToolbarContent {
+    var title: LocalizedStringKey?
+
     var body: some ToolbarContent {
-        // From iOS 26 bar items sit on a glass button; the wordmark shouldn't.
+        // From iOS 26 bar items sit on a glass button; the wordmark and title shouldn't.
         if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarLeading) { logo }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarLeading) { content }.sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarLeading) { logo }
+            ToolbarItem(placement: .topBarLeading) { content }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let title {
+            Text(title).font(.title2.bold()).foregroundStyle(.white).fixedSize()
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            logo
         }
     }
 
@@ -89,7 +101,7 @@ struct LogoToolbar: ToolbarContent {
 }
 
 extension View {
-    /// Orange navigation bar with the title scrolling in the list (see [ListTitle]).
+    /// Orange navigation bar; the title shows in the bar's leading item (see [LogoToolbar]).
     /// The system large title can't be used: it's drawn under the bar, so an opaque orange bar hides it.
     func brandBar(_ title: LocalizedStringKey) -> some View {
         navigationTitle(title)
@@ -107,23 +119,5 @@ extension View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 Color.clear.frame(height: 0).background(Color.brand.ignoresSafeArea(edges: .top))
             }
-    }
-}
-
-/// Large title as the list's first section, so it scrolls with the content.
-struct ListTitle: View {
-    let title: LocalizedStringKey
-
-    var body: some View {
-        Section {
-        } header: {
-            Text(title)
-                .font(.largeTitle.bold())
-                // Section headers force the secondary colour; an explicit label colour wins.
-                .foregroundColor(Color(.label))
-                .textCase(nil)
-                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
-                .accessibilityAddTraits(.isHeader)
-        }
     }
 }

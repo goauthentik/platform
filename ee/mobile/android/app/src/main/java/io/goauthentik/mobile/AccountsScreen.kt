@@ -49,16 +49,6 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
 
-/** Large title as the first list item, so it scrolls with the content. */
-@Composable
-fun ListTitle(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.headlineLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
-    )
-}
 
 @Composable
 fun EmptyState(title: String, body: String) {
@@ -77,7 +67,6 @@ fun EmptyState(title: String, body: String) {
 fun AccountsScreen(onOpen: (Account) -> Unit) {
     if (Model.accounts.isEmpty()) {
         Column {
-            ListTitle("Accounts")
             ErrorBanner()
             EmptyState("No accounts", "Tap + to scan the enrollment QR code from authentik.")
         }
@@ -98,7 +87,6 @@ fun AccountsScreen(onOpen: (Account) -> Unit) {
 @Composable
 private fun AccountList(onOpen: (Account) -> Unit) {
     LazyColumn {
-        item { ListTitle("Accounts") }
         item { ErrorBanner() }
         item { ProtectedCard(Model.accounts.size) }
         items(Model.accounts, key = { it.deviceUuid }) { account ->

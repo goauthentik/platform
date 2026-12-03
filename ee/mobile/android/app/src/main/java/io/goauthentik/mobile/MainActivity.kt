@@ -109,6 +109,7 @@ private fun Main(activity: MainActivity) {
     Scaffold(
         topBar = {
             BrandTopBar(
+                title = if (account == null && tab != Tab.ACCOUNTS) tab.label else null,
                 navigationIcon = {
                     if (account != null) {
                         IconButton({ open = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
