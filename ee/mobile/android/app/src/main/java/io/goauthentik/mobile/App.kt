@@ -32,6 +32,7 @@ class App : Application() {
         initTls(this)
         Store.init(this)
         Model.accounts = Store.accounts()
+        Model.reloadActivity()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(PushService.CHANNEL, "Sign-in requests", NotificationManager.IMPORTANCE_HIGH)
         )
