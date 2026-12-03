@@ -2,9 +2,9 @@ package io.goauthentik.mobile
 
 import android.content.Context
 import android.net.Uri
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /** One enrolled instance. */
 data class Account(
@@ -15,7 +15,7 @@ data class Account(
     val brandTitle: String? = null,
     val brandIcon: String? = null,
     val added: Long? = null,
-    val deviceName: String? = null,
+    val deviceName: String? = null
 ) {
     val host: String get() = Uri.parse(instanceUrl).host ?: instanceUrl
 
@@ -31,7 +31,7 @@ data class ActivityItem(
     val kind: ActivityKind,
     val title: String,
     val detail: String,
-    val date: Long = System.currentTimeMillis(),
+    val date: Long = System.currentTimeMillis()
 )
 
 /** Accounts, activity and push decryption keys, in app-private no-backup storage. */
@@ -55,9 +55,14 @@ object Store {
 
     fun accounts() = read("accounts.json").map {
         Account(
-            it.getString("instance_url"), it.getString("device_uuid"), it.getString("token"),
-            it.str("username"), it.str("brand_title"), it.str("brand_icon"),
-            it.optLong("added").takeIf { t -> t > 0 }, it.str("device_name"),
+            it.getString("instance_url"),
+            it.getString("device_uuid"),
+            it.getString("token"),
+            it.str("username"),
+            it.str("brand_title"),
+            it.str("brand_icon"),
+            it.optLong("added").takeIf { t -> t > 0 },
+            it.str("device_name")
         )
     }
 
@@ -67,11 +72,17 @@ object Store {
             JSONObject().put("instance_url", it.instanceUrl).put("device_uuid", it.deviceUuid).put("token", it.token)
                 .put("username", it.username).put("brand_title", it.brandTitle).put("brand_icon", it.brandIcon)
                 .put("added", it.added).put("device_name", it.deviceName)
-        },
+        }
     )
 
     fun activity() = read("activity.json").map {
-        ActivityItem(it.getString("device_uuid"), ActivityKind.valueOf(it.getString("kind")), it.getString("title"), it.getString("detail"), it.getLong("date"))
+        ActivityItem(
+            it.getString("device_uuid"),
+            ActivityKind.valueOf(it.getString("kind")),
+            it.getString("title"),
+            it.getString("detail"),
+            it.getLong("date")
+        )
     }
 
     // ponytail: whole list rewritten on each add, capped at 100.
@@ -81,7 +92,7 @@ object Store {
         (listOf(item) + activity()).take(100).map {
             JSONObject().put("device_uuid", it.deviceUuid).put("kind", it.kind.name).put("title", it.title)
                 .put("detail", it.detail).put("date", it.date)
-        },
+        }
     )
 
     /** Diagnostics shown in Settings, newest first. No secrets. */
@@ -91,7 +102,7 @@ object Store {
     @Synchronized
     fun log(message: String) = write(
         "log.json",
-        (listOf(System.currentTimeMillis() to message) + log()).take(200).map { (d, m) -> JSONObject().put("date", d).put("message", m) },
+        (listOf(System.currentTimeMillis() to message) + log()).take(200).map { (d, m) -> JSONObject().put("date", d).put("message", m) }
     )
 
     fun clearLog() = File(dir, "log.json").delete()

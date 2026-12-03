@@ -50,7 +50,7 @@ fun ListTitle(title: String) {
         title,
         style = MaterialTheme.typography.headlineLarge,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
     )
 }
 
@@ -59,7 +59,7 @@ fun EmptyState(title: String, body: String) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -82,7 +82,7 @@ fun AccountsScreen(onOpen: (Account) -> Unit) {
             ListItem(
                 supportingContent = { Text(listOfNotNull(account.username, account.host).joinToString(" · ")) },
                 leadingContent = { OrgIcon(account) },
-                modifier = Modifier.clickable { onOpen(account) },
+                modifier = Modifier.clickable { onOpen(account) }
             ) { Text(account.name) }
         }
         if (Model.activity.isNotEmpty()) {
@@ -98,19 +98,19 @@ fun SectionHeader(title: String) {
         title,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp)
     )
 }
 
 @Composable
 private fun ProtectedCard(count: Int) {
     Box(
-        Modifier.padding(16.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brand),
+        Modifier.padding(16.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brand)
     ) {
         Image(
             painterResource(R.drawable.icon_white),
             contentDescription = null,
-            Modifier.size(150.dp).align(Alignment.TopEnd).offset(34.dp, (-26).dp).alpha(0.22f),
+            Modifier.size(150.dp).align(Alignment.TopEnd).offset(34.dp, (-26).dp).alpha(0.22f)
         )
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
@@ -153,7 +153,7 @@ fun AccountScreen(account: Account, onRemoved: () -> Unit) {
                 "The keys for this account never leave this phone and can't be backed up. On a new phone, add the account again.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp),
+                modifier = Modifier.padding(horizontal = 24.dp)
             )
         }
     }
@@ -168,7 +168,7 @@ fun AccountScreen(account: Account, onRemoved: () -> Unit) {
                     onRemoved()
                 }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ confirming = false }) { Text("Cancel") } },
+            dismissButton = { TextButton({ confirming = false }) { Text("Cancel") } }
         )
     }
 }

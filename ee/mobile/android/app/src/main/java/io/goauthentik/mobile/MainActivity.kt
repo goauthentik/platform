@@ -90,7 +90,7 @@ class MainActivity : FragmentActivity() {
 private enum class Tab(val label: String, val icon: ImageVector) {
     ACCOUNTS("Accounts", Icons.Filled.Lock),
     ACTIVITY("Activity", Icons.Filled.Notifications),
-    SETTINGS("Settings", Icons.Filled.Settings),
+    SETTINGS("Settings", Icons.Filled.Settings)
 }
 
 @Composable
@@ -125,7 +125,7 @@ private fun Main(activity: MainActivity) {
                             }
                         }
                     }
-                },
+                }
             )
         },
         bottomBar = {
@@ -138,11 +138,11 @@ private fun Main(activity: MainActivity) {
                             open = null
                         },
                         icon = { Icon(it.icon, contentDescription = null) },
-                        label = { Text(it.label) },
+                        label = { Text(it.label) }
                     )
                 }
             }
-        },
+        }
     ) { pad ->
         Box(Modifier.padding(pad)) {
             when {
@@ -159,7 +159,7 @@ private fun Main(activity: MainActivity) {
             onDismissRequest = { Model.error = null },
             confirmButton = { TextButton({ Model.error = null }) { Text("OK") } },
             title = { Text("Error") },
-            text = { Text(it) },
+            text = { Text(it) }
         )
     }
 }

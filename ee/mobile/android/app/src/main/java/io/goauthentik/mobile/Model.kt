@@ -11,6 +11,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
+import java.security.Signature
+import java.time.OffsetDateTime
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -27,10 +31,6 @@ import uniffi.ak_mobile_core.decisionBody
 import uniffi.ak_mobile_core.enroll
 import uniffi.ak_mobile_core.generateEncryptionKey
 import uniffi.ak_mobile_core.parseEnrollment
-import java.security.Signature
-import java.time.OffsetDateTime
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 data class Pending(val account: Account, val challenge: Challenge) {
     /** When the request was opened; the countdown ring starts full here. */
@@ -109,17 +109,23 @@ object Model {
                 osVersion = Build.VERSION.RELEASE,
                 model = "${Build.MANUFACTURER} ${Build.MODEL}",
                 hostname = name,
-                appVersion = BuildConfig.VERSION_NAME,
+                appVersion = BuildConfig.VERSION_NAME
             ),
             signingKey = SigningKey.create(enrollment.deviceUuid),
             encryptionKey = android.util.Base64.encodeToString(keys.publicKey, android.util.Base64.NO_WRAP),
-            firebaseKey = pushToken,
+            firebaseKey = pushToken
         )
         val enrolled = io { enroll(enrollment, request) }
         Store.setEncryptionKey(enrollment.deviceUuid, keys.privateKey)
         val account = Account(
-            enrollment.instanceUrl, enrollment.deviceUuid, enrolled.token,
-            enrolled.username, enrolled.brandTitle, enrolled.brandIcon, System.currentTimeMillis(), name,
+            enrollment.instanceUrl,
+            enrollment.deviceUuid,
+            enrolled.token,
+            enrolled.username,
+            enrolled.brandTitle,
+            enrolled.brandIcon,
+            System.currentTimeMillis(),
+            name
         )
         accounts = accounts.filter { it.deviceUuid != account.deviceUuid } + account
         Store.saveAccounts(accounts)
@@ -192,7 +198,7 @@ private suspend fun FragmentActivity.unlock(sig: Signature, reason: String): Sig
                     code == BiometricPrompt.ERROR_CANCELED
                 c.resumeWithException(if (cancelled) Cancelled() else IllegalStateException(msg.toString()))
             }
-        },
+        }
     )
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
@@ -201,6 +207,6 @@ private suspend fun FragmentActivity.unlock(sig: Signature, reason: String): Sig
             .setConfirmationRequired(false)
             .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
             .build(),
-        BiometricPrompt.CryptoObject(sig),
+        BiometricPrompt.CryptoObject(sig)
     )
 }

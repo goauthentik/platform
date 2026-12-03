@@ -62,21 +62,23 @@ fun SettingsScreen() {
                                 .setColor(ctx.getColor(R.color.brand))
                                 .setContentTitle("Test notification")
                                 .setContentText("Notifications from authentik work on this phone.")
-                                .build(),
+                                .build()
                         )
                         Store.log("Test notification shown")
                         version++
                     }, 5000)
                 }) { Text("Send test notification") }
                 TextButton({
-                    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                    )
                 }) { Text("Open settings") }
             }
             Text(
                 "The test arrives after 5 seconds, so you can lock your phone first. It's local, so it checks permissions and alert style, not delivery through the push gateway.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
         item { SectionHeader("Diagnostics") }
@@ -93,7 +95,9 @@ fun SettingsScreen() {
                 Row(Modifier.padding(horizontal = 8.dp)) {
                     TextButton({
                         val text = log.joinToString("\n") { (d, m) -> "${Date(d)} $m" }
-                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                        ctx.startActivity(
+                            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)
+                        )
                     }) { Text("Share log") }
                     TextButton({
                         Store.clearLog()

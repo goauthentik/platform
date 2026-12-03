@@ -30,8 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,13 +72,19 @@ fun RequestSheets(activity: FragmentActivity) {
             // An unanswered "no" would leave the request pending until it expires.
             if (sheet !is Sheet.Report) Model.sheet = null
         },
-        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             when (sheet) {
                 is Sheet.Request -> RequestContent(activity, sheet.pending)
                 is Sheet.Report -> ReportContent(activity, sheet.pending)
-                Sheet.Expired -> Result(Icons.Filled.Info, MaterialTheme.colorScheme.onSurfaceVariant, "Request expired", "Start signing in again to get a new request.", "OK")
+                Sheet.Expired -> Result(
+                    Icons.Filled.Info,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Request expired",
+                    "Start signing in again to get a new request.",
+                    "OK"
+                )
             }
         }
     }
@@ -100,7 +106,7 @@ private fun ColumnScope.RequestContent(activity: FragmentActivity, pending: Pend
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(104.dp).semantics { contentDescription = "$left seconds left" },
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             val track = MaterialTheme.colorScheme.surfaceVariant
             Canvas(Modifier.size(104.dp)) {
@@ -116,7 +122,7 @@ private fun ColumnScope.RequestContent(activity: FragmentActivity, pending: Pend
         Text(c.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(
             listOfNotNull(pending.account.name, pending.account.username, "%d:%02d left".format(left / 60, left % 60)).joinToString(" · "),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
     Spacer(Modifier.height(12.dp))
@@ -143,7 +149,7 @@ private fun ColumnScope.Answers(activity: FragmentActivity, pending: Pending, c:
                 c.numberChoices.forEach { n ->
                     FilledTonalButton(
                         { Model.decide(activity, pending, Decision.ACCEPT, n) },
-                        Modifier.weight(1f).height(72.dp),
+                        Modifier.weight(1f).height(72.dp)
                     ) { Text("$n", fontSize = 30.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
@@ -164,7 +170,7 @@ private fun ColumnScope.Answers(activity: FragmentActivity, pending: Pending, c:
                 Modifier.width(160.dp).align(Alignment.CenterHorizontally).focusRequester(focus),
                 textStyle = MaterialTheme.typography.displaySmall.copy(textAlign = TextAlign.Center),
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
             )
         }
         else -> Button({ Model.decide(activity, pending, Decision.ACCEPT) }, wide) { Text("Yes, it's me") }
@@ -183,14 +189,17 @@ private fun ReportContent(activity: FragmentActivity, pending: Pending) {
         Text(
             "Nobody got into ${pending.app}. If you didn't try to sign in, someone may know your password.",
             textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
     Spacer(Modifier.height(24.dp))
     Button(
         { Model.decide(activity, pending, Decision.REPORT) },
         wide,
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError
+        )
     ) { Text("Report to ${pending.account.name}") }
     Spacer(Modifier.height(8.dp))
     OutlinedButton({ Model.decide(activity, pending, Decision.DENY) }, wide) { Text("It was me, just cancel") }
@@ -198,7 +207,7 @@ private fun ReportContent(activity: FragmentActivity, pending: Pending) {
     Text(
         "Reporting tells your administrators and is logged as suspicious activity.",
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
 

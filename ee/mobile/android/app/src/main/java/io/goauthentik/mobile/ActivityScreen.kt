@@ -74,18 +74,23 @@ fun ActivityRow(item: ActivityItem) {
                 OrgIcon(account, 36.dp)
                 badge?.let { (icon, color) ->
                     Icon(
-                        icon, contentDescription = null, tint = Color.White,
-                        modifier = Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(18.dp).clip(CircleShape).background(color),
+                        icon,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(18.dp).clip(CircleShape).background(color)
                     )
                 }
             }
         },
         trailingContent = {
             Text(
-                if (DateUtils.isToday(item.date)) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.date))
-                else DateUtils.formatDateTime(null, item.date, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (DateUtils.isToday(item.date)) {
+                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.date))
+                } else {
+                    DateUtils.formatDateTime(null, item.date, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        },
+        }
     ) { Text(headline) }
 }

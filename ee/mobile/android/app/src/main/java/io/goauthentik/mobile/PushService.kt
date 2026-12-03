@@ -60,8 +60,9 @@ class PushService : FirebaseMessagingService() {
             if (push.kind == PushKind.MFA) {
                 // Both answers open the app: signing needs the biometric prompt, which needs an activity.
                 fun answer(label: String, value: String) = Notification.Action.Builder(
-                    null, label,
-                    PendingIntent.getActivity(this, id + value.hashCode(), Intent(intent).putExtra("answer", value), flags),
+                    null,
+                    label,
+                    PendingIntent.getActivity(this, id + value.hashCode(), Intent(intent).putExtra("answer", value), flags)
                 ).build()
                 builder.addAction(answer("Yes, it's me", "accept"))
                     .addAction(answer("No, it's not me", "deny"))

@@ -13,8 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
@@ -31,10 +31,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** authentik brand orange. Too light for text on white; text and buttons use the primary colour. */
 val Brand = Color(0xFFFD4B2D)
@@ -63,8 +63,8 @@ fun BrandTopBar(navigationIcon: @Composable () -> Unit = {}, actions: @Composabl
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Brand,
             navigationIconContentColor = Color.White,
-            actionIconContentColor = Color.White,
-        ),
+            actionIconContentColor = Color.White
+        )
     )
 }
 
@@ -85,7 +85,7 @@ fun OrgIcon(account: Account?, size: Dp = 40.dp) {
     val shape = RoundedCornerShape(size * 0.25f)
     Box(
         Modifier.size(size).clip(shape).background(if (bitmap != null) Color.White else Brand),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         val image = bitmap
         if (image != null) {
