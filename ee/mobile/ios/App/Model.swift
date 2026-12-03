@@ -1,0 +1,170 @@
+import Foundation
+import LocalAuthentication
+import UIKit
+
+struct Pending: Hashable {
+    let account: Account
+    let challenge: Challenge
+    /// When the request was opened; the countdown ring starts full here.
+    let opened = Date()
+
+    static func == (a: Pending, b: Pending) -> Bool { a.challenge.txId == b.challenge.txId }
+    func hash(into h: inout Hasher) { h.combine(challenge.txId) }
+
+    var expires: Date { parseDate(challenge.expiresAt) ?? opened.addingTimeInterval(120) }
+    /// The application being signed in to, for result screens and the activity log.
+    var app: String { challenge.extra["Application"] ?? challenge.title }
+}
+
+/// What the sheet over the app shows.
+enum Sheet: Identifiable {
+    case request(Pending)
+    /// After "No, it's not me": report or just deny.
+    case report(Pending)
+    case approved(Pending)
+    case expired
+
+    var id: String {
+        switch self {
+        case let .request(p): "request.\(p.challenge.txId)"
+        case let .report(p): "report.\(p.challenge.txId)"
+        case let .approved(p): "approved.\(p.challenge.txId)"
+        case .expired: "expired"
+        }
+    }
+}
+
+/// Django sends microseconds, which `ISO8601DateFormatter` rejects; seconds are precise enough.
+func parseDate(_ s: String) -> Date? {
+    ISO8601DateFormatter().date(from: s.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))
+}
+
+@MainActor
+final class Model: ObservableObject {
+    static let shared = Model()
+
+    @Published var accounts = Account.loadAll()
+    @Published var activity = ActivityItem.loadAll()
+    @Published var sheet: Sheet?
+    @Published var error: String?
+    var pushToken = ""
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        Task {
+            do {
+                try await work()
+            } catch MobileError.Expired {
+                self.sheet = .expired
+            } catch LAError.userCancel, LAError.appCancel, LAError.systemCancel {
+                // Face ID dismissed: leave the request open to answer again.
+            } catch {
+                Log.add("Error: \(error)")
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    /// Handles `authentik://enroll?...`, from the in-app scanner or the Camera app.
+    func addAccount(uri: String) {
+        run {
+            let enrollment = try parseEnrollment(uri: uri)
+            let keys = generateEncryptionKey()
+            let device = UIDevice.current
+            let request = EnrollmentRequest(
+                deviceUid: device.identifierForVendor?.uuidString ?? enrollment.deviceUuid,
+                info: DeviceInfo(
+                    platform: .ios,
+                    osVersion: device.systemVersion,
+                    model: device.model,
+                    hostname: device.name,
+                    appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                ),
+                signingKey: try SigningKey.create(device: enrollment.deviceUuid),
+                encryptionKey: keys.publicKey.base64EncodedString(),
+                firebaseKey: self.pushToken
+            )
+            let enrolled = try await enroll(enrollment: enrollment, request: request)
+            Keychain.set(keys.privateKey, for: "enc.\(enrollment.deviceUuid)")
+            let account = Account(
+                instanceURL: enrollment.instanceUrl,
+                deviceUUID: enrollment.deviceUuid,
+                token: enrolled.token,
+                username: enrolled.username,
+                brandTitle: enrolled.brandTitle,
+                brandIcon: enrolled.brandIcon,
+                added: Date()
+            )
+            self.accounts = self.accounts.filter { $0.id != account.id } + [account]
+            Account.saveAll(self.accounts)
+        }
+    }
+
+    /// Forgets the account and its keys on this phone. The instance keeps the device until it's deleted there.
+    func remove(_ account: Account) {
+        SigningKey.delete(device: account.deviceUUID)
+        Keychain.delete("enc.\(account.deviceUUID)")
+        accounts.removeAll { $0.id == account.id }
+        Account.saveAll(accounts)
+    }
+
+    func pushTokenChanged(_ token: String) {
+        pushToken = token
+        for account in accounts {
+            run { try await self.device(account).setNotificationKey(firebaseKey: token) }
+        }
+    }
+
+    func reloadActivity() { activity = ActivityItem.loadAll() }
+
+    /// Opened from a notification. `answer` is the lock screen action, if one was picked.
+    func open(txId: String, deviceUUID: String, answer: Bool? = nil) {
+        guard let account = accounts.first(where: { $0.deviceUUID == deviceUUID }) else { return }
+        run {
+            let challenge = try await self.device(account).challenge(txId: txId)
+            let pending = Pending(account: account, challenge: challenge)
+            switch answer {
+            case false: self.sheet = .report(pending)
+            // A plain yes only works without number matching; otherwise the user still has to pick.
+            case true where challenge.numberChoices.isEmpty && !challenge.numberInput:
+                self.decide(pending, .accept)
+            default: self.sheet = .request(pending)
+            }
+        }
+    }
+
+    func decide(_ pending: Pending, _ decision: Decision, number: UInt32? = nil) {
+        run {
+            let body = decisionBody(challenge: pending.challenge, decision: decision, number: number)
+            let reason = switch decision {
+            case .accept: "Approve sign-in to \(pending.app)"
+            case .deny: "Cancel sign-in to \(pending.app)"
+            case .report: "Report sign-in to \(pending.app)"
+            }
+            let sig = try await SigningKey.sign(body, device: pending.account.deviceUUID, reason: reason)
+            try await self.device(pending.account).respond(body: body, signature: sig)
+            let kind: ActivityItem.Kind = switch decision {
+            case .accept: .approved
+            case .deny: .denied
+            case .report: .reported
+            }
+            ActivityItem.append(ActivityItem(
+                deviceUUID: pending.account.deviceUUID, kind: kind, title: pending.app, detail: pending.location
+            ))
+            self.reloadActivity()
+            self.sheet = decision == .accept ? .approved(pending) : nil
+        }
+    }
+
+    private func device(_ account: Account) throws -> Device {
+        try Device(instanceUrl: account.instanceURL, deviceUuid: account.deviceUUID, token: account.token)
+    }
+}
+
+extension Pending {
+    /// "Berlin, DE", or the IP when there's no location.
+    var location: String {
+        let geo = challenge.geo
+        let place = [geo?.city, geo?.country].compactMap { $0 }.joined(separator: ", ")
+        return place.isEmpty ? (challenge.clientIp ?? "Unknown location") : place
+    }
+}

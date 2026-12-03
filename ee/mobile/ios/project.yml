@@ -1,0 +1,73 @@
+name: authentik
+options:
+  bundleIdPrefix: io.goauthentik
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 232G855Y8N
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: 0.74.0
+    CURRENT_PROJECT_VERSION: 1
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 12.0.0
+targets:
+  authentik:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - Generated/Swift
+    dependencies:
+      - framework: Generated/AkMobileCore.xcframework
+        embed: false
+      - package: Firebase
+        product: FirebaseMessaging
+      - target: PushExtension
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: authentik
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [authentik]
+        UIBackgroundModes: [remote-notification]
+        UILaunchScreen: {}
+        NSFaceIDUsageDescription: Confirm sign-in requests.
+        NSCameraUsageDescription: Scan the enrollment QR code.
+    entitlements:
+      path: App/authentik.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.usernotifications.time-sensitive: true
+        keychain-access-groups: ["$(AppIdentifierPrefix)io.goauthentik.app"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.goauthentik.app
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  PushExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - PushExtension
+      - Shared
+      - Generated/Swift
+    dependencies:
+      - framework: Generated/AkMobileCore.xcframework
+        embed: false
+    info:
+      path: PushExtension/Info.plist
+      properties:
+        CFBundleDisplayName: authentik push
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: PushExtension/PushExtension.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)io.goauthentik.app"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.goauthentik.app.push

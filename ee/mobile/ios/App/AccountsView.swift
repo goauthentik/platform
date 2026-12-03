@@ -1,0 +1,148 @@
+import SwiftUI
+import VisionKit
+
+struct AccountsView: View {
+    @EnvironmentObject var model: Model
+    @State private var scanning = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ListTitle(title: "Accounts")
+                if !model.accounts.isEmpty {
+                    Section { ProtectedCard(count: model.accounts.count) }
+                        .listRowBackground(
+                            Color.brand.overlay(alignment: .topTrailing) {
+                                Image("IconWhite").resizable().frame(width: 150, height: 150)
+                                    .opacity(0.22).offset(x: 34, y: -26)
+                            }
+                            .clipped()
+                        )
+                    Section {
+                        ForEach(model.accounts) { account in
+                            NavigationLink(value: account) { AccountRow(account: account) }
+                        }
+                    }
+                    if !model.activity.isEmpty {
+                        Section("Recent") {
+                            ForEach(model.activity.prefix(3)) { ActivityRow(item: $0) }
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if model.accounts.isEmpty {
+                    ContentUnavailableView(
+                        "No Accounts",
+                        systemImage: "qrcode.viewfinder",
+                        description: Text("Tap + to scan the enrollment QR code from authentik.")
+                    )
+                }
+            }
+            .brandBar("Accounts")
+            .navigationDestination(for: Account.self) { AccountView(account: $0) }
+            .toolbar {
+                LogoToolbar()
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanning = true }
+                            .disabled(!DataScannerViewController.isSupported)
+                        // The simulator has no camera; copy the QR link and paste it instead.
+                        PasteButton(payloadType: String.self) { links in
+                            if let link = links.first { model.addAccount(uri: link) }
+                        }
+                    } label: {
+                        Label("Add Account", systemImage: "plus")
+                    }
+                    .tint(.white)
+                }
+            }
+            .sheet(isPresented: $scanning) {
+                Scanner { link in
+                    scanning = false
+                    model.addAccount(uri: link)
+                }
+                .ignoresSafeArea()
+            }
+        }
+    }
+}
+
+private struct ProtectedCard: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "checkmark.shield")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 44, height: 44)
+                .background(.white, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("You're Protected").font(.headline)
+                Text("Sign-in requests are on for ^[\(count) account](inflect: true).").font(.subheadline)
+            }
+        }
+        .foregroundStyle(Color(red: 0.1, green: 0.03, blue: 0.01))
+        .padding(.vertical, 6)
+    }
+}
+
+private struct AccountRow: View {
+    let account: Account
+
+    var body: some View {
+        HStack(spacing: 12) {
+            OrgIcon(account: account)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(account.name)
+                Text([account.username, account.host].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct AccountView: View {
+    @EnvironmentObject var model: Model
+    @Environment(\.dismiss) private var dismiss
+    let account: Account
+    @State private var confirming = false
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 4) {
+                    OrgIcon(account: account, size: 76)
+                    Text(account.name).font(.title.bold()).padding(.top, 10)
+                    Text(account.host).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                if let user = account.username { LabeledContent("User", value: user) }
+                LabeledContent("Device Name", value: UIDevice.current.name)
+                if let added = account.added {
+                    LabeledContent("Added", value: added.formatted(date: .abbreviated, time: .omitted))
+                }
+            }
+            Section {
+                Button("Remove from This iPhone", role: .destructive) { confirming = true }
+            } footer: {
+                Text("The keys for this account never leave this iPhone and can't be backed up. On a new phone, add the account again.")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .brandBarBackground()
+        .confirmationDialog("Remove \(account.name)?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                model.remove(account)
+                dismiss()
+            }
+        } message: {
+            Text("You won't get sign-in requests from \(account.name) on this iPhone anymore.")
+        }
+    }
+}
