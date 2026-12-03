@@ -46,6 +46,23 @@ impl From<reqwest::Error> for MobileError {
 
 type Result<T> = std::result::Result<T, MobileError>;
 
+/// Android only: lets reqwest verify TLS against the system certificate store, including CAs the
+/// user installed. Called once from Kotlin as `App.initTls(context)` before any request.
+#[cfg(target_os = "android")]
+#[expect(
+    unsafe_code,
+    reason = "JNI looks the entry point up by its unmangled name"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_goauthentik_mobile_App_initTls<'caller>(
+    mut env: jni::EnvUnowned<'caller>,
+    _class: jni::objects::JClass<'caller>,
+    context: jni::objects::JObject<'caller>,
+) {
+    env.with_env(|env| rustls_platform_verifier::android::init_with_env(env, context))
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
+}
+
 /// Like [`reqwest::Response::error_for_status`], but a 404 becomes [`MobileError::Expired`].
 fn check(res: reqwest::Response) -> Result<reqwest::Response> {
     if res.status() == reqwest::StatusCode::NOT_FOUND {

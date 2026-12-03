@@ -27,3 +27,8 @@ serde_json = { workspace = true }
 thiserror = "2.0.21"
 uniffi = { version = "0.33.0", features = ["tokio"] }
 url = { workspace = true }
+
+# reqwest verifies TLS with the OS certificate store; on Android that needs a JVM handle.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.4", default-features = false }
+rustls-platform-verifier = "0.7.1"
