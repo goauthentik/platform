@@ -41,6 +41,7 @@ struct AccountsView: View {
                 }
             }
             .brandBar("Accounts")
+            .refreshable { await model.refresh() }
             .navigationDestination(for: Account.self) { AccountView(account: $0) }
             .toolbar {
                 LogoToolbar()
@@ -105,8 +106,15 @@ private struct AccountRow: View {
             OrgIcon(account: account)
             VStack(alignment: .leading, spacing: 1) {
                 Text(account.name)
-                Text([account.username, account.host].compactMap { $0 }.joined(separator: " · "))
+                if account.removed == true {
+                    Label("Removed in authentik", systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline).foregroundStyle(.red)
+                } else {
+                    Text(
+                        [account.username, account.host].compactMap { $0 }.joined(separator: " · ")
+                    )
                     .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(.vertical, 2)
@@ -129,6 +137,15 @@ struct AccountView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
+            }
+            if account.removed == true {
+                Section {
+                    Label(
+                        "This iPhone was removed from \(account.name) in authentik. Remove the account here and add it again to keep getting sign-in requests.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.red)
+                }
             }
             Section {
                 if let user = account.username { LabeledContent("User", value: user) }

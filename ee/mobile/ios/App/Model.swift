@@ -53,12 +53,16 @@ final class Model: ObservableObject {
         UserDefaults.standard.string(forKey: "deviceName") ?? UIDevice.current.model
     var pushToken = ""
 
-    private func run(_ work: @escaping () async throws -> Void) {
+    /// Runs `work`, turning core errors into UI state. `account` is the one `work` talks to.
+    private func run(_ account: Account? = nil, _ work: @escaping () async throws -> Void) {
         Task {
             do {
                 try await work()
             } catch MobileError.Expired {
                 self.sheet = .expired
+            } catch MobileError.Removed {
+                if let account { self.markRemoved(account) }
+                self.sheet = nil
             } catch LAError.userCancel, LAError.appCancel, LAError.systemCancel {
                 // Face ID dismissed: leave the request open to answer again.
             } catch {
@@ -125,12 +129,42 @@ final class Model: ObservableObject {
         Keychain.delete("enc.\(account.deviceUUID)")
         accounts.removeAll { $0.id == account.id }
         Account.saveAll(accounts)
+        // A re-added account is a new device; it starts with a clean history.
+        ActivityItem.removeAll(device: account.deviceUUID)
+        reloadActivity()
+    }
+
+    private func markRemoved(_ account: Account) {
+        Log.add("Device \(account.deviceUUID.prefix(8)) was removed in authentik")
+        accounts = accounts.map {
+            var a = $0
+            if a.id == account.id { a.removed = true }
+            return a
+        }
+        Account.saveAll(accounts)
+    }
+
+    /// Asks every account for requests still waiting, for pushes that never arrived, and opens the
+    /// newest. Also notices devices deleted in authentik.
+    func refresh() async {
+        for account in accounts where account.removed != true {
+            do {
+                let pending = try await device(account).pending()
+                if sheet == nil, let first = pending.first {
+                    sheet = .request(Pending(account: account, challenge: first))
+                }
+            } catch MobileError.Removed {
+                markRemoved(account)
+            } catch {
+                Log.add("Checking \(account.host) failed: \(error)")
+            }
+        }
     }
 
     func pushTokenChanged(_ token: String) {
         pushToken = token
         for account in accounts {
-            run { try await self.device(account).setNotificationKey(firebaseKey: token) }
+            run(account) { try await self.device(account).setNotificationKey(firebaseKey: token) }
         }
     }
 
@@ -139,7 +173,7 @@ final class Model: ObservableObject {
     /// Opened from a notification. `answer` is the lock screen action, if one was picked.
     func open(txId: String, deviceUUID: String, answer: Bool? = nil) {
         guard let account = accounts.first(where: { $0.deviceUUID == deviceUUID }) else { return }
-        run {
+        run(account) {
             let challenge = try await self.device(account).challenge(txId: txId)
             let pending = Pending(account: account, challenge: challenge)
             switch answer {
@@ -153,7 +187,7 @@ final class Model: ObservableObject {
     }
 
     func decide(_ pending: Pending, _ decision: Decision, number: UInt32? = nil) {
-        run {
+        run(pending.account) {
             let body = decisionBody(
                 challenge: pending.challenge, decision: decision, number: number)
             let reason =

@@ -47,6 +47,8 @@ struct Account: Codable, Identifiable, Hashable {
     var brandIcon: String?
     var added: Date?
     var deviceName: String?
+    /// Set when authentik answered 401: the device was deleted there or its token revoked.
+    var removed: Bool?
     var id: String { deviceUUID }
 
     var host: String { URL(string: instanceURL)?.host() ?? instanceURL }
@@ -81,6 +83,12 @@ struct ActivityItem: Codable, Identifiable, Hashable {
     static func loadAll() -> [ActivityItem] {
         guard let data = Keychain.get("activity") else { return [] }
         return (try? JSONDecoder().decode([ActivityItem].self, from: data)) ?? []
+    }
+
+    static func removeAll(device: String) {
+        let kept = loadAll().filter { $0.deviceUUID != device }
+        guard let data = try? JSONEncoder().encode(kept) else { return }
+        Keychain.set(data, for: "activity")
     }
 
     static func append(_ item: ActivityItem) {

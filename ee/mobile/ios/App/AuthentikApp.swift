@@ -7,12 +7,15 @@ import UserNotifications
 struct AuthentikApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = Model.shared
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(model)
                 .onOpenURL { model.addAccount(uri: $0.absoluteString) }
+                // Catch requests whose push never arrived.
+                .onChange(of: phase) { if phase == .active { Task { await model.refresh() } } }
         }
     }
 }
