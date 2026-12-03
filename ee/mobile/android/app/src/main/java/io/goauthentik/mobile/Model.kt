@@ -10,9 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import uniffi.ak_mobile_core.Challenge
 import uniffi.ak_mobile_core.Decision
 import uniffi.ak_mobile_core.Device
@@ -84,6 +86,13 @@ object Model {
 
     private fun device(a: Account) = Device(a.instanceUrl, a.deviceUuid, a.token)
 
+    /**
+     * Runs a core call on a background thread. The Rust futures run on the thread that awaits them,
+     * and TLS verification calls into Android's verifier, which may fetch revocation lists; Android
+     * forbids network access on the main thread.
+     */
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
     fun reloadActivity() {
         activity = Store.activity()
     }
@@ -107,7 +116,7 @@ object Model {
             encryptionKey = android.util.Base64.encodeToString(keys.publicKey, android.util.Base64.NO_WRAP),
             firebaseKey = pushToken,
         )
-        val enrolled = enroll(enrollment, request)
+        val enrolled = io { enroll(enrollment, request) }
         Store.setEncryptionKey(enrollment.deviceUuid, keys.privateKey)
         val account = Account(
             enrollment.instanceUrl, enrollment.deviceUuid, enrolled.token,
@@ -127,14 +136,14 @@ object Model {
 
     fun pushTokenChanged(token: String) {
         pushToken = token
-        Store.accounts().forEach { a -> run { device(a).use { it.setNotificationKey(token) } } }
+        Store.accounts().forEach { a -> run { io { device(a).use { it.setNotificationKey(token) } } } }
     }
 
     /** Opened from a notification. [answer] is the notification action, if one was picked. */
     fun open(txId: String, deviceUuid: String, activity: FragmentActivity, answer: Boolean? = null) {
         val account = accounts.firstOrNull { it.deviceUuid == deviceUuid } ?: return
         run {
-            val pending = Pending(account, device(account).use { it.challenge(txId) })
+            val pending = Pending(account, io { device(account).use { it.challenge(txId) } })
             val c = pending.challenge
             when {
                 answer == false -> sheet = Sheet.Report(pending)
@@ -154,7 +163,7 @@ object Model {
         }
         val sig = activity.unlock(SigningKey.signature(p.account.deviceUuid), reason)
         sig.update(body)
-        device(p.account).use { it.respond(body, sig.sign()) }
+        io { device(p.account).use { it.respond(body, sig.sign()) } }
         val kind = when (decision) {
             Decision.ACCEPT -> ActivityKind.APPROVED
             Decision.DENY -> ActivityKind.DENIED
