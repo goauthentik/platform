@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import VisionKit
 
@@ -5,6 +6,7 @@ struct AccountsView: View {
     @EnvironmentObject var model: Model
     @State private var scanning = false
     @State private var scanned: String?
+    @State private var cameraDenied = false
 
     var body: some View {
         NavigationStack {
@@ -42,13 +44,25 @@ struct AccountsView: View {
             }
             .brandBar("Accounts")
             .refreshable { await model.refresh() }
+            .alert("Camera Access Needed", isPresented: $cameraDenied) {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Allow camera access in Settings to scan the enrollment QR code.")
+            }
             .navigationDestination(for: Account.self) { AccountView(account: $0) }
             .toolbar {
                 LogoToolbar()
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanning = true }
-                            .disabled(!DataScannerViewController.isSupported)
+                        Button("Scan QR Code", systemImage: "qrcode.viewfinder") {
+                            Task { await scan() }
+                        }
+                        .disabled(!DataScannerViewController.isSupported)
                         // The simulator has no camera; copy the QR link and paste it instead.
                         PasteButton(payloadType: String.self) { links in
                             if let link = links.first { model.addAccount(uri: link) }
@@ -73,6 +87,20 @@ struct AccountsView: View {
                 }
                 .ignoresSafeArea()
             }
+        }
+    }
+
+    /// Opens the scanner, asking for camera access first; the scanner itself only shows black without it.
+    private func scan() async {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: scanning = true
+        case .notDetermined:
+            if await AVCaptureDevice.requestAccess(for: .video) {
+                scanning = true
+            } else {
+                cameraDenied = true
+            }
+        default: cameraDenied = true
         }
     }
 }

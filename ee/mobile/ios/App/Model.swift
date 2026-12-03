@@ -74,6 +74,12 @@ final class Model: ObservableObject {
 
     /// Handles `authentik://enroll?...`, from the in-app scanner or the Camera app; asks for a device name next.
     func addAccount(uri: String) {
+        // The signing key needs user presence, which iOS can't check without a passcode.
+        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            error =
+                "Set a passcode on this iPhone first. authentik keeps this account's key in the Secure Enclave, which needs one."
+            return
+        }
         do {
             naming = try parseEnrollment(uri: uri)
         } catch {
