@@ -41,6 +41,9 @@ class App : Application() {
         )
         // Firebase is only configured when google-services.json was present at build time.
         if (FirebaseApp.getApps(this).isNotEmpty()) {
+            // ponytail: FCM deprecated tokens for installation IDs (register()/onRegistered), but the relay
+            // still sends to tokens. Switch once it sends to firebase_installation_id.
+            @Suppress("DEPRECATION")
             FirebaseMessaging.getInstance().token.addOnSuccessListener { Model.pushTokenChanged(it) }
         }
     }

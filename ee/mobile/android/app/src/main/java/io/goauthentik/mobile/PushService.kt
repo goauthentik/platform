@@ -19,6 +19,8 @@ class PushService : FirebaseMessagingService() {
         const val EVENTS = "events"
     }
 
+    // Deprecated with tokens; see App.onCreate.
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onNewToken(token: String) = Model.pushTokenChanged(token)
 
     override fun onMessageReceived(message: RemoteMessage) {

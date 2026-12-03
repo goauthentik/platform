@@ -4,7 +4,7 @@ plugins {
 }
 
 // ktlint's CLI as plain tasks: its gradle plugin doesn't see AGP 9's built-in Kotlin sources.
-val ktlint: Configuration by configurations.creating
+val ktlint = configurations.create("ktlint")
 
 val ktlintSources = listOf("src/main/java/**/*.kt", "*.kts")
 
