@@ -25,6 +25,11 @@ pub struct MobileInfo {
     pub screen_lock: bool,
 }
 
+/// authentik rejects blank strings; leave those fields out instead.
+fn non_empty(s: String) -> Option<String> {
+    (!s.is_empty()).then_some(s)
+}
+
 pub fn gather(info: MobileInfo) -> DeviceFactsRequest {
     let sys = System::new_with_specifics(
         RefreshKind::nothing()
@@ -40,7 +45,7 @@ pub fn gather(info: MobileInfo) -> DeviceFactsRequest {
     DeviceFactsRequest {
         hardware: Some(Some(HardwareRequest {
             manufacturer: info.manufacturer,
-            model: Some(info.model),
+            model: non_empty(info.model),
             serial: info.serial,
             cpu_name: cpus.first().map(|c| c.brand().to_owned()),
             cpu_count: i32::try_from(cpus.len()).ok().filter(|n| *n > 0),
@@ -51,8 +56,8 @@ pub fn gather(info: MobileInfo) -> DeviceFactsRequest {
         })),
         os: Some(Some(OperatingSystemRequest {
             family: info.family,
-            name: Some(info.os_name),
-            version: Some(info.os_version),
+            name: non_empty(info.os_name),
+            version: non_empty(info.os_version),
             arch: Some(crate::go_style_arch()),
         })),
         // ponytail: no interfaces; phones randomise MACs and change IPs constantly.
@@ -94,5 +99,27 @@ mod tests {
             json["vendor"]["goauthentik.io/platform"]["screen_lock"],
             true
         );
+        assert_eq!(
+            json["hardware"]["cpu_count"].as_i64().map(|n| n > 0),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn gather_omits_blank_strings() {
+        let facts = gather(MobileInfo {
+            family: DeviceFactsOsFamily::Android,
+            os_name: String::new(),
+            os_version: String::new(),
+            manufacturer: None,
+            model: String::new(),
+            serial: "abc".to_owned(),
+            hostname: "Pixel".to_owned(),
+            app_version: "0.74.0".to_owned(),
+            screen_lock: false,
+        });
+        let json = serde_json::to_value(&facts).unwrap_or_default();
+        assert!(json["os"].get("version").is_none());
+        assert!(json["hardware"].get("model").is_none());
     }
 }
