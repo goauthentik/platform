@@ -59,6 +59,8 @@ final class Model: ObservableObject {
     @Published var deviceName =
         UserDefaults.standard.string(forKey: "deviceName") ?? UIDevice.current.model
     var pushToken = ""
+    /// Firebase Installation ID, sent next to the token for FCM's move from tokens to FIDs.
+    var installationID = ""
 
     /// Runs `work`, turning core errors into UI state. `account` is the one `work` talks to.
     private func run(_ account: Account? = nil, _ work: @escaping () async throws -> Void) {
@@ -125,7 +127,8 @@ final class Model: ObservableObject {
                 ),
                 signingKey: try SigningKey.create(device: enrollment.deviceUuid),
                 encryptionKey: keys.publicKey.base64EncodedString(),
-                firebaseKey: self.pushToken
+                firebaseKey: self.pushToken,
+                firebaseInstallationId: self.installationID
             )
             let enrolled = try await enroll(enrollment: enrollment, request: request)
             Keychain.set(keys.privateKey, for: "enc.\(enrollment.deviceUuid)")
@@ -184,10 +187,14 @@ final class Model: ObservableObject {
         }
     }
 
-    func pushTokenChanged(_ token: String) {
+    func pushTokenChanged(_ token: String, installationID: String) {
         pushToken = token
+        self.installationID = installationID
         for account in accounts {
-            run(account) { try await self.device(account).setNotificationKey(firebaseKey: token) }
+            run(account) {
+                try await self.device(account).setNotificationKey(
+                    firebaseKey: token, firebaseInstallationId: installationID)
+            }
         }
     }
 

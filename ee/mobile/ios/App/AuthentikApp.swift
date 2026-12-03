@@ -1,4 +1,5 @@
 import FirebaseCore
+import FirebaseInstallations
 import FirebaseMessaging
 import Sentry
 import SwiftUI
@@ -80,7 +81,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     nonisolated func messaging(_: Messaging, didReceiveRegistrationToken token: String?) {
         guard let token else { return }
-        Task { @MainActor in Model.shared.pushTokenChanged(token) }
+        // A new installation ID always comes with a new token, so this also catches FID changes.
+        Task { @MainActor in
+            let fid = (try? await Installations.installations().installationID()) ?? ""
+            Model.shared.pushTokenChanged(token, installationID: fid)
+        }
     }
 
     // Completion-handler variants on purpose: the async ones complete off the main thread, which

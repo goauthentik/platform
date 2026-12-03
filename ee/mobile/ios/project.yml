@@ -29,6 +29,8 @@ targets:
         embed: false
       - package: Firebase
         product: FirebaseMessaging
+      - package: Firebase
+        product: FirebaseInstallations
       - package: Sentry
       - target: PushExtension
     info:

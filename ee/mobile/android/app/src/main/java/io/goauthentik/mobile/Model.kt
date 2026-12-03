@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
+import com.google.firebase.installations.FirebaseInstallations
 import java.security.Signature
 import java.time.OffsetDateTime
 import kotlin.coroutines.resume
@@ -83,6 +84,9 @@ object Model {
     /** …and inside the request sheet, above its answers. */
     var sheetError by mutableStateOf<String?>(null)
     var pushToken = ""
+
+    /** Firebase Installation ID, sent next to the token for FCM's move from tokens to FIDs. */
+    var installationId = ""
     private val scope = MainScope()
 
     /** Runs [block], turning core errors into UI state. [account] is the one [block] talks to. */
@@ -142,7 +146,8 @@ object Model {
             ),
             signingKey = SigningKey.create(enrollment.deviceUuid),
             encryptionKey = android.util.Base64.encodeToString(keys.publicKey, android.util.Base64.NO_WRAP),
-            firebaseKey = pushToken
+            firebaseKey = pushToken,
+            firebaseInstallationId = installationId
         )
         val enrolled = io { enroll(enrollment, request) }
         Store.setEncryptionKey(enrollment.deviceUuid, keys.privateKey)
@@ -196,9 +201,14 @@ object Model {
         }
     }
 
+    /** A new installation ID always comes with a new token, so this also catches FID changes. */
     fun pushTokenChanged(token: String) {
-        pushToken = token
-        Store.accounts().forEach { a -> run(a) { io { device(a).use { it.setNotificationKey(token) } } } }
+        FirebaseInstallations.getInstance().id.addOnCompleteListener { t ->
+            val fid = if (t.isSuccessful) t.result else ""
+            pushToken = token
+            installationId = fid
+            Store.accounts().forEach { a -> run(a) { io { device(a).use { it.setNotificationKey(token, fid) } } } }
+        }
     }
 
     /** Opened from a notification. [answer] is the notification action, if one was picked. */

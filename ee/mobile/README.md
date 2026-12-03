@@ -15,8 +15,8 @@ Everything below lives under `{instance}/api/v3/authenticators/mobile/{uuid}/`, 
 
 | Endpoint | Change vs cloud-gateway |
 |---|---|
-| `POST enrollment_callback/` | Called with the one-time QR token. Body adds `signing_key` (base64 DER SPKI, P-256, hardware-backed), `encryption_key` (base64 X25519) and `firebase_key`. Returns `{token, username, brand_title, brand_icon}`: the device token used for all other calls, plus the enrolling user and the instance brand (`brand_icon` is the absolute favicon URL, or null). |
-| `POST set_notification_key/` | Unchanged: `{firebase_key}`. |
+| `POST enrollment_callback/` | Called with the one-time QR token. Body adds `signing_key` (base64 DER SPKI, P-256, hardware-backed), `encryption_key` (base64 X25519), `firebase_key` and `firebase_installation_id` (the Firebase Installation ID, stored for FCM's move from tokens to FIDs; not sent to the relay yet). Returns `{token, username, brand_title, brand_icon}`: the device token used for all other calls, plus the enrolling user and the instance brand (`brand_icon` is the absolute favicon URL, or null). |
+| `POST set_notification_key/` | `{firebase_key, firebase_installation_id}`. |
 | `GET challenge/?tx_id=` | **New.** Returns `{tx_id, nonce, title, body, client_ip?, geo?: {lat, long, city?, country?}, extra, number_choices, number_input, expires_at}`. Non-empty `number_choices`: pick one; `number_input`: type the number; neither: accept/deny. 404 means unknown, expired or answered. |
 | `GET pending/` | **New.** Array of challenges (same shape as `challenge/`) still waiting for this device, newest first; `[]` if none. For pushes that never arrived. |
 | `POST receive_response/` | Body is `{tx_id, nonce, status: accept\|deny\|report, number?}`. The `X-Authentik-Signature` header carries a base64 DER ECDSA-SHA256 signature over the raw body bytes, made with the enrolled signing key. `wait` was removed. |

@@ -201,6 +201,8 @@ pub struct EnrollmentRequest {
     /// base64 of [`EncryptionKeyPair::public_key`].
     pub encryption_key: String,
     pub firebase_key: String,
+    /// Firebase Installation ID; FCM is replacing tokens with these, so authentik keeps it for later.
+    pub firebase_installation_id: String,
 }
 
 /// Approximate location of the login attempt.
@@ -335,12 +337,19 @@ impl Device {
     }
 
     /// Call whenever the FCM token rotates.
-    pub async fn set_notification_key(&self, firebase_key: String) -> Result<()> {
+    pub async fn set_notification_key(
+        &self,
+        firebase_key: String,
+        firebase_installation_id: String,
+    ) -> Result<()> {
         let res = self
             .http
             .post(self.url("set_notification_key/")?)
             .bearer_auth(&self.token)
-            .json(&serde_json::json!({ "firebase_key": firebase_key }))
+            .json(&serde_json::json!({
+                "firebase_key": firebase_key,
+                "firebase_installation_id": firebase_installation_id,
+            }))
             .send()
             .await?;
         check(res)?;
