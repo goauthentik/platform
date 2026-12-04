@@ -1,13 +1,14 @@
-import { setupProfile } from "../bridge.js";
+import { reauthProfile, setupProfile } from "../bridge.js";
 
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { css, html, LitElement, nothing } from "lit";
-import { customElement, query, state } from "lit/decorators.js";
+import { customElement, property, query, state } from "lit/decorators.js";
 
 /**
  * Button + modal to set up a new profile via the OAuth device flow.
+ * With `reauth` set, signs in to that existing profile again instead.
  * Fires `ak-profile-added` once the profile is saved.
  */
 @customElement("ak-profile-setup")
@@ -99,8 +100,15 @@ export class ProfileSetup extends LitElement {
         }
     `;
 
+    /** Name of an existing profile to sign in to again; skips the form. */
+    @property()
+    reauth?: string;
+
     @query("dialog")
     private dialog!: HTMLDialogElement;
+
+    @query("form")
+    private form!: HTMLFormElement;
 
     @state()
     private busy = false;
@@ -115,6 +123,9 @@ export class ProfileSetup extends LitElement {
         this.error = undefined;
         this.verificationUrl = undefined;
         this.dialog.showModal();
+
+        // Nothing to fill in, so go straight to the browser.
+        if (this.reauth) this.form.requestSubmit();
     }
 
     private async _submit(ev: SubmitEvent) {
@@ -129,12 +140,14 @@ export class ProfileSetup extends LitElement {
         });
 
         try {
-            await setupProfile({
-                name: data.get("name") as string,
-                authentikUrl: data.get("authentikUrl") as string,
-                clientId: data.get("clientId") as string,
-                appSlug: data.get("appSlug") as string,
-            });
+            await (this.reauth
+                ? reauthProfile(this.reauth)
+                : setupProfile({
+                      name: data.get("name") as string,
+                      authentikUrl: data.get("authentikUrl") as string,
+                      clientId: data.get("clientId") as string,
+                      appSlug: data.get("appSlug") as string,
+                  }));
 
             this.dialog.close();
 
@@ -150,45 +163,50 @@ export class ProfileSetup extends LitElement {
         }
     }
 
-    render() {
+    renderFields() {
+        if (this.reauth) {
+            return html`<p>
+                The session for profile <strong>${this.reauth}</strong> has expired. Sign in again
+                in your browser to continue.
+            </p>`;
+        }
+
         return html`
-            <button @click=${this._open}>Add profile</button>
+            <label>
+                authentik URL
+                <input
+                    name="authentikUrl"
+                    type="url"
+                    required
+                    placeholder="https://authentik.company"
+                    value=${import.meta.env.DEV ? "http://localhost:9000" : ""}
+                    ?disabled=${this.busy}
+                />
+            </label>
+            <label>
+                Profile name
+                <input name="name" required value="default" ?disabled=${this.busy} />
+            </label>
+            <label>
+                Client ID
+                <input name="clientId" required value="authentik-cli" ?disabled=${this.busy} />
+            </label>
+            <label>
+                Application slug
+                <input name="appSlug" required value="authentik-cli" ?disabled=${this.busy} />
+            </label>
+        `;
+    }
+
+    render() {
+        const title = this.reauth ? "Sign in again" : "Add profile";
+
+        return html`
+            <button @click=${this._open}>${title}</button>
             <dialog @cancel=${(ev: Event) => this.busy && ev.preventDefault()}>
-                <h2>Add profile</h2>
+                <h2>${title}</h2>
                 <form @submit=${this._submit}>
-                    <label>
-                        authentik URL
-                        <input
-                            name="authentikUrl"
-                            type="url"
-                            required
-                            placeholder="https://authentik.company"
-                            value=${import.meta.env.DEV ? "http://localhost:9000" : ""}
-                            ?disabled=${this.busy}
-                        />
-                    </label>
-                    <label>
-                        Profile name
-                        <input name="name" required value="default" ?disabled=${this.busy} />
-                    </label>
-                    <label>
-                        Client ID
-                        <input
-                            name="clientId"
-                            required
-                            value="authentik-cli"
-                            ?disabled=${this.busy}
-                        />
-                    </label>
-                    <label>
-                        Application slug
-                        <input
-                            name="appSlug"
-                            required
-                            value="authentik-cli"
-                            ?disabled=${this.busy}
-                        />
-                    </label>
+                    ${this.renderFields()}
                     ${
                         this.verificationUrl
                             ? html`<p class="status">

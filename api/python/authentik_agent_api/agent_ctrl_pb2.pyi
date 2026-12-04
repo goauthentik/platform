@@ -17,9 +17,11 @@ class ProfileStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     UNSPECIFIED: _ClassVar[ProfileStatus]
     ACTIVE: _ClassVar[ProfileStatus]
     FAILED: _ClassVar[ProfileStatus]
+    REAUTH_REQUIRED: _ClassVar[ProfileStatus]
 UNSPECIFIED: ProfileStatus
 ACTIVE: ProfileStatus
 FAILED: ProfileStatus
+REAUTH_REQUIRED: ProfileStatus
 
 class SetupRequest(_message.Message):
     __slots__ = ("header", "authentik_url", "app_slug", "client_id", "access_token", "refresh_token", "dpop_private_key")

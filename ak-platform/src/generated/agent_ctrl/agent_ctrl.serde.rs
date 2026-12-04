@@ -424,6 +424,7 @@ impl serde::Serialize for ProfileStatus {
             Self::Unspecified => "UNSPECIFIED",
             Self::Active => "ACTIVE",
             Self::Failed => "FAILED",
+            Self::ReauthRequired => "REAUTH_REQUIRED",
         };
         serializer.serialize_str(variant)
     }
@@ -438,6 +439,7 @@ impl<'de> serde::Deserialize<'de> for ProfileStatus {
             "UNSPECIFIED",
             "ACTIVE",
             "FAILED",
+            "REAUTH_REQUIRED",
         ];
 
         struct GeneratedVisitor;
@@ -481,6 +483,7 @@ impl<'de> serde::Deserialize<'de> for ProfileStatus {
                     "UNSPECIFIED" => Ok(ProfileStatus::Unspecified),
                     "ACTIVE" => Ok(ProfileStatus::Active),
                     "FAILED" => Ok(ProfileStatus::Failed),
+                    "REAUTH_REQUIRED" => Ok(ProfileStatus::ReauthRequired),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
             }

@@ -25,6 +25,9 @@ nonisolated enum ProfileStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
   case unspecified // = 0
   case active // = 1
   case failed // = 2
+
+  /// The refresh token was rejected (e.g. expired); the user must sign in again.
+  case reauthRequired // = 3
   case UNRECOGNIZED(Int)
 
   init() {
@@ -36,6 +39,7 @@ nonisolated enum ProfileStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 0: self = .unspecified
     case 1: self = .active
     case 2: self = .failed
+    case 3: self = .reauthRequired
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -45,6 +49,7 @@ nonisolated enum ProfileStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .unspecified: return 0
     case .active: return 1
     case .failed: return 2
+    case .reauthRequired: return 3
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -54,6 +59,7 @@ nonisolated enum ProfileStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
     .unspecified,
     .active,
     .failed,
+    .reauthRequired,
   ]
 
 }
@@ -205,7 +211,7 @@ nonisolated struct CurrentProfileResponse: Sendable {
 fileprivate nonisolated let _protobuf_package = "agent_ctrl"
 
 nonisolated extension ProfileStatus: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNSPECIFIED\0\u{1}ACTIVE\0\u{1}FAILED\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNSPECIFIED\0\u{1}ACTIVE\0\u{1}FAILED\0\u{1}REAUTH_REQUIRED\0")
 }
 
 nonisolated extension SetupRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {

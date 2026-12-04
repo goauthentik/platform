@@ -2,7 +2,7 @@ import { SessionUser, SessionUserFromJSON } from "@goauthentik/api";
 
 import { invoke } from "@tauri-apps/api/core";
 
-export type ProfileStatus = "UNSPECIFIED" | "ACTIVE" | "FAILED";
+export type ProfileStatus = "UNSPECIFIED" | "ACTIVE" | "FAILED" | "REAUTH_REQUIRED";
 
 export interface profile {
     name: string;
@@ -115,6 +115,11 @@ export interface SetupProfileOptions {
 
 export async function setupProfile(opts: SetupProfileOptions): Promise<void> {
     return await invoke("setup_profile", { ...opts });
+}
+
+/** Sign in again with an existing profile's settings. */
+export async function reauthProfile(name: string): Promise<void> {
+    return await invoke("reauth_profile", { name });
 }
 
 export async function deleteProfile(name: string): Promise<void> {

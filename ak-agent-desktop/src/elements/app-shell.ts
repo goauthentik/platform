@@ -55,6 +55,17 @@ export class AppShell extends LitElement {
             font-size: var(--ak-global--font-size--xs);
             border-bottom: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
         }
+        .reauth-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--ak-global--spacer--sm);
+            padding: var(--ak-global--spacer--xs) var(--ak-global--spacer--md);
+            background: color-mix(in oklch, var(--ak-global--color--danger) 15%, transparent);
+            color: var(--ak-global--color--danger);
+            font-size: var(--ak-global--font-size--xs);
+            border-bottom: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
+        }
         .body {
             flex: 1;
             display: flex;
@@ -224,6 +235,19 @@ export class AppShell extends LitElement {
                       </div>`
                     : nothing
             }
+            ${this.profiles
+                ?.filter((p) => p.status === "REAUTH_REQUIRED")
+                .map(
+                    (p) =>
+                        html`<div
+                            class="reauth-banner"
+                            role="alert"
+                            @ak-profile-added=${() => this._refresh()}
+                        >
+                            Your session for profile "${p.name}" has expired.
+                            <ak-profile-setup reauth=${p.name}></ak-profile-setup>
+                        </div>`,
+                )}
             <div
                 class="body"
                 @ak-profile-added=${() => this._refresh()}
