@@ -110,8 +110,8 @@ tokio-util = "0.7"
 windows_exe_info = "0.5.2"
 zbus = "5"
 winreg = { version = "0.56", features = ["serialization-serde"] }
-windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows-core = "0.101"
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
