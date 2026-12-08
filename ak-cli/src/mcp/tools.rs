@@ -99,10 +99,7 @@ impl AuthentikMcp {
             None,
             None,
             None,
-            None,
-            None,
             args.search.as_deref(),
-            None,
             None,
         )
         .await
@@ -237,7 +234,7 @@ impl AuthentikMcp {
             McpError::internal_error(format!("fetching current user failed: {e}"), None)
         })?;
         let req = AgentCreateRequest {
-            parent: Some(me.user.pk),
+            parent: Some(Some(me.user.pk)),
             label: args.label,
             ..Default::default()
         };
@@ -361,10 +358,7 @@ impl AuthentikMcp {
             None,
             None,
             None,
-            None,
-            None,
             Some(100),
-            None,
             None,
             None,
         )
