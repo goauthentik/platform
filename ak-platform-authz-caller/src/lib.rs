@@ -81,6 +81,24 @@ pub struct Caller {
 }
 
 impl Caller {
+    /// The peer's parent, or the peer itself when it was started directly by
+    /// the session (e.g. an app launched from the Finder).
+    fn parent(&self) -> Option<&CallerProcess> {
+        self.chain.get(1).or(self.chain.first())
+    }
+
+    /// Command line of the peer's parent, shown in prompts.
+    pub fn parent_cmdline(&self) -> Option<&str> {
+        self.parent().map(|p| p.cmdline.as_str())
+    }
+
+    /// `<parent exe>:<parent argv0>`, which remembered approvals are keyed by.
+    pub fn unique_process_id(&self) -> Option<String> {
+        let p = self.parent()?;
+        let argv0 = p.cmdline.split(' ').next()?;
+        Some(format!("{}:{argv0}", p.exe.as_ref()?.to_string_lossy()))
+    }
+
     /// Blocking: reads the process table and checks code signatures.
     pub fn from_pid(pid: u32) -> Self {
         let Ok(mut sys) = System::new() else {
@@ -106,7 +124,7 @@ impl Caller {
             let exe = p.exe().map(Path::to_path_buf);
             chain.push(CallerProcess {
                 pid: current.as_u32(),
-                signature: signature(current.as_u32(), exe.as_deref()),
+                signature: cached_signature(current.as_u32(), start, exe.as_deref()),
                 name,
                 exe,
                 cmdline: p
@@ -156,6 +174,26 @@ fn cached_icon(key: &str, load: impl FnOnce() -> Option<String>) -> Option<Strin
         return load();
     };
     icons.entry(key.to_string()).or_insert_with(load).clone()
+}
+
+/// Signatures by (pid, start time). Every request checks the whole chain, but
+/// the shell and terminal above it rarely change.
+static SIGNATURES: LazyLock<Mutex<SignatureCache>> = LazyLock::new(Default::default);
+type SignatureCache = HashMap<(u32, u64), Option<CodeSignature>>;
+
+fn cached_signature(pid: u32, start: u64, exe: Option<&Path>) -> Option<CodeSignature> {
+    // Without a start time a reused pid would hit the wrong entry.
+    let Some(mut cache) = SIGNATURES.lock().ok().filter(|_| start > 0) else {
+        return signature(pid, exe);
+    };
+    // ponytail: wholesale clear, an LRU if long-running agents churn pids.
+    if cache.len() > 4096 {
+        cache.clear();
+    }
+    cache
+        .entry((pid, start))
+        .or_insert_with(|| signature(pid, exe))
+        .clone()
 }
 
 fn refresh(sys: &mut System, pid: Pid) -> Option<&Process> {

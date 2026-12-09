@@ -6,12 +6,12 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ak_platform::{net::server::creds::ProcCredentials, string::PlatformString};
-use ak_platform_authz_caller::Caller;
+pub use ak_platform_authz_caller::Caller;
 use eyre::{self, Result, WrapErr, bail};
 use tonic::Status;
 
-type MessageFn = dyn (Fn(&ProcCredentials) -> Result<PlatformString>) + Send + Sync;
-type UidFn = dyn (Fn(&ProcCredentials) -> Result<String>) + Send + Sync;
+type MessageFn = dyn (Fn(&Caller) -> Result<PlatformString>) + Send + Sync;
+type UidFn = dyn (Fn(&Caller) -> Result<String>) + Send + Sync;
 
 pub mod grpc;
 pub mod sys;
@@ -118,23 +118,22 @@ impl AuthorizeAction {
 
     #[tracing::instrument(skip(self), fields(operation = ?self.operation, uid))]
     pub async fn prompt(self, creds: ProcCredentials) -> Result<bool> {
-        // Signature checks take a few ms per process; run them next to the
-        // cache lookup or prompt instead of after it.
-        let caller = {
-            let pid = u32::try_from(creds.pid()).ok();
-            tokio::task::spawn_blocking(move || pid.map(Caller::from_pid))
-        };
-        let uid = (self.uid)(&creds)
+        let pid = u32::try_from(creds.pid()).ok();
+        let caller = tokio::task::spawn_blocking(move || pid.map(Caller::from_pid))
+            .await
+            .wrap_err("caller lookup panicked")?
+            .unwrap_or_default();
+        let uid = (self.uid)(&caller)
             .wrap_err("failed to resolve authorization UID")?
             .clone();
         tracing::Span::current().record("uid", &uid);
         tracing::trace!(uid, "Checking if we need to authorize");
         if let Some(success) = self.cached_answer(&uid)? {
             tracing::trace!(cached = success, "Valid last result in cache");
-            self.record(&creds, caller.await.ok().flatten(), success.into(), true);
+            self.record(&creds, &caller, success.into(), true);
             return Ok(success);
         }
-        let msg = (self.message)(&creds)
+        let msg = (self.message)(&caller)
             .wrap_err("failed to build authorization message")?
             .clone();
         tracing::trace!(uid, "Prompting for authz");
@@ -142,19 +141,14 @@ impl AuthorizeAction {
             Ok(r) => r,
             Err(e) => {
                 tracing::trace!("error during authz: {e:?}");
-                self.record(
-                    &creds,
-                    caller.await.ok().flatten(),
-                    AuthOutcome::Failed,
-                    false,
-                );
+                self.record(&creds, &caller, AuthOutcome::Failed, false);
                 return Err(e);
             }
         };
 
         self.remember_answer(uid, res)?;
         tracing::trace!(result = res, "Finished authorization");
-        self.record(&creds, caller.await.ok().flatten(), res.into(), false);
+        self.record(&creds, &caller, res.into(), false);
         Ok(res)
     }
 
@@ -186,14 +180,7 @@ impl AuthorizeAction {
         }
     }
 
-    fn record(
-        &self,
-        creds: &ProcCredentials,
-        caller: Option<Caller>,
-        outcome: AuthOutcome,
-        cached: bool,
-    ) {
-        let info = creds.clone().proc_info().ok();
+    fn record(&self, creds: &ProcCredentials, caller: &Caller, outcome: AuthOutcome, cached: bool) {
         let record = AuthRecord {
             time: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -202,9 +189,9 @@ impl AuthorizeAction {
             action: self.action,
             target: self.target.clone(),
             pid: creds.pid(),
-            cmdline: info.as_ref().map(|i| i.cmdline.clone()),
-            parent_cmdline: info.and_then(|i| i.parent_cmdline().ok()),
-            caller,
+            cmdline: caller.chain.first().map(|p| p.cmdline.clone()),
+            parent_cmdline: caller.parent_cmdline().map(str::to_string),
+            caller: (!caller.chain.is_empty()).then(|| caller.clone()),
             outcome,
             cached,
         };
@@ -243,14 +230,14 @@ pub struct AuthorizeActionBuilder {
 impl AuthorizeActionBuilder {
     pub fn with_message<F>(mut self, msg: F) -> Self
     where
-        F: Fn(&ProcCredentials) -> Result<PlatformString> + Send + Sync + 'static,
+        F: Fn(&Caller) -> Result<PlatformString> + Send + Sync + 'static,
     {
         self.message = Some(Box::new(msg));
         self
     }
     pub fn with_uid<F>(mut self, uid: F) -> Self
     where
-        F: Fn(&ProcCredentials) -> Result<String> + Send + Sync + 'static,
+        F: Fn(&Caller) -> Result<String> + Send + Sync + 'static,
     {
         self.uid = Some(Box::new(uid));
         self
@@ -322,7 +309,7 @@ mod tests {
                 .with_uid(|_| Ok(String::new()))
                 .with_target("test", i.to_string())
                 .build()?
-                .record(&creds, None, (i % 2 == 0).into(), false);
+                .record(&creds, &Caller::default(), (i % 2 == 0).into(), false);
         }
         let h = history();
         assert_eq!(h.len(), HISTORY_SIZE);

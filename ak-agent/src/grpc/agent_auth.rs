@@ -9,7 +9,7 @@ use ak_platform::{
         },
     },
     http::ReqwestResponseError,
-    net::server::{creds::ProcCredentials, proc_info::process_user},
+    net::server::creds::{ProcCredentials, process_user},
     oauth2_http,
     string::PlatformString,
 };
@@ -17,6 +17,7 @@ use ak_platform_authz::{Operation, grpc::AuthPeer};
 use ak_platform_keyring::cache::Cache;
 use ak_platform_keyring::cache::CacheData;
 use chrono::{DateTime, Utc};
+use eyre::OptionExt as _;
 use hex::encode as hex_encode;
 use oauth2::{ClientId, Scope, TokenResponse, TokenUrl, basic::BasicClient};
 use reqwest::Method;
@@ -133,14 +134,19 @@ impl AgentAuth for AgentGRPCServer {
         request
             .auth_peer(Operation::WhoAmI)
             .with_message(|c| {
-                let cmd = c.clone().proc_info()?.parent_cmdline()?;
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(PlatformString::new()
                     .with_darwin(format!("authorize access to your account info in '{cmd}'"))
                     .with_windows(format!("'{cmd}' is attempting to access your account info"))
                     .with_linux(format!("'{cmd}' is attempting to access your account info")))
             })
             .with_target("Account info", profile.app_slug.clone())
-            .with_uid(|c| c.clone().proc_info()?.unique_process_id())
+            .with_uid(|c| {
+                c.unique_process_id()
+                    .ok_or_eyre("caller has no parent process")
+            })
             .with_timeouts(settings.authorization.remember(Operation::WhoAmI))
             .finish()
             .await?;
@@ -197,7 +203,9 @@ impl AgentAuth for AgentGRPCServer {
             .auth_peer(Operation::CurrentToken)
             .with_creds(on_behalf_of(&request, inner_req.caller_pid)?)
             .with_message(|c| {
-                let cmd = c.clone().proc_info()?.parent_cmdline()?;
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(PlatformString::new()
                     .with_darwin(format!("authorize access to your account in '{cmd}'"))
                     .with_windows(format!("'{cmd}' is attempting to access your account"))
@@ -205,11 +213,12 @@ impl AgentAuth for AgentGRPCServer {
             })
             .with_target("Access token", profile.app_slug.clone())
             .with_uid(move |c| {
-                let info = c.clone().proc_info()?;
                 Ok(format!(
                     "{}:{}",
-                    info.unique_process_id()?,
-                    info.parent_cmdline()?
+                    c.unique_process_id()
+                        .ok_or_eyre("caller has no parent process")?,
+                    c.parent_cmdline()
+                        .ok_or_eyre("caller has no parent process")?
                 ))
             })
             .with_timeouts(settings.authorization.remember(Operation::CurrentToken))
@@ -277,7 +286,9 @@ impl AgentAuth for AgentGRPCServer {
         request
             .auth_peer(Operation::TokenExchange)
             .with_message(move |c| {
-                let cmd = c.clone().proc_info()?.parent_cmdline()?;
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(PlatformString::new()
                     .with_darwin(format!(
                         "authorize access to your account '{cid1}' in '{cmd}'"
@@ -290,7 +301,9 @@ impl AgentAuth for AgentGRPCServer {
                     )))
             })
             .with_uid(move |c| {
-                let pid = c.clone().proc_info()?.unique_process_id()?;
+                let pid = c
+                    .unique_process_id()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(format!("{cid2}:{pid}"))
             })
             .with_target("Token exchange", audience.clone())

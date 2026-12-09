@@ -1,8 +1,7 @@
-use eyre::{Result, bail};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, Uid, UpdateKind};
 use tonic::transport::server::Connected;
 
 use crate::net::server::ConnectedLocalStream;
-use crate::net::server::proc_info::ProcInfo;
 
 use interprocess::local_socket::tokio::prelude::*;
 
@@ -23,6 +22,16 @@ fn peer_pid_via_getsockopt(stream: &interprocess::local_socket::tokio::Stream) -
         )
     };
     if ret == 0 { pid as i64 } else { -1 }
+}
+
+/// User a process runs as. Works for other users' processes too, whose exe
+/// path is not always readable.
+pub fn process_user(pid: u32) -> Option<Uid> {
+    let pid = Pid::from_u32(pid);
+    let mut sys = System::new().ok()?;
+    let kind = ProcessRefreshKind::nothing().with_user(UpdateKind::OnlyIfNotSet);
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, kind);
+    sys.process(pid)?.user_id().cloned()
 }
 
 impl Connected for ConnectedLocalStream {
@@ -104,13 +113,15 @@ impl ProcCredentials {
     pub fn pid(&self) -> i64 {
         self.pid.unwrap_or(-1)
     }
+}
 
-    pub fn proc_info(self) -> Result<ProcInfo> {
-        let pid = self.pid();
-        if pid < 0 {
-            tracing::trace!("pid: {pid}");
-            bail!("Invalid pid");
-        }
-        ProcInfo::from_pid(pid as u32)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn process_user_current_and_missing() {
+        assert!(process_user(std::process::id()).is_some());
+        assert!(process_user(u32::MAX).is_none());
     }
 }

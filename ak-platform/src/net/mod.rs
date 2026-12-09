@@ -94,7 +94,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn listen_connect_proc_info() {
+    async fn listen_connect_peer_creds() {
         let path = PlatformString::new()
             .with_linux("/tmp/ak-proc-info.sock")
             .with_windows(r"\\.\pipe\ak-ak-proc-info");
@@ -111,7 +111,5 @@ mod tests {
         assert_eq!(ci.uid(), Some(unsafe { libc::geteuid() }));
         #[cfg(windows)]
         assert_eq!(ci.uid(), None);
-        assert!(ci.clone().proc_info().unwrap().parent_cmdline().is_ok());
-        assert!(ci.clone().proc_info().unwrap().unique_process_id().is_ok());
     }
 }
