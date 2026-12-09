@@ -1,10 +1,12 @@
 FROM docker.io/library/node:25-trixie AS browser-ext
 
+COPY --from=ghcr.io/pnpm/pnpm:12-alpine /opt/pnpm /opt/pnpm
+RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done
+
 WORKDIR /src
 COPY --from=repo package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --from=repo browser-ext ./browser-ext
 RUN rm -rf browser-ext/node_modules browser-ext/dist && \
-    corepack enable && \
     pnpm install --frozen-lockfile --filter authentik-browser-ext && \
     pnpm --filter authentik-browser-ext run build && \
     mkdir /out && \
