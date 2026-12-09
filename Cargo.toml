@@ -74,7 +74,7 @@ hex = "0.4"
 http = "1.4.2"
 httptest = "0.16"
 hyper-util = "0.1.20"
-jsonwebtoken = { version = "11", features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 libc = "0.2.186"
 log = { version = "0.4.32", features = ["kv"] }
 oauth2 = { version = "5.0.0", default-features = false }
@@ -110,7 +110,6 @@ tracing = { version = "0.1.44", features = ["log-always"] }
 tracing-subscriber = "0.3"
 url = "2.5.8"
 uuid = { version = "1.23.3", features = ["v4"] }
-whoami = "2.1.0"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Com",

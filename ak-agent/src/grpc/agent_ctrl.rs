@@ -126,7 +126,7 @@ mod tests {
         encode(
             &Header::new(Algorithm::HS256),
             &claims,
-            &EncodingKey::from_secret(b"test"),
+            &EncodingKey::from_secret(b"test").unwrap(),
         )
         .unwrap()
     }
