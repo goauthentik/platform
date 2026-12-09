@@ -6,6 +6,7 @@ struct CallerInfo: Decodable {
     var app: CallerAppInfo?
     var unverified: String?
     var detached: Bool
+    var aiAgent: AiAgentInfo?
 
     /// The app's own process, whose signature the header shows.
     var appProcess: CallerProcessInfo? {
@@ -25,6 +26,15 @@ struct CallerInfo: Decodable {
         }
         return warnings
     }
+}
+
+/// The AI coding agent a request runs under.
+struct AiAgentInfo: Decodable {
+    var name: String
+    /// The agent's conversation, if it names it.
+    var session: String?
+    /// Whether its process carries its vendor's signature; nil when there's nothing to check.
+    var vendorSigned: Bool?
 }
 
 struct CallerAppInfo: Decodable {

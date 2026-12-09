@@ -212,7 +212,8 @@ export class Authorizations extends LitElement {
             flex-shrink: 0;
         }
         .unsigned,
-        .warning {
+        .warning,
+        .agent {
             --badge: var(--ak-global--color--warning--deep);
         }
         .details {
@@ -380,6 +381,26 @@ export class Authorizations extends LitElement {
                     : nothing
             }
             ${
+                c.aiAgent
+                    ? html`<p class="meta">
+                              Requested by the AI agent
+                              ${c.aiAgent.name}${
+                                  c.aiAgent.session
+                                      ? html`, session <code>${c.aiAgent.session}</code>`
+                                      : nothing
+                              }.
+                          </p>
+                          ${
+                              c.aiAgent.vendorSigned === false
+                                  ? html`<p class="notice">
+                                        This process is named like ${c.aiAgent.name} but isn't
+                                        signed by its vendor.
+                                    </p>`
+                                  : nothing
+                          }`
+                    : nothing
+            }
+            ${
                 c.app
                     ? html`<div class="meta">
                           ${c.app.bundleId ? html`<code>${c.app.bundleId}</code> · ` : nothing}
@@ -413,6 +434,13 @@ export class Authorizations extends LitElement {
                             <div class="meta">
                                 PID ${r.pid}${r.cached ? " · remembered" : ""}
                                 ${appProcess ? this._signature(appProcess.signature) : nothing}
+                                ${
+                                    r.caller?.aiAgent
+                                        ? html`<span class="badge agent"
+                                              >${r.caller.aiAgent.name}</span
+                                          >`
+                                        : nothing
+                                }
                                 ${
                                     r.caller?.unverified
                                         ? html`<span class="badge warning">Unverified</span>`

@@ -168,6 +168,21 @@ export interface Caller {
     unverified: string | null;
     /** The chain's real parent exited before the request. */
     detached: boolean;
+    /** The AI coding agent the request runs under. */
+    aiAgent: AiAgent | null;
+}
+
+export interface AiAgent {
+    /** e.g. `Claude Code`. */
+    name: string;
+    /** The agent's process in the chain, when it was found there. */
+    pid: number | null;
+    /** The agent's conversation, when it names it. */
+    session: string | null;
+    /** What gave it away, strongest first. */
+    evidence: "env" | "processPath" | "processArgv" | "processName";
+    /** Whether its process carries its vendor's signature; null when there's nothing to check. */
+    vendorSigned: boolean | null;
 }
 
 export interface AuthRecord {
