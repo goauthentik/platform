@@ -156,11 +156,37 @@ impl Caller {
         self.parent().map(|p| p.cmdline.as_str())
     }
 
-    /// `<parent exe>:<parent argv0>`, which remembered approvals are keyed by.
-    pub fn unique_process_id(&self) -> Option<String> {
-        let p = self.parent()?;
-        let argv0 = p.cmdline.split(' ').next()?;
-        Some(format!("{}:{argv0}", p.exe.as_ref()?.to_string_lossy()))
+    /// What remembered approvals are keyed by: the app a request comes from, and the
+    /// AI agent session running in it, so approving the terminal doesn't extend to an
+    /// agent working in it. A signed app is its team and bundle id, which a lookalike
+    /// can't copy; anything else its bundle or executable path. `None` when the chain
+    /// can't be relied on, so nothing is remembered for it.
+    pub fn approval_key(&self) -> Option<String> {
+        if self.unverified.is_some() || self.detached {
+            return None;
+        }
+        let app = self.app.as_ref()?;
+        let team = self
+            .chain
+            .iter()
+            .find(|p| p.pid == app.pid)
+            .and_then(|p| p.signature.as_ref())
+            .filter(|s| s.valid)
+            .and_then(|s| s.team_id.as_deref());
+        let mut key = match (team, &app.bundle_id) {
+            (Some(team), Some(bundle_id)) => format!("{team}/{bundle_id}"),
+            _ => app.path.to_string_lossy().into_owned(),
+        };
+        if let Some(agent) = &self.ai_agent {
+            // Without a session id, each agent process is its own session.
+            let session = agent
+                .session
+                .clone()
+                .or_else(|| agent.pid.map(|p| p.to_string()))
+                .unwrap_or_default();
+            key = format!("{key} agent:{}:{session}", agent.name);
+        }
+        Some(key)
     }
 
     /// What the user ran to cause the request, e.g. `git` for a `git push` that runs `ssh`:
@@ -635,6 +661,66 @@ mod tests {
         };
         assert!(!adopted(&root, &child(7)), "started by launchd");
         assert!(adopted(&root, &child(1234)), "orphaned");
+    }
+
+    #[test]
+    fn approvals_are_per_app_and_agent_session() {
+        let process = |pid, team: Option<&str>| CallerProcess {
+            pid,
+            name: String::new(),
+            exe: None,
+            cmdline: String::new(),
+            signature: Some(CodeSignature {
+                valid: true,
+                team_id: team.map(str::to_owned),
+                ..Default::default()
+            }),
+            user_id: None,
+            user: None,
+        };
+        let caller = |team, agent: Option<AiAgent>| Caller {
+            chain: vec![process(9, None), process(5, team)],
+            app: Some(CallerApp {
+                pid: 5,
+                name: "iTerm".to_owned(),
+                path: PathBuf::from("/Applications/iTerm.app"),
+                bundle_id: Some("com.googlecode.iterm2".to_owned()),
+                icon: None,
+            }),
+            ai_agent: agent,
+            ..Default::default()
+        };
+        let key = |c: Caller| c.approval_key();
+        assert_eq!(
+            key(caller(Some("H7V7XYVQ7D"), None)).as_deref(),
+            Some("H7V7XYVQ7D/com.googlecode.iterm2")
+        );
+        // A bundle id alone can be copied; the path can't be shared.
+        assert_eq!(
+            key(caller(None, None)).as_deref(),
+            Some("/Applications/iTerm.app")
+        );
+        let agent = |session: Option<&str>| AiAgent {
+            name: "Claude Code".to_owned(),
+            pid: Some(7),
+            session: session.map(str::to_owned),
+            evidence: AiAgentEvidence::Env,
+            vendor_signed: None,
+        };
+        assert_eq!(
+            key(caller(Some("T"), Some(agent(Some("s1"))))).as_deref(),
+            Some("T/com.googlecode.iterm2 agent:Claude Code:s1")
+        );
+        assert_eq!(
+            key(caller(Some("T"), Some(agent(None)))).as_deref(),
+            Some("T/com.googlecode.iterm2 agent:Claude Code:7")
+        );
+        let mut unverified = caller(Some("T"), None);
+        unverified.unverified = Some("changed".to_owned());
+        assert_eq!(key(unverified), None);
+        let mut detached = caller(Some("T"), None);
+        detached.detached = true;
+        assert_eq!(key(detached), None);
     }
 
     #[test]

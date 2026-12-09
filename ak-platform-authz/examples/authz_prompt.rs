@@ -29,7 +29,6 @@ async fn main() -> Result<()> {
     let creds = ProcCredentials::new(Some(parent.into()));
     let res = AuthorizeAction::build(operation)
         .with_message(|_| Ok(PlatformString::new_with_default("authz prompt")))
-        .with_uid(|_| Ok("static".to_string()))
         .with_success_timeout(Duration::from_hours(1))
         .with_denied_timeout(Duration::from_mins(5))
         // authentik's own prompt instead of the system dialog (macOS).

@@ -145,10 +145,6 @@ impl AgentAuth for AgentGRPCServer {
                     .with_linux(format!("'{cmd}' is attempting to access your account info")))
             })
             .with_target("Account info", profile.app_slug.clone())
-            .with_uid(|c| {
-                c.unique_process_id()
-                    .ok_or_eyre("caller has no parent process")
-            })
             .with_timeouts(settings.authorization.remember(Operation::WhoAmI))
             .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
@@ -218,15 +214,6 @@ impl AgentAuth for AgentGRPCServer {
                     .with_linux(format!("'{cmd}' is attempting to access your account")))
             })
             .with_target("Access token", profile.app_slug.clone())
-            .with_uid(move |c| {
-                Ok(format!(
-                    "{}:{}",
-                    c.unique_process_id()
-                        .ok_or_eyre("caller has no parent process")?,
-                    c.parent_cmdline()
-                        .ok_or_eyre("caller has no parent process")?
-                ))
-            })
             .with_timeouts(settings.authorization.remember(Operation::CurrentToken))
             .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
@@ -292,7 +279,6 @@ impl AgentAuth for AgentGRPCServer {
         }
 
         let cid1 = audience.clone();
-        let cid2 = audience.clone();
         request
             .auth_peer(Operation::TokenExchange)
             .with_message(move |c| {
@@ -310,12 +296,7 @@ impl AgentAuth for AgentGRPCServer {
                         "'{cid1}' is attempting to access your account in '{cmd}'"
                     )))
             })
-            .with_uid(move |c| {
-                let pid = c
-                    .unique_process_id()
-                    .ok_or_eyre("caller has no parent process")?;
-                Ok(format!("{cid2}:{pid}"))
-            })
+            .with_scope(audience.clone())
             .with_target("Token exchange", audience.clone())
             .with_timeouts(settings.authorization.remember(Operation::TokenExchange))
             .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
@@ -381,10 +362,12 @@ impl AgentAuth for AgentGRPCServer {
                     .with_windows(format!("Authorize access to '{service}'"))
                     .with_linux(format!("Authorize access to '{service}'")))
             })
-            .with_uid(move |_c| Ok(uid.clone()))
+            .with_scope(inner.service.clone())
             .with_timeouts(settings.authorization.remember(Operation::Authorize))
             .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
+            // A uid the client sends narrows remembered answers further than the app.
+            .with_uid(move |_| Ok(uid.clone()))
             .finish()
             .await?;
 

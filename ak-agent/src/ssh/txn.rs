@@ -212,7 +212,6 @@ impl SSHAgentTransaction {
 
     async fn authorize(&self, host_key_str: &str) -> Result<()> {
         let hk1 = host_key_str.to_string();
-        let hk2 = host_key_str.to_string();
 
         let settings = self.agent.settings().await;
         let account = self.agent.prompt_account(&self.profile().await).await;
@@ -226,12 +225,7 @@ impl SSHAgentTransaction {
                     .with_windows(format!("'{hk1}' is attempting to access '{cmd}'"))
                     .with_linux(format!("'{hk1}' is attempting to access '{cmd}'")))
             })
-            .with_uid(move |c| {
-                let pid = c
-                    .unique_process_id()
-                    .ok_or_eyre("caller has no parent process")?;
-                Ok(format!("{hk2}:{pid}"))
-            })
+            .with_scope(host_key_str)
             .with_target("SSH", host_key_str)
             .with_timeouts(settings.authorization.remember(Operation::SshLogin))
             .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
