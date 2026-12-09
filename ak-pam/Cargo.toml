@@ -24,4 +24,3 @@ pam-bindings = "0.4.0"
 serde_json.workspace = true
 serde.workspace = true
 tracing.workspace = true
-whoami.workspace = true

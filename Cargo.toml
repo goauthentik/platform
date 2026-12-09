@@ -110,7 +110,6 @@ tracing = { version = "0.1.44", features = ["log-always"] }
 tracing-subscriber = "0.3"
 url = "2.5.8"
 uuid = { version = "1.23.3", features = ["v4"] }
-whoami = "2.1.0"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Com",

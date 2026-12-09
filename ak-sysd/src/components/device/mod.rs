@@ -15,7 +15,7 @@ use ak_platform::paths::SysdSocketID;
 use ak_platform::shared::AuthentikClaims;
 use authentik_client::apis::Error as ApiError;
 use authentik_client::models::{AgentConfig, DeviceFactsRequest};
-use eyre::{OptionExt, Result, bail};
+use eyre::{Context, OptionExt, Result, bail};
 use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header,
 };
@@ -272,7 +272,9 @@ impl SystemPlatform for DeviceComponent {
             let signed = jsonwebtoken::encode(
                 &Header::new(Algorithm::HS512),
                 &claims,
-                &EncodingKey::from_secret(d.cfg.token.as_bytes()),
+                &EncodingKey::from_secret(d.cfg.token.as_bytes())
+                    .context("failed to parse secret")
+                    .map_err(to_status)?,
             )
             .map_err(to_status)?;
 
