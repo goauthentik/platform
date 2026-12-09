@@ -82,7 +82,7 @@ struct SignatureBadge {
     }
 }
 
-/// A coloured seal and a word, with the signer in the tooltip. The colour is only on the
+/// A colored seal and a word, with the signer in the tooltip. The color is only on the
 /// icon: tinted text on a tinted background is hard to read, above all in a popover.
 struct TrustBadge: View {
     var badge: SignatureBadge
