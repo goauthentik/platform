@@ -15,7 +15,7 @@ serde_json = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = { workspace = true }
-core-foundation-sys = "0.8"
+core-foundation-sys = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { workspace = true }

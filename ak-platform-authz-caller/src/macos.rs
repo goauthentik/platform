@@ -52,6 +52,8 @@ pub(crate) fn signature(pid: u32, audit_token: Option<[u32; 8]>) -> Option<CodeS
         Some(data) => attrs.set_audit_token(data.as_concrete_TypeRef()),
         None => attrs.set_pid(pid as i32),
     }
+    // The misspelling is security-framework's.
+    // cspell:disable-next-line
     let code = SecCode::copy_guest_with_attribues(None, &attrs, Flags::NONE).ok()?;
     // Default flags: dynamic flags don't take the static ones like
     // kSecCSDoNotValidateResources (errSecCSInvalidFlags). ~7ms for a full app.

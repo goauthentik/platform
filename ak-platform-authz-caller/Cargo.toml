@@ -18,11 +18,11 @@ libc = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = { workspace = true }
-core-foundation-sys = "0.8"
+core-foundation-sys = { workspace = true }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "NSBitmapImageRep", "NSGraphicsContext", "NSImage", "NSImageRep", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSDictionary", "NSFileManager", "NSGeometry", "NSString"] }
-security-framework = { version = "3.7", features = ["OSX_10_15"] }
+security-framework = { workspace = true }
 security-framework-sys = "2.17"
 
 [target.'cfg(windows)'.dependencies]

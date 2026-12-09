@@ -116,7 +116,7 @@ fn catalog_signature(exe: &Path, path: &[u16]) -> Option<(i32, Option<String>)> 
             unsafe { CryptCATAdminAcquireContext2(&mut admin, None, algorithm, None, None) }
                 .ok()?;
             let result = unsafe { catalog_member(admin, file, path) };
-            unsafe { CryptCATAdminReleaseContext(admin, 0) };
+            let _ = unsafe { CryptCATAdminReleaseContext(admin, 0) };
             result
         })
 }
@@ -170,7 +170,7 @@ unsafe fn catalog_member(
             },
         )
     });
-    unsafe { CryptCATAdminReleaseCatalogContext(admin, catalog, 0) };
+    let _ = unsafe { CryptCATAdminReleaseCatalogContext(admin, catalog, 0) };
     result
 }
 
@@ -307,7 +307,7 @@ pub(crate) fn account_name(sid: &str) -> Option<String> {
 fn icon(exe: &Path) -> Option<String> {
     let path = wide(exe);
     let mut hicon = HICON::default();
-    unsafe {
+    let extracted = unsafe {
         SHDefExtractIconW(
             PCWSTR(path.as_ptr()),
             0,
@@ -316,9 +316,8 @@ fn icon(exe: &Path) -> Option<String> {
             None,
             ICON_SIZE,
         )
-    }
-    .ok()?;
-    if hicon.is_invalid() {
+    };
+    if extracted.is_err() || hicon.is_invalid() {
         return None;
     }
     let rgba = unsafe { icon_rgba(hicon) };

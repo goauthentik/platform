@@ -60,60 +60,57 @@ ak-platform-serde-policy = { path = "ak-platform-serde-policy" }
 authentik-client = { version = "2026.11.0", default-features = false, features = [
     "rustls",
 ] }
+base64 = "0.23.0"
 chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.6.1", features = ["derive", "env"] }
-erased-serde = "0.4.10"
-eyre = "= 0.6.14"
-hyper-util = "0.1.20"
-log = { version = "0.4.32", features = ["kv"] }
-pbjson = "0.9.0"
-pbjson-types = "0.9.0"
-psl = "2"
-schemars = "1.2.2"
-sentry = { version = "0.49.0", default-features = false, features = ["backtrace", "contexts", "debug-images", "panic", "reqwest", "rustls", "tower", "tracing"] }
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.150"
-yaml_serde = "0.10.7"
-ssh-agent-lib = "0.6.0"
-tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "sync"] }
-tonic = { version = "0.14" }
-tonic-prost = { version = "0.14" }
-tower = { version = "0.5.3", features = ["util"] }
-tracing = { version = "0.1.44", features = ["log-always"] }
-url = "2.5.8"
-uuid = { version = "1.23.3", features = ["v4"] }
-whoami = "2.1.0"
-oauth2 = { version = "5.0.0", default-features = false }
-reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls", "cookies"] }
-tracing-subscriber = "0.3"
-tempfile = "3"
-sha2 = "0.11"
-hex = "0.4"
-base64 = "0.23.0"
 clap_complete = "4"
 core-foundation = "0.10"
+core-foundation-sys = "0.8"
 ctor = "1.0.7"
 dtor = "1.0.5"
+erased-serde = "0.4.10"
+eyre = "= 0.6.14"
+hex = "0.4"
+http = "1.4.2"
 httptest = "0.16"
+hyper-util = "0.1.20"
 jsonwebtoken = { version = "11", features = ["aws_lc_rs"] }
 libc = "0.2.186"
-http = "1.4.2"
+log = { version = "0.4.32", features = ["kv"] }
+oauth2 = { version = "5.0.0", default-features = false }
+pbjson = "0.9.0"
+pbjson-types = "0.9.0"
 proc-macro2 = "1"
 prost = "0.14"
+psl = "2"
 quote = "1"
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls", "cookies"] }
 reqwest-middleware = "0.5.2"
+schemars = "1.2.2"
+security-framework = { version = "3.7", features = ["OSX_10_15"] }
+sentry = { version = "0.49.0", default-features = false, features = ["backtrace", "contexts", "debug-images", "panic", "reqwest", "rustls", "tower", "tracing"] }
 sentry-tower = "0.49.0"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+sha2 = "0.11"
+ssh-agent-lib = "0.6.0"
 ssh-key = "0.6"
 syn = "3"
 sysinfo = { version = "0.40.4", default-features = false }
 tauri = "2"
 tauri-build = "2"
+tempfile = "3"
+tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "sync"] }
 tokio-stream = "0.1.18"
 tokio-util = "0.7"
-windows_exe_info = "0.5.2"
-zbus = "5"
-winreg = { version = "0.56", features = ["serialization-serde"] }
-windows-core = "0.62"
+tonic = { version = "0.14" }
+tonic-prost = { version = "0.14" }
+tower = { version = "0.5.3", features = ["util"] }
+tracing = { version = "0.1.44", features = ["log-always"] }
+tracing-subscriber = "0.3"
+url = "2.5.8"
+uuid = { version = "1.23.3", features = ["v4"] }
+whoami = "2.1.0"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Com",
@@ -149,3 +146,8 @@ windows = { version = "0.62", features = [
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
 ] }
+windows_exe_info = "0.5.2"
+windows-core = "0.62"
+winreg = { version = "0.56", features = ["serialization-serde"] }
+yaml_serde = "0.10.7"
+zbus = "5"
