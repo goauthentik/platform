@@ -1,7 +1,8 @@
 use ak_platform::string::PlatformString;
+use ak_platform_authz_caller::Caller;
 use eyre::Result;
 
-use crate::Operation;
+use crate::{Operation, PromptAccount};
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -12,11 +13,24 @@ pub mod linux;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
-pub async fn prompt(operation: Operation, msg: PlatformString) -> Result<bool> {
+/// Everything a platform prompt can show.
+pub struct AuthorizationRequest {
+    pub operation: Operation,
+    pub msg: PlatformString,
+    /// Who is asking.
+    pub caller: Caller,
+    /// What is being authorized, e.g. a service or an audience.
+    pub target: String,
+    pub account: Option<PromptAccount>,
+    /// authentik's own prompt instead of the system dialog (macOS only).
+    pub custom_prompt: bool,
+}
+
+pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
     #[cfg(target_os = "macos")]
-    return macos::prompt(operation, msg.for_current()).await;
+    return macos::prompt(req).await;
     #[cfg(target_os = "linux")]
-    return linux::prompt(operation, msg).await;
+    return linux::prompt(req).await;
     #[cfg(target_os = "windows")]
-    return windows::prompt(operation, msg).await;
+    return windows::prompt(req).await;
 }

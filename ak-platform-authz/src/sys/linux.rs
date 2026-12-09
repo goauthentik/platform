@@ -1,9 +1,8 @@
-use ak_platform::string::PlatformString;
 use eyre::{Result, WrapErr};
 use std::collections::HashMap;
 use zbus::zvariant::OwnedValue;
 
-use crate::Operation;
+use crate::{Operation, sys::AuthorizationRequest};
 
 /// The polkit action for each operation
 fn action_id(operation: Operation) -> &'static str {
@@ -45,7 +44,8 @@ fn proc_start_time() -> Option<u64> {
     fields.get(19)?.parse().ok()
 }
 
-pub async fn prompt(operation: Operation, _msg: PlatformString) -> Result<bool> {
+pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
+    let operation = req.operation;
     let conn = match zbus::Connection::system().await {
         Ok(c) => c,
         Err(e) => {

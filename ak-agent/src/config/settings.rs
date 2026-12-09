@@ -29,6 +29,9 @@ pub struct Settings {
     pub ssh: SshSettings,
     #[serde(skip_serializing_if = "is_default")]
     pub telemetry: TelemetrySettings,
+    /// Features that may change or go away in any release.
+    #[serde(skip_serializing_if = "is_default")]
+    pub experimental: ExperimentalSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -169,6 +172,15 @@ pub struct TelemetrySettings {
     /// Send errors and performance traces to authentik's Sentry. Default: true.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_reporting: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct ExperimentalSettings {
+    /// Show authentik's own authorization prompt with the requesting app instead of the
+    /// system dialog (macOS only). Default: false.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_prompt: Option<bool>,
 }
 
 impl Settings {

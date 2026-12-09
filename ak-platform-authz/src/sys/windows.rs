@@ -1,6 +1,5 @@
 use eyre::Result;
 
-use ak_platform::string::PlatformString;
 use windows::{
     Security::Credentials::UI::{
         UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
@@ -8,10 +7,10 @@ use windows::{
     core::HSTRING,
 };
 
-use crate::Operation;
+use crate::sys::AuthorizationRequest;
 
-pub async fn prompt(_operation: Operation, msg: PlatformString) -> Result<bool> {
-    let hmsg = HSTRING::from(msg.for_current());
+pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
+    let hmsg = HSTRING::from(req.msg.for_current());
     match UserConsentVerifier::CheckAvailabilityAsync()?.await? {
         UserConsentVerifierAvailability::Available => (),
         o => {

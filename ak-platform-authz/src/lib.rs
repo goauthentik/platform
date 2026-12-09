@@ -10,6 +10,8 @@ pub use ak_platform_authz_caller::{Caller, Peer};
 use eyre::{self, Result, WrapErr, bail};
 use tonic::Status;
 
+use crate::sys::AuthorizationRequest;
+
 type MessageFn = dyn (Fn(&Caller) -> Result<PlatformString>) + Send + Sync;
 type UidFn = dyn (Fn(&Caller) -> Result<String>) + Send + Sync;
 
@@ -30,15 +32,27 @@ pub enum Operation {
     Authorize,
 }
 
+/// The authentik account a prompt asks to use, shown by prompts that can show it.
+#[derive(Clone, Debug, Default)]
+pub struct PromptAccount {
+    /// Name of the agent profile.
+    pub profile: String,
+    pub username: String,
+    pub authentik_url: String,
+}
+
 pub struct AuthorizeAction {
     operation: Operation,
     message: Box<MessageFn>,
-    uid: Box<UidFn>,
+    scope: String,
+    uid: Option<Box<UidFn>>,
     timeout_success: Duration,
     timeout_denied: Duration,
     creds: Option<ProcCredentials>,
     action: &'static str,
     target: String,
+    custom_prompt: bool,
+    account: Option<PromptAccount>,
 }
 
 struct AuthState {
@@ -46,7 +60,7 @@ struct AuthState {
     success: bool,
 }
 
-/// Earlier answers by operation and uid. An answer only stands in for prompts of its own
+/// Earlier answers by operation and cache key. An answer only stands in for prompts of its own
 /// operation, since another operation's polkit action may have a stricter rule.
 static LAST_AUTH_MAP: LazyLock<Mutex<HashMap<(Operation, String), AuthState>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -54,6 +68,9 @@ static LAST_AUTH_MAP: LazyLock<Mutex<HashMap<(Operation, String), AuthState>>> =
 const HISTORY_SIZE: usize = 100;
 
 static HISTORY: Mutex<VecDeque<AuthRecord>> = Mutex::new(VecDeque::new());
+
+/// Held while a prompt is shown.
+static PROMPTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,12 +117,15 @@ impl AuthorizeAction {
         AuthorizeActionBuilder {
             operation,
             message: None,
+            scope: String::new(),
             uid: None,
             timeout_success: Duration::ZERO,
             timeout_denied: Duration::ZERO,
             creds: None,
             action: "",
             target: String::new(),
+            custom_prompt: false,
+            account: None,
         }
     }
 
@@ -116,7 +136,7 @@ impl AuthorizeAction {
         }
     }
 
-    #[tracing::instrument(skip(self), fields(operation = ?self.operation, uid))]
+    #[tracing::instrument(skip(self), fields(operation = ?self.operation, key))]
     pub async fn prompt(self, creds: ProcCredentials) -> Result<bool> {
         let peer = u32::try_from(creds.pid()).ok().map(|pid| Peer {
             audit_token: creds.audit_token(),
@@ -128,21 +148,32 @@ impl AuthorizeAction {
             .await
             .wrap_err("caller lookup panicked")?
             .unwrap_or_default();
-        let uid = (self.uid)(&caller)
-            .wrap_err("failed to resolve authorization UID")?
-            .clone();
-        tracing::Span::current().record("uid", &uid);
-        tracing::trace!(uid, "Checking if we need to authorize");
-        if let Some(success) = self.cached_answer(&uid)? {
-            tracing::trace!(cached = success, "Valid last result in cache");
-            self.record(&creds, &caller, success.into(), true);
+        let key = self.cache_key(&caller)?;
+        tracing::Span::current().record("key", key.as_deref().unwrap_or("none"));
+        tracing::trace!("Checking if we need to authorize");
+        if let Some(success) = self.answer_from_cache(&creds, &caller, key.as_deref())? {
+            return Ok(success);
+        }
+        // One prompt at a time: two at once cover each other and cancel each other's Touch
+        // ID. The prompt we waited for may have answered this request too.
+        let _prompting = PROMPTING.lock().await;
+        if let Some(success) = self.answer_from_cache(&creds, &caller, key.as_deref())? {
             return Ok(success);
         }
         let msg = (self.message)(&caller)
             .wrap_err("failed to build authorization message")?
             .clone();
-        tracing::trace!(uid, "Prompting for authz");
-        let res = match sys::prompt(self.operation, msg).await {
+        tracing::trace!("Prompting for authz");
+        let res = match sys::prompt(AuthorizationRequest {
+            operation: self.operation,
+            msg,
+            caller: caller.clone(),
+            target: self.target.clone(),
+            account: self.account.clone(),
+            custom_prompt: self.custom_prompt,
+        })
+        .await
+        {
             Ok(r) => r,
             Err(e) => {
                 tracing::trace!("error during authz: {e:?}");
@@ -151,29 +182,63 @@ impl AuthorizeAction {
             }
         };
 
-        self.remember_answer(uid, res)?;
+        if let Some(key) = key {
+            self.remember_answer(key, res)?;
+        }
         tracing::trace!(result = res, "Finished authorization");
         self.record(&creds, &caller, res.into(), false);
         Ok(res)
     }
 
-    /// The still-valid answer an earlier prompt of this operation gave `uid`.
-    fn cached_answer(&self, uid: &str) -> Result<Option<bool>> {
+    /// What answers to this request are remembered by: its scope, the custom uid if
+    /// there is one, and the app it comes from. `None` for a caller that can't be relied
+    /// on, which is always asked.
+    fn cache_key(&self, caller: &Caller) -> Result<Option<String>> {
+        let Some(app) = caller.approval_key() else {
+            return Ok(None);
+        };
+        let uid = match &self.uid {
+            Some(uid) => uid(caller).wrap_err("failed to resolve authorization UID")?,
+            None => String::new(),
+        };
+        Ok(Some(format!("{}\n{uid}\n{app}", self.scope)))
+    }
+
+    /// [`Self::cached_answer`], recorded in the history when there is one.
+    fn answer_from_cache(
+        &self,
+        creds: &ProcCredentials,
+        caller: &Caller,
+        key: Option<&str>,
+    ) -> Result<Option<bool>> {
+        let Some(key) = key else {
+            return Ok(None);
+        };
+        let cached = self.cached_answer(key)?;
+        if let Some(success) = cached {
+            tracing::trace!(cached = success, "Valid last result in cache");
+            self.record(creds, caller, success.into(), true);
+        }
+        Ok(cached)
+    }
+
+    /// The still-valid answer an earlier prompt of this operation gave for `key`.
+    fn cached_answer(&self, key: &str) -> Result<Option<bool>> {
         let map = match LAST_AUTH_MAP.try_lock() {
             Ok(it) => it,
             Err(e) => bail!("auth cache lock poisoned: {e}"),
         };
         Ok(map
-            .get(&(self.operation, uid.to_string()))
+            .get(&(self.operation, key.to_owned()))
             .filter(|v| v.exp >= Instant::now())
             .map(|v| v.success))
     }
 
-    fn remember_answer(&self, uid: String, success: bool) -> Result<()> {
+    fn remember_answer(&self, key: String, success: bool) -> Result<()> {
         match LAST_AUTH_MAP.try_lock() {
             Ok(mut it) => {
                 it.insert(
-                    (self.operation, uid),
+                    (self.operation, key),
                     AuthState {
                         exp: Instant::now().add(self.timeout(success)),
                         success,
@@ -224,12 +289,15 @@ impl AuthorizeAction {
 pub struct AuthorizeActionBuilder {
     operation: Operation,
     message: Option<Box<MessageFn>>,
+    scope: String,
     uid: Option<Box<UidFn>>,
     timeout_success: Duration,
     timeout_denied: Duration,
     creds: Option<ProcCredentials>,
     action: &'static str,
     target: String,
+    custom_prompt: bool,
+    account: Option<PromptAccount>,
 }
 
 impl AuthorizeActionBuilder {
@@ -240,6 +308,15 @@ impl AuthorizeActionBuilder {
         self.message = Some(Box::new(msg));
         self
     }
+    /// What exactly is approved, e.g. an SSH host key or a token audience. Remembered
+    /// answers only stand in for the same scope, from the same app (see
+    /// [`Caller::approval_key`]).
+    pub fn with_scope(mut self, scope: impl Into<String>) -> Self {
+        self.scope = scope.into();
+        self
+    }
+    /// Narrow remembered answers further than the scope and app, e.g. by a key the
+    /// caller chose itself.
     pub fn with_uid<F>(mut self, uid: F) -> Self
     where
         F: Fn(&Caller) -> Result<String> + Send + Sync + 'static,
@@ -270,22 +347,33 @@ impl AuthorizeActionBuilder {
         self.target = target.into();
         self
     }
+    /// Show authentik's own prompt with the requesting app instead of the system dialog
+    /// (macOS only).
+    pub fn with_custom_prompt(mut self, custom_prompt: bool) -> Self {
+        self.custom_prompt = custom_prompt;
+        self
+    }
+    /// The account the request is for, see [`PromptAccount`].
+    pub fn with_account(mut self, account: Option<PromptAccount>) -> Self {
+        self.account = account;
+        self
+    }
     pub fn build(self) -> Result<AuthorizeAction> {
         let Some(m) = self.message else {
             bail!("Missing message function");
         };
-        let Some(u) = self.uid else {
-            bail!("Missing uid function");
-        };
         Ok(AuthorizeAction {
             operation: self.operation,
             message: m,
-            uid: u,
+            scope: self.scope,
+            uid: self.uid,
             timeout_success: self.timeout_success,
             timeout_denied: self.timeout_denied,
             creds: self.creds,
             action: self.action,
             target: self.target,
+            custom_prompt: self.custom_prompt,
+            account: self.account,
         })
     }
 
@@ -311,7 +399,6 @@ mod tests {
         for i in 0..=HISTORY_SIZE {
             AuthorizeAction::build(Operation::Authorize)
                 .with_message(|_| Ok(PlatformString::new()))
-                .with_uid(|_| Ok(String::new()))
                 .with_target("test", i.to_string())
                 .build()?
                 .record(&creds, &Caller::default(), (i % 2 == 0).into(), false);
@@ -324,20 +411,47 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn custom_uid_narrows_the_app_key() -> Result<()> {
+        let caller = Caller::from_pid(std::process::id());
+        let custom = AuthorizeAction::build(Operation::Authorize)
+            .with_message(|_| Ok(PlatformString::new()))
+            .with_scope("svc")
+            .with_uid(|_| Ok("client-chosen".to_owned()))
+            .build()?;
+        let by_app = AuthorizeAction::build(Operation::Authorize)
+            .with_message(|_| Ok(PlatformString::new()))
+            .with_scope("svc")
+            .build()?;
+        let app = caller
+            .approval_key()
+            .ok_or_else(|| eyre::eyre!("own process has no approval key"))?;
+        assert_eq!(
+            custom.cache_key(&caller)?,
+            Some(format!("svc\nclient-chosen\n{app}"))
+        );
+        assert_eq!(by_app.cache_key(&caller)?, Some(format!("svc\n\n{app}")));
+        Ok(())
+    }
+
     #[tokio::test]
     async fn approval_only_answers_its_own_operation() -> Result<()> {
-        let uid = "approval-only-answers-its-own-operation";
         let action = |operation| {
             AuthorizeAction::build(operation)
                 // Only reached without a cached answer; failing keeps the test off the OS prompt.
                 .with_message(|_| Err(eyre::eyre!("no cached answer")))
-                .with_uid(move |_| Ok(uid.to_string()))
+                .with_scope("approval-only-answers-its-own-operation")
                 .with_success_timeout(Duration::from_secs(60))
                 .build()
         };
-        action(Operation::Authorize)?.remember_answer(uid.to_string(), true)?;
+        // Remember an answer for exactly the key the TokenExchange prompt below uses.
+        let caller = Caller::from_pid(std::process::id());
+        let key = action(Operation::Authorize)?
+            .cache_key(&caller)?
+            .ok_or_else(|| eyre::eyre!("own process has no approval key"))?;
+        action(Operation::Authorize)?.remember_answer(key.clone(), true)?;
         assert_eq!(
-            action(Operation::Authorize)?.cached_answer(uid)?,
+            action(Operation::Authorize)?.cached_answer(&key)?,
             Some(true)
         );
         let res = action(Operation::TokenExchange)?

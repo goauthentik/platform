@@ -15,6 +15,9 @@ use std::{os::fd::OwnedFd, sync::Arc};
 use serde::Serialize;
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+pub use crate::ai_agent::{AiAgent, AiAgentEvidence};
+
+mod ai_agent;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -35,6 +38,25 @@ const SESSION_ROOTS: &[&str] = &[
     "services.exe",
     "svchost.exe",
     "wininit.exe",
+];
+
+/// Interactive shells, by process name; see [`Caller::user_command`].
+const SHELLS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "tcsh",
+    "csh",
+    "nu",
+    "elvish",
+    "xonsh",
+    "pwsh",
+    "pwsh.exe",
+    "powershell.exe",
+    "cmd.exe",
 ];
 
 /// The process on the other end of a socket, pinned as precisely as the
@@ -118,6 +140,8 @@ pub struct Caller {
     /// The chain's real parent exited and the session root adopted it, e.g.
     /// a background job of a closed shell (macOS only).
     pub detached: bool,
+    /// The AI coding agent the request runs under, if any.
+    pub ai_agent: Option<AiAgent>,
 }
 
 impl Caller {
@@ -132,11 +156,49 @@ impl Caller {
         self.parent().map(|p| p.cmdline.as_str())
     }
 
-    /// `<parent exe>:<parent argv0>`, which remembered approvals are keyed by.
-    pub fn unique_process_id(&self) -> Option<String> {
-        let p = self.parent()?;
-        let argv0 = p.cmdline.split(' ').next()?;
-        Some(format!("{}:{argv0}", p.exe.as_ref()?.to_string_lossy()))
+    /// What remembered approvals are keyed by: the app a request comes from, and the
+    /// AI agent session running in it, so approving the terminal doesn't extend to an
+    /// agent working in it. A signed app is its team and bundle id, which a lookalike
+    /// can't copy; anything else its bundle or executable path. `None` when the chain
+    /// can't be relied on, so nothing is remembered for it.
+    pub fn approval_key(&self) -> Option<String> {
+        if self.unverified.is_some() || self.detached {
+            return None;
+        }
+        let app = self.app.as_ref()?;
+        let team = self
+            .chain
+            .iter()
+            .find(|p| p.pid == app.pid)
+            .and_then(|p| p.signature.as_ref())
+            .filter(|s| s.valid)
+            .and_then(|s| s.team_id.as_deref());
+        let mut key = match (team, &app.bundle_id) {
+            (Some(team), Some(bundle_id)) => format!("{team}/{bundle_id}"),
+            _ => app.path.to_string_lossy().into_owned(),
+        };
+        if let Some(agent) = &self.ai_agent {
+            // Without a session id, each agent process is its own session.
+            let session = agent
+                .session
+                .clone()
+                .or_else(|| agent.pid.map(|p| p.to_string()))
+                .unwrap_or_default();
+            key = format!("{key} agent:{}:{session}", agent.name);
+        }
+        Some(key)
+    }
+
+    /// What the user ran to cause the request, e.g. `git` for a `git push` that runs `ssh`:
+    /// the process right below the outermost shell, or the peer if there's no shell.
+    pub fn user_command(&self) -> Option<&CallerProcess> {
+        let shell = self.chain.iter().rposition(|p| {
+            SHELLS.contains(&p.name.trim_start_matches('-').to_lowercase().as_str())
+        });
+        match shell {
+            Some(i) if i > 0 => self.chain.get(i - 1),
+            _ => self.chain.first(),
+        }
     }
 
     /// Blocking: reads the process table and checks code signatures.
@@ -165,7 +227,7 @@ impl Caller {
                 if current <= 1
                     && child
                         .as_ref()
-                        .is_some_and(|c| !is_parent(&ident(current, None), c))
+                        .is_some_and(|c| adopted(&ident(current, None), c))
                 {
                     caller.detached = true;
                 }
@@ -175,7 +237,11 @@ impl Caller {
             let name = p.name().to_string_lossy().into_owned();
             let is_root = child.is_some() && (current <= 1 || SESSION_ROOTS.contains(&&*name));
             if let Some(c) = &child
-                && !is_parent(&id, c)
+                && (if is_root {
+                    adopted(&id, c)
+                } else {
+                    !is_parent(&id, c)
+                })
             {
                 if is_root {
                     caller.detached = true;
@@ -217,6 +283,12 @@ impl Caller {
         if caller.unverified.is_none() && !peer_is_current(peer) {
             caller.unverified = Some(PEER_CHANGED.into());
         }
+        let env = caller
+            .chain
+            .first()
+            .map(|p| environ(&mut sys, Pid::from_u32(p.pid)))
+            .unwrap_or_default();
+        caller.ai_agent = ai_agent::detect(&caller.chain, &|name| ai_agent::env_var(&env, name));
         caller.app = find_app(&caller.chain);
         if let Some(app) = &caller.app {
             let end = caller.chain.iter().position(|p| p.pid == app.pid);
@@ -236,10 +308,14 @@ struct Ident {
     parent: Option<u32>,
     /// Seconds since the epoch, 0 if unknown.
     start: u64,
-    /// macOS: never-reused kernel id of the process and of the process that
-    /// forked it (kept when the parent exits, unlike the ppid).
+    /// macOS: never-reused kernel id of the process and of its parent. Once an
+    /// orphan execs, the latter is its adopter's.
     unique_id: Option<u64>,
     parent_unique_id: Option<u64>,
+    /// macOS: version of the pid, and of the original parent's pid at fork time,
+    /// which survives adoption and exec.
+    pid_version: Option<i32>,
+    orig_parent_pid_version: Option<i32>,
     user_id: Option<String>,
 }
 
@@ -258,6 +334,8 @@ fn ident(_pid: u32, p: Option<&Process>) -> Ident {
         start: p.start_time(),
         unique_id: None,
         parent_unique_id: None,
+        pid_version: None,
+        orig_parent_pid_version: None,
         #[cfg(unix)]
         user_id: p.user_id().map(|u| (**u).to_string()),
         #[cfg(windows)]
@@ -267,6 +345,15 @@ fn ident(_pid: u32, p: Option<&Process>) -> Ident {
 
 /// Whether `parent` is the process that started `child`, as far as we can
 /// tell: by unique id on macOS, else a parent can't be younger than its child.
+/// Whether the session root `root` adopted `child` after its real parent exited.
+/// Only for the root: a parent that execs after forking also changes its version.
+fn adopted(root: &Ident, child: &Ident) -> bool {
+    match (child.orig_parent_pid_version, root.pid_version) {
+        (Some(orig), Some(root)) => orig != root,
+        _ => !is_parent(root, child),
+    }
+}
+
 fn is_parent(parent: &Ident, child: &Ident) -> bool {
     match (child.parent_unique_id, parent.unique_id) {
         (Some(want), Some(got)) => want == got,
@@ -407,6 +494,16 @@ fn refresh(sys: &mut System, pid: Pid) -> Option<&Process> {
     sys.process(pid)
 }
 
+/// The environment of `pid`, which agents mark the commands they run with. Only
+/// readable for the user's own processes.
+fn environ(sys: &mut System, pid: Pid) -> Vec<std::ffi::OsString> {
+    let kind = ProcessRefreshKind::nothing().with_environ(UpdateKind::OnlyIfNotSet);
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, kind);
+    sys.process(pid)
+        .map(|p| p.environ().to_vec())
+        .unwrap_or_default()
+}
+
 /// The outermost `.app` bundle an executable lives in (helpers are nested in
 /// their app's `Contents/Frameworks`).
 fn outer_bundle(exe: &Path) -> Option<PathBuf> {
@@ -515,6 +612,118 @@ mod tests {
     }
 
     #[test]
+    fn user_command_is_below_the_outermost_shell() {
+        let caller = |names: &[&str]| Caller {
+            chain: names
+                .iter()
+                .zip(1..)
+                .map(|(name, pid)| CallerProcess {
+                    pid,
+                    name: (*name).to_owned(),
+                    exe: None,
+                    cmdline: String::new(),
+                    signature: None,
+                    user_id: None,
+                    user: None,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let command = |names: &[&str]| caller(names).user_command().map(|p| p.name.clone());
+        let git = Some("git".to_owned());
+        assert_eq!(command(&["ssh", "git", "-zsh", "login", "iTerm2"]), git);
+        // A script run from the shell is what the user ran, not the shell inside it.
+        assert_eq!(
+            command(&["ssh", "bash", "deploy", "zsh", "Terminal"]),
+            Some("deploy".to_owned())
+        );
+        assert_eq!(
+            command(&["ssh", "Code Helper", "Electron"]),
+            Some("ssh".to_owned())
+        );
+        assert_eq!(command(&["zsh", "iTerm2"]), Some("zsh".to_owned()));
+        assert_eq!(command(&[]), None);
+    }
+
+    #[test]
+    fn adoption_by_original_parent() {
+        let root = Ident {
+            pid_version: Some(7),
+            unique_id: Some(1),
+            ..Default::default()
+        };
+        // Once an orphan execs, its parent unique id is the adopter's; only the
+        // original parent's pid version still tells.
+        let child = |orig| Ident {
+            parent_unique_id: Some(1),
+            orig_parent_pid_version: Some(orig),
+            ..Default::default()
+        };
+        assert!(!adopted(&root, &child(7)), "started by launchd");
+        assert!(adopted(&root, &child(1234)), "orphaned");
+    }
+
+    #[test]
+    fn approvals_are_per_app_and_agent_session() {
+        let process = |pid, team: Option<&str>| CallerProcess {
+            pid,
+            name: String::new(),
+            exe: None,
+            cmdline: String::new(),
+            signature: Some(CodeSignature {
+                valid: true,
+                team_id: team.map(str::to_owned),
+                ..Default::default()
+            }),
+            user_id: None,
+            user: None,
+        };
+        let caller = |team, agent: Option<AiAgent>| Caller {
+            chain: vec![process(9, None), process(5, team)],
+            app: Some(CallerApp {
+                pid: 5,
+                name: "iTerm".to_owned(),
+                path: PathBuf::from("/Applications/iTerm.app"),
+                bundle_id: Some("com.googlecode.iterm2".to_owned()),
+                icon: None,
+            }),
+            ai_agent: agent,
+            ..Default::default()
+        };
+        let key = |c: Caller| c.approval_key();
+        assert_eq!(
+            key(caller(Some("H7V7XYVQ7D"), None)).as_deref(),
+            Some("H7V7XYVQ7D/com.googlecode.iterm2")
+        );
+        // A bundle id alone can be copied; the path can't be shared.
+        assert_eq!(
+            key(caller(None, None)).as_deref(),
+            Some("/Applications/iTerm.app")
+        );
+        let agent = |session: Option<&str>| AiAgent {
+            name: "Claude Code".to_owned(),
+            pid: Some(7),
+            session: session.map(str::to_owned),
+            evidence: AiAgentEvidence::Env,
+            vendor_signed: None,
+        };
+        assert_eq!(
+            key(caller(Some("T"), Some(agent(Some("s1"))))).as_deref(),
+            Some("T/com.googlecode.iterm2 agent:Claude Code:s1")
+        );
+        assert_eq!(
+            key(caller(Some("T"), Some(agent(None)))).as_deref(),
+            Some("T/com.googlecode.iterm2 agent:Claude Code:7")
+        );
+        let mut unverified = caller(Some("T"), None);
+        unverified.unverified = Some("changed".to_owned());
+        assert_eq!(key(unverified), None);
+        let mut detached = caller(Some("T"), None);
+        detached.detached = true;
+        assert_eq!(key(detached), None);
+    }
+
+    #[test]
     fn parent_links() {
         let id = |unique_id, parent_unique_id, start| Ident {
             unique_id,
@@ -574,6 +783,15 @@ mod tests {
             .trim()
             .parse()
             .expect("pid");
+        // The child may not have exec'd sleep yet.
+        let mut sys = System::new().expect("process table");
+        for _ in 0..100 {
+            if refresh(&mut sys, Pid::from_u32(pid)).is_some_and(|p| p.name() == "sleep") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            sys = System::new().expect("process table");
+        }
         let caller = Caller::from_pid(pid);
         unsafe { libc::kill(pid as i32, libc::SIGKILL) };
         assert!(caller.detached, "{caller:?}");

@@ -19,6 +19,7 @@ members = [
     "ak-platform-keyring",
     "ak-platform-serde-policy",
     "ak-platform",
+    "ak-macos-touchid",
     "ak-sysd",
     # Windows-only. `make lint-rs` excludes these off Windows, since
     # credprovider is Win32-only and browser-host is built on WebView2.
