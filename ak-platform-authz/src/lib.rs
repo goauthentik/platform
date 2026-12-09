@@ -6,7 +6,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ak_platform::{net::server::creds::ProcCredentials, string::PlatformString};
-pub use ak_platform_authz_caller::Caller;
+pub use ak_platform_authz_caller::{Caller, Peer};
 use eyre::{self, Result, WrapErr, bail};
 use tonic::Status;
 
@@ -118,8 +118,13 @@ impl AuthorizeAction {
 
     #[tracing::instrument(skip(self), fields(operation = ?self.operation, uid))]
     pub async fn prompt(self, creds: ProcCredentials) -> Result<bool> {
-        let pid = u32::try_from(creds.pid()).ok();
-        let caller = tokio::task::spawn_blocking(move || pid.map(Caller::from_pid))
+        let peer = u32::try_from(creds.pid()).ok().map(|pid| Peer {
+            audit_token: creds.audit_token(),
+            #[cfg(target_os = "linux")]
+            pidfd: creds.pidfd(),
+            ..Peer::new(pid)
+        });
+        let caller = tokio::task::spawn_blocking(move || peer.as_ref().map(Caller::from_peer))
             .await
             .wrap_err("caller lookup panicked")?
             .unwrap_or_default();

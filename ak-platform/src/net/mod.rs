@@ -111,5 +111,13 @@ mod tests {
         assert_eq!(ci.uid(), Some(unsafe { libc::geteuid() }));
         #[cfg(windows)]
         assert_eq!(ci.uid(), None);
+        #[cfg(target_os = "linux")]
+        assert!(ci.pidfd().is_some(), "SO_PEERPIDFD needs Linux 6.5+");
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            ci.audit_token().map(|t| t[5]),
+            Some(std::process::id()),
+            "audit token names the peer"
+        );
     }
 }

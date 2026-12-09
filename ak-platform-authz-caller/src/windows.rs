@@ -7,10 +7,11 @@ use std::os::windows::ffi::OsStrExt as _;
 use std::path::Path;
 
 use base64::Engine as _;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HLOCAL, HWND, LocalFree};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits, ReleaseDC,
 };
+use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows::Win32::Security::Cryptography::{CERT_NAME_SIMPLE_DISPLAY_TYPE, CertGetNameStringW};
 use windows::Win32::Security::WinTrust::{
     WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
@@ -18,14 +19,15 @@ use windows::Win32::Security::WinTrust::{
     WTD_STATEACTION_VERIFY, WTD_UI_NONE, WTHelperGetProvSignerFromChain,
     WTHelperProvDataFromStateData, WinVerifyTrust,
 };
+use windows::Win32::Security::{LookupAccountSidW, PSID, SID_NAME_USE};
 use windows::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
 use windows::Win32::UI::Shell::SHDefExtractIconW;
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, PWSTR};
 
-use super::CodeSignature;
+use super::{CallerApp, CodeSignature};
 
 const ICON_SIZE: u32 = 64;
 
@@ -37,7 +39,7 @@ fn wide(path: &Path) -> Vec<u16> {
 // ponytail: embedded signatures only. Catalog-signed system binaries (e.g.
 // System32\OpenSSH\ssh.exe) come back unsigned; add a CryptCATAdmin lookup
 // if those matter.
-pub fn signature(exe: &Path) -> Option<CodeSignature> {
+pub(crate) fn signature(exe: &Path) -> Option<CodeSignature> {
     let path = wide(exe);
     let mut file = WINTRUST_FILE_INFO {
         cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
@@ -106,9 +108,19 @@ unsafe fn signer_name(data: &WINTRUST_DATA) -> Option<String> {
     (n > 1).then(|| String::from_utf16_lossy(&buf[..n - 1]))
 }
 
+/// Name from the version resource and the executable's icon.
+pub(crate) fn enrich(mut app: CallerApp) -> CallerApp {
+    if let Some(name) = display_name(&app.path) {
+        app.name = name;
+    }
+    let path = app.path.clone();
+    app.icon = super::cached_icon(&path.to_string_lossy(), || icon(&path));
+    app
+}
+
 /// `FileDescription`, else `ProductName`, from the executable's version
 /// resource, e.g. "Visual Studio Code" for `Code.exe`.
-pub fn display_name(exe: &Path) -> Option<String> {
+fn display_name(exe: &Path) -> Option<String> {
     let path = wide(exe);
     let size = unsafe { GetFileVersionInfoSizeW(PCWSTR(path.as_ptr()), None) };
     if size == 0 {
@@ -146,7 +158,7 @@ pub fn display_name(exe: &Path) -> Option<String> {
             let value = String::from_utf16_lossy(value);
             let value = value.trim_end_matches('\0').trim();
             if !value.is_empty() {
-                return Some(value.to_string());
+                return Some(value.to_owned());
             }
         }
     }
@@ -170,8 +182,41 @@ fn query(data: &[u8], sub_block: &str) -> Option<(*const c_void, u32)> {
     (found.as_bool() && !ptr.is_null() && len > 0).then_some((ptr as *const c_void, len))
 }
 
+/// `DOMAIN\user` for a string SID like `S-1-5-18`. Unlike sysinfo's user
+/// list this also resolves domain and system accounts.
+pub(crate) fn account_name(sid: &str) -> Option<String> {
+    let wide_sid: Vec<u16> = sid.encode_utf16().chain(Some(0)).collect();
+    let mut psid = PSID::default();
+    unsafe { ConvertStringSidToSidW(PCWSTR(wide_sid.as_ptr()), &mut psid) }.ok()?;
+    let mut name = [0u16; 256];
+    let mut domain = [0u16; 256];
+    let (mut name_len, mut domain_len) = (name.len() as u32, domain.len() as u32);
+    let mut kind = SID_NAME_USE::default();
+    let found = unsafe {
+        LookupAccountSidW(
+            PCWSTR::null(),
+            psid,
+            Some(PWSTR(name.as_mut_ptr())),
+            &mut name_len,
+            Some(PWSTR(domain.as_mut_ptr())),
+            &mut domain_len,
+            &mut kind,
+        )
+    };
+    unsafe { LocalFree(Some(HLOCAL(psid.0))) };
+    found.ok()?;
+    // On success the lengths exclude the trailing NUL.
+    let name = String::from_utf16_lossy(&name[..name_len as usize]);
+    let domain = String::from_utf16_lossy(&domain[..domain_len as usize]);
+    Some(if domain.is_empty() {
+        name
+    } else {
+        format!("{domain}\\{name}")
+    })
+}
+
 /// The executable's main icon as a PNG data URL.
-pub fn icon(exe: &Path) -> Option<String> {
+fn icon(exe: &Path) -> Option<String> {
     let path = wide(exe);
     let mut hicon = HICON::default();
     unsafe {
@@ -264,6 +309,14 @@ mod tests {
             Some("Windows Command Processor")
         );
         assert!(display_name(Path::new(r"C:\does\not\exist.exe")).is_none());
+    }
+
+    #[test]
+    fn resolves_system_account() {
+        assert_eq!(
+            account_name("S-1-5-18").as_deref(),
+            Some(r"NT AUTHORITY\SYSTEM")
+        );
     }
 
     #[test]

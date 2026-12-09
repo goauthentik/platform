@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
@@ -20,11 +21,42 @@ struct DesktopEntry {
     exec: Option<String>,
 }
 
-pub fn enrich(app: &mut CallerApp) {
+/// Whether `pidfd` still refers to a live process with `pid`. A pidfd never
+/// follows a reused pid, so this pins the peer exactly.
+pub(crate) fn pidfd_is_running(pidfd: &OwnedFd, pid: u32) -> bool {
+    let fd = pidfd.as_raw_fd();
+    // Signal 0 only checks: ESRCH once the process is gone, EPERM if it is
+    // alive but another user's.
+    let rc = unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            fd,
+            0,
+            std::ptr::null::<libc::siginfo_t>(),
+            0,
+        )
+    };
+    if rc != 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EPERM) {
+        return false;
+    }
+    // The pid the pidfd refers to, in our namespace; -1 once it exited.
+    fs::read_to_string(format!("/proc/self/fdinfo/{fd}"))
+        .ok()
+        .and_then(|info| {
+            info.lines()
+                .find_map(|l| l.strip_prefix("Pid:"))
+                .and_then(|p| p.trim().parse::<i64>().ok())
+        })
+        == Some(i64::from(pid))
+}
+
+/// Name, icon and desktop file id from the app's `.desktop` entry, found by
+/// its systemd unit or else by `Exec=`.
+pub(crate) fn enrich(mut app: CallerApp) -> CallerApp {
     let entry = desktop_id_from_cgroup(app.pid)
         .and_then(|id| load_entry(&id))
         .or_else(|| find_by_exec_cached(&app.path));
-    let Some(entry) = entry else { return };
+    let Some(entry) = entry else { return app };
     if let Some(name) = entry.name {
         app.name = name;
     }
@@ -33,6 +65,7 @@ pub fn enrich(app: &mut CallerApp) {
         .as_deref()
         .and_then(|i| super::cached_icon(i, || icon_data_url(i)));
     app.bundle_id = Some(entry.id);
+    app
 }
 
 /// `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, plus the flatpak and snap export
@@ -76,18 +109,18 @@ fn unit_candidates(unit: &str) -> Vec<String> {
     let rest = rest.replace("\\x2d", "-");
     let rest = if let Some(r) = rest.strip_suffix(".scope") {
         // The trailing `-<random>` isn't part of the id.
-        r.rsplit_once('-').map_or(r, |(id, _)| id).to_string()
+        r.rsplit_once('-').map_or(r, |(id, _)| id).to_owned()
     } else if let Some(r) = rest.strip_suffix(".service") {
-        r.split('@').next().unwrap_or(r).to_string()
+        r.split('@').next().unwrap_or(r).to_owned()
     } else if let Some(r) = rest.strip_suffix(".slice") {
-        r.to_string()
+        r.to_owned()
     } else {
         return vec![];
     };
     // With or without a leading `<launcher>-`.
     let mut out = vec![rest.clone()];
     if let Some((_, id)) = rest.split_once('-') {
-        out.push(id.to_string());
+        out.push(id.to_owned());
     }
     out
 }
@@ -105,7 +138,7 @@ fn load_entry(id: &str) -> Option<DesktopEntry> {
 
 fn parse_entry(id: &str, contents: &str) -> Option<DesktopEntry> {
     let mut entry = DesktopEntry {
-        id: id.to_string(),
+        id: id.to_owned(),
         ..Default::default()
     };
     let (mut in_main, mut seen_main) = (false, false);
@@ -118,7 +151,7 @@ fn parse_entry(id: &str, contents: &str) -> Option<DesktopEntry> {
         let Some((key, value)) = line.split_once('=').filter(|_| in_main) else {
             continue;
         };
-        let value = Some(value.trim().to_string());
+        let value = Some(value.trim().to_owned());
         match key.trim() {
             "Name" => entry.name = value,
             "Icon" => entry.icon = value,
@@ -185,7 +218,7 @@ fn find_by_exec(exe: &Path) -> Option<DesktopEntry> {
     None
 }
 
-// ponytail: hicolor and pixmaps only, not the user's current icon theme;
+// hicolor and pixmaps only, not the user's current icon theme;
 // every app must install into hicolor, so this finds nearly all of them.
 fn icon_path(icon: &str) -> Option<PathBuf> {
     if icon.starts_with('/') {
@@ -256,7 +289,7 @@ mod tests {
             "code",
             "[Desktop Entry]\nName=Visual Studio Code\nExec=/usr/share/code/code %F\nIcon=vscode\n\n[Desktop Action new-window]\nName=New Window\n",
         )
-        .unwrap();
+        .expect("failed to parse entry");
         assert_eq!(e.name.as_deref(), Some("Visual Studio Code"));
         assert_eq!(e.icon.as_deref(), Some("vscode"));
         assert_eq!(
