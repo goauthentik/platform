@@ -150,6 +150,8 @@ pub(crate) fn ident(pid: u32, p: Option<&Process>) -> Ident {
         start,
         unique_id: uniq.map(|u| u.unique_id),
         parent_unique_id: uniq.map(|u| u.parent_unique_id),
+        pid_version: uniq.map(|u| u.pid_version),
+        orig_parent_pid_version: uniq.map(|u| u.orig_parent_pid_version),
         user_id: uid.map(|u| u.to_string()),
     }
 }
@@ -167,7 +169,7 @@ struct UniqIdentifierInfo {
     unique_id: u64,
     parent_unique_id: u64,
     pid_version: i32,
-    _orig_parent_pid_version: i32,
+    orig_parent_pid_version: i32,
     _reserved: [u64; 2],
 }
 
