@@ -231,7 +231,12 @@ fn display_name(exe: &Path) -> Option<String> {
         .map(|(ptr, bytes)| {
             let words =
                 unsafe { std::slice::from_raw_parts(ptr as *const u16, bytes as usize / 2) };
-            words.chunks_exact(2).map(|w| (w[0], w[1])).collect()
+            words
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[lang, cp]| (lang, cp))
+                .collect()
         })
         .unwrap_or_default();
     translations.push((0x0409, 0x04b0));
@@ -373,8 +378,8 @@ unsafe fn icon_rgba(hicon: HICON) -> Option<Vec<u8>> {
         return None;
     }
     // Old-style icons carry no alpha; treat them as opaque.
-    let opaque = px.chunks_exact(4).all(|p| p[3] == 0);
-    for p in px.chunks_exact_mut(4) {
+    let opaque = px.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
+    for p in px.as_chunks_mut::<4>().0 {
         p.swap(0, 2); // BGRA -> RGBA
         if opaque {
             p[3] = 255;
