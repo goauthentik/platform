@@ -131,17 +131,17 @@ fn icon_png(path: &NSString) -> Option<String> {
 /// Parent, start time, owner and unique ids from the kernel. Unlike sysinfo
 /// this also works for other users' processes, e.g. the setuid `login` under
 /// a terminal: the full BSD info is refused there, but the short one (no
-/// start time) and the unique ids aren't.
-pub(crate) fn ident(pid: u32, p: &Process) -> Ident {
+/// start time) and the unique ids aren't. `p` is sysinfo's view, if it has one.
+pub(crate) fn ident(pid: u32, p: Option<&Process>) -> Ident {
     let uniq = uniq_info(pid);
     let (parent, start, uid) = match full_bsd_info(pid) {
         Some(i) => (Some(i.pbi_ppid), i.pbi_start_tvsec, Some(i.pbi_uid)),
         None => match short_bsd_info(pid) {
             Some(i) => (Some(i.pbsi_ppid), 0, Some(i.pbsi_uid)),
             None => (
-                p.parent().map(Pid::as_u32),
-                p.start_time(),
-                p.user_id().map(|u| **u),
+                p.and_then(Process::parent).map(Pid::as_u32),
+                p.map_or(0, Process::start_time),
+                p.and_then(Process::user_id).map(|u| **u),
             ),
         },
     };

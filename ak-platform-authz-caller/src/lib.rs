@@ -191,9 +191,18 @@ impl Caller {
         let mut child: Option<Ident> = None;
         while caller.chain.len() < MAX_DEPTH {
             let Some(p) = refresh(&mut sys, Pid::from_u32(current)) else {
+                // sysinfo can't always read the session root (launchd on CI runners), but
+                // whether it adopted the chain only takes the kernel's ids.
+                if current <= 1
+                    && child
+                        .as_ref()
+                        .is_some_and(|c| !is_parent(&ident(current, None), c))
+                {
+                    caller.detached = true;
+                }
                 break;
             };
-            let id = ident(current, p);
+            let id = ident(current, Some(p));
             let name = p.name().to_string_lossy().into_owned();
             let is_root = child.is_some() && (current <= 1 || SESSION_ROOTS.contains(&&*name));
             if let Some(c) = &child
@@ -266,12 +275,15 @@ struct Ident {
 }
 
 #[cfg(target_os = "macos")]
-fn ident(pid: u32, p: &Process) -> Ident {
+fn ident(pid: u32, p: Option<&Process>) -> Ident {
     macos::ident(pid, p)
 }
 
 #[cfg(not(target_os = "macos"))]
-fn ident(_pid: u32, p: &Process) -> Ident {
+fn ident(_pid: u32, p: Option<&Process>) -> Ident {
+    let Some(p) = p else {
+        return Ident::default();
+    };
     Ident {
         parent: p.parent().map(Pid::as_u32),
         start: p.start_time(),
