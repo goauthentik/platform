@@ -3,19 +3,28 @@
 //! Untested locally (no Windows toolchain on the dev Macs); CI compiles it.
 
 use std::ffi::c_void;
-use std::os::windows::ffi::OsStrExt as _;
+use std::os::windows::{ffi::OsStrExt as _, io::AsRawHandle as _};
 use std::path::Path;
 
 use base64::Engine as _;
-use windows::Win32::Foundation::{HLOCAL, HWND, LocalFree};
+use windows::Win32::Foundation::{HANDLE, HLOCAL, HWND, LocalFree};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits, ReleaseDC,
 };
 use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
-use windows::Win32::Security::Cryptography::{CERT_NAME_SIMPLE_DISPLAY_TYPE, CertGetNameStringW};
+use windows::Win32::Security::Cryptography::Catalog::{
+    CATALOG_INFO, CryptCATAdminAcquireContext2, CryptCATAdminCalcHashFromFileHandle2,
+    CryptCATAdminEnumCatalogFromHash, CryptCATAdminReleaseCatalogContext,
+    CryptCATAdminReleaseContext, CryptCATCatalogInfoFromContext,
+};
+use windows::Win32::Security::Cryptography::{
+    BCRYPT_SHA1_ALGORITHM, BCRYPT_SHA256_ALGORITHM, CERT_NAME_SIMPLE_DISPLAY_TYPE,
+    CertGetNameStringW,
+};
 use windows::Win32::Security::WinTrust::{
-    WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
-    WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE,
+    WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_CATALOG_INFO, WINTRUST_DATA, WINTRUST_DATA_0,
+    WINTRUST_DATA_UNION_CHOICE, WINTRUST_FILE_INFO, WTD_CACHE_ONLY_URL_RETRIEVAL,
+    WTD_CHOICE_CATALOG, WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE,
     WTD_STATEACTION_VERIFY, WTD_UI_NONE, WTHelperGetProvSignerFromChain,
     WTHelperProvDataFromStateData, WinVerifyTrust,
 };
@@ -35,10 +44,8 @@ fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
-/// The file's embedded Authenticode signature. `None` when it has none.
-// ponytail: embedded signatures only. Catalog-signed system binaries (e.g.
-// System32\OpenSSH\ssh.exe) come back unsigned; add a CryptCATAdmin lookup
-// if those matter.
+/// The file's Authenticode signature, embedded or from a system catalog
+/// (most of System32, e.g. `OpenSSH\ssh.exe`). `None` when it has neither.
 pub(crate) fn signature(exe: &Path) -> Option<CodeSignature> {
     let path = wide(exe);
     let mut file = WINTRUST_FILE_INFO {
@@ -46,12 +53,33 @@ pub(crate) fn signature(exe: &Path) -> Option<CodeSignature> {
         pcwszFilePath: PCWSTR(path.as_ptr()),
         ..Default::default()
     };
+    let (mut status, mut signer) = verify(WTD_CHOICE_FILE, WINTRUST_DATA_0 { pFile: &mut file });
+    if signer.is_none()
+        && let Some(catalog) = catalog_signature(exe, &path)
+    {
+        (status, signer) = catalog;
+    }
+
+    // No signer at all means unsigned (TRUST_E_NOSIGNATURE and friends).
+    if status != 0 && signer.is_none() {
+        return None;
+    }
+    Some(CodeSignature {
+        valid: status == 0,
+        identifier: None,
+        team_id: None,
+        signer,
+    })
+}
+
+/// `WinVerifyTrust` status of `target`, and its signer.
+fn verify(choice: WINTRUST_DATA_UNION_CHOICE, target: WINTRUST_DATA_0) -> (i32, Option<String>) {
     let mut data = WINTRUST_DATA {
         cbStruct: size_of::<WINTRUST_DATA>() as u32,
         dwUIChoice: WTD_UI_NONE,
         fdwRevocationChecks: WTD_REVOKE_NONE,
-        dwUnionChoice: WTD_CHOICE_FILE,
-        Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
+        dwUnionChoice: choice,
+        Anonymous: target,
         dwStateAction: WTD_STATEACTION_VERIFY,
         dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL,
         ..Default::default()
@@ -73,17 +101,77 @@ pub(crate) fn signature(exe: &Path) -> Option<CodeSignature> {
             &mut data as *mut _ as *mut c_void,
         )
     };
+    (status, signer)
+}
 
-    // No signer at all means unsigned (TRUST_E_NOSIGNATURE and friends).
-    if status != 0 && signer.is_none() {
+/// The signature of the system catalog listing the file's hash.
+fn catalog_signature(exe: &Path, path: &[u16]) -> Option<(i32, Option<String>)> {
+    let file = std::fs::File::open(exe).ok()?;
+    let file = HANDLE(file.as_raw_handle());
+    // Current catalogs hash with SHA256, older ones with SHA1.
+    [BCRYPT_SHA256_ALGORITHM, BCRYPT_SHA1_ALGORITHM]
+        .into_iter()
+        .find_map(|algorithm| {
+            let mut admin = 0isize;
+            unsafe { CryptCATAdminAcquireContext2(&mut admin, None, algorithm, None, None) }
+                .ok()?;
+            let result = unsafe { catalog_member(admin, file, path) };
+            unsafe { CryptCATAdminReleaseContext(admin, 0) };
+            result
+        })
+}
+
+/// Looks the file's hash up in the catalogs and verifies the one listing it.
+unsafe fn catalog_member(
+    admin: isize,
+    file: HANDLE,
+    path: &[u16],
+) -> Option<(i32, Option<String>)> {
+    let mut hash = [0u8; 64];
+    let mut len = hash.len() as u32;
+    unsafe {
+        CryptCATAdminCalcHashFromFileHandle2(admin, file, &mut len, Some(hash.as_mut_ptr()), None)
+    }
+    .ok()?;
+    let hash = &mut hash[..len as usize];
+    let catalog = unsafe { CryptCATAdminEnumCatalogFromHash(admin, hash, None, None) };
+    if catalog == 0 {
         return None;
     }
-    Some(CodeSignature {
-        valid: status == 0,
-        identifier: None,
-        team_id: None,
-        signer,
-    })
+    let mut info = CATALOG_INFO {
+        cbStruct: size_of::<CATALOG_INFO>() as u32,
+        ..Default::default()
+    };
+    let found = unsafe { CryptCATCatalogInfoFromContext(catalog, &mut info, 0) }.is_ok();
+    // Catalog members are tagged with their hash in uppercase hex.
+    let tag: Vec<u16> = hash
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect::<String>()
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let mut member = WINTRUST_CATALOG_INFO {
+        cbStruct: size_of::<WINTRUST_CATALOG_INFO>() as u32,
+        pcwszCatalogFilePath: PCWSTR(info.wszCatalogFile.as_ptr()),
+        pcwszMemberTag: PCWSTR(tag.as_ptr()),
+        pcwszMemberFilePath: PCWSTR(path.as_ptr()),
+        hMemberFile: file,
+        pbCalculatedFileHash: hash.as_mut_ptr(),
+        cbCalculatedFileHash: len,
+        hCatAdmin: admin,
+        ..Default::default()
+    };
+    let result = found.then(|| {
+        verify(
+            WTD_CHOICE_CATALOG,
+            WINTRUST_DATA_0 {
+                pCatalog: &mut member,
+            },
+        )
+    });
+    unsafe { CryptCATAdminReleaseCatalogContext(admin, catalog, 0) };
+    result
 }
 
 /// Display name of the leaf signing certificate, while the state is open.
@@ -317,6 +405,15 @@ mod tests {
             account_name("S-1-5-18").as_deref(),
             Some(r"NT AUTHORITY\SYSTEM")
         );
+    }
+
+    #[test]
+    fn signatures() {
+        // cmd.exe is only signed through a catalog.
+        let sig = signature(Path::new(CMD)).expect("cmd.exe is signed");
+        assert!(sig.valid, "{sig:?}");
+        assert!(sig.signer.is_some_and(|s| s.contains("Microsoft")));
+        assert!(signature(Path::new(r"C:\does\not\exist.exe")).is_none());
     }
 
     #[test]

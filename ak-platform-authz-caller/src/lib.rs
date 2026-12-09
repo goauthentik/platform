@@ -300,7 +300,18 @@ fn cached_icon(key: &str, load: impl FnOnce() -> Option<String>) -> Option<Strin
 /// Signatures by (pid, unique id or start time). Every request checks the
 /// whole chain, but the shell and terminal above it rarely change.
 static SIGNATURES: LazyLock<Mutex<SignatureCache>> = LazyLock::new(Default::default);
-type SignatureCache = HashMap<(u32, u64), Option<CodeSignature>>;
+
+/// Entries keep the lookup count they were last used at; exited processes
+/// are never looked up again, so they age out.
+#[derive(Default)]
+struct SignatureCache {
+    lookups: u64,
+    entries: HashMap<(u32, u64), (u64, Option<CodeSignature>)>,
+}
+
+/// Size at which [`SIGNATURES`] drops everything not used in the last
+/// `MAX_SIGNATURES / 2` lookups.
+const MAX_SIGNATURES: usize = 4096;
 
 fn cached_signature(
     pid: u32,
@@ -313,14 +324,28 @@ fn cached_signature(
     let Some(mut cache) = SIGNATURES.lock().ok().filter(|_| key.1 > 0) else {
         return signature(pid, token, exe);
     };
-    // ponytail: wholesale clear, an LRU if long-running agents churn pids.
-    if cache.len() > 4096 {
-        cache.clear();
+    cached_signature_in(&mut cache, key, token, exe)
+}
+
+fn cached_signature_in(
+    cache: &mut SignatureCache,
+    key: (u32, u64),
+    token: Option<[u32; 8]>,
+    exe: Option<&Path>,
+) -> Option<CodeSignature> {
+    let pid = key.0;
+    cache.lookups += 1;
+    let now = cache.lookups;
+    if cache.entries.len() >= MAX_SIGNATURES {
+        let cutoff = now.saturating_sub(MAX_SIGNATURES as u64 / 2);
+        cache.entries.retain(|_, (used, _)| *used > cutoff);
     }
-    cache
+    let (used, sig) = cache
+        .entries
         .entry(key)
-        .or_insert_with(|| signature(pid, token, exe))
-        .clone()
+        .or_insert_with(|| (now, signature(pid, token, exe)));
+    *used = now;
+    sig.clone()
 }
 
 /// Account names by user id; few users, many lookups.
@@ -564,6 +589,21 @@ mod tests {
             ..Peer::new(child.id())
         });
         assert_eq!(gone.unverified.as_deref(), Some(PEER_CHANGED));
+    }
+
+    #[test]
+    fn signature_cache_keeps_recent_entries() {
+        let mut cache = SignatureCache::default();
+        // A pid that doesn't exist, so nothing is really checked.
+        let mut look_up = |start| cached_signature_in(&mut cache, (u32::MAX, start), None, None);
+        // Fill past the cap with one entry that's looked up again and again.
+        for start in 1..=MAX_SIGNATURES as u64 + 10 {
+            look_up(start);
+            look_up(1);
+        }
+        assert!(cache.entries.len() <= MAX_SIGNATURES / 2 + 10);
+        assert!(cache.entries.contains_key(&(u32::MAX, 1)));
+        assert!(!cache.entries.contains_key(&(u32::MAX, 2)));
     }
 
     #[test]
