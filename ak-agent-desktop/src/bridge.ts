@@ -128,6 +128,48 @@ export async function deleteProfile(name: string): Promise<void> {
 
 export type AuthOutcome = "allowed" | "denied" | "failed";
 
+export interface CodeSignature {
+    /** The signature checks out (macOS: the running code; Windows: the file). */
+    valid: boolean;
+    /** macOS signing identifier, e.g. `com.microsoft.VSCode`. */
+    identifier: string | null;
+    /** macOS team identifier. */
+    teamId: string | null;
+    /** Subject of the leaf signing certificate. */
+    signer: string | null;
+}
+
+export interface CallerProcess {
+    pid: number;
+    name: string;
+    exe: string | null;
+    cmdline: string;
+    signature: CodeSignature | null;
+    /** uid on unix, SID on Windows. */
+    userId: string | null;
+    user: string | null;
+}
+
+export interface CallerApp {
+    pid: number;
+    name: string;
+    /** The `.app` bundle on macOS, the executable elsewhere. */
+    path: string;
+    bundleId: string | null;
+    /** Data URL. */
+    icon: string | null;
+}
+
+export interface Caller {
+    /** The requesting process first, then each parent up to the app. */
+    chain: CallerProcess[];
+    app: CallerApp | null;
+    /** Why the chain can't be relied on. */
+    unverified: string | null;
+    /** The chain's real parent exited before the request. */
+    detached: boolean;
+}
+
 export interface AuthRecord {
     time: Date;
     action: string;
@@ -136,6 +178,8 @@ export interface AuthRecord {
     pid: number;
     cmdline?: string;
     parentCmdline?: string;
+    /** Process chain up to the calling app. */
+    caller?: Caller | null;
     outcome: AuthOutcome;
     /** Answered from an earlier prompt's result. */
     cached: boolean;
