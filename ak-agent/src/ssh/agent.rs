@@ -32,6 +32,7 @@ impl Session for SSHAgentTransaction {
 
     async fn sign(&mut self, request: SignRequest) -> Result<Signature, AgentError> {
         tracing::trace!("ssh-agent: sign()");
+        self.check_session_bound(&request.data)?;
         if let Some(mut fallback) = self.fallback_agent().await {
             return fallback.sign(request).await;
         }
