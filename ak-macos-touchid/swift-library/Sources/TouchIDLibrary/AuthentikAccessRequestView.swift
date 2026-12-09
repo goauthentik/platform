@@ -205,6 +205,7 @@ struct AuthentikAccessRequestView: View {
                         .font(.system(size: 12))
                 }
                 .buttonStyle(.link)
+                .focusEffectDisabled()
                 .popover(isPresented: $showChain, arrowEdge: .bottom) {
                     ProcessChainView(chain: caller.chain)
                 }

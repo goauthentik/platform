@@ -142,6 +142,8 @@ struct ProcessChainView: View {
         }
         // A ScrollView has no height of its own in a popover.
         .frame(width: 400, height: min(CGFloat(chain.count) * 50 + 28, 380))
+        // It takes focus when the popover opens; the ring around it is just noise.
+        .focusEffectDisabled()
     }
 
     private func row(_ process: CallerProcessInfo) -> some View {

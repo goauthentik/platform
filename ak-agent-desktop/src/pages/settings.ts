@@ -1,4 +1,12 @@
-import { getPromptSettings, PromptSettings, setCustomPrompt, testPrompt } from "../bridge.js";
+import {
+    getPromptSettings,
+    getSshConfig,
+    PromptSettings,
+    setCustomPrompt,
+    setSshFallbackAgent,
+    SshConfig,
+    testPrompt,
+} from "../bridge.js";
 
 import { platform } from "@tauri-apps/plugin-os";
 
@@ -37,15 +45,50 @@ export class Settings extends LitElement {
             color: var(--ak-global--color--ink--muted);
             margin: 0 0 var(--ak-global--spacer--md);
         }
-        label {
+        .choice {
             display: flex;
             align-items: flex-start;
             gap: var(--ak-global--spacer--sm);
             margin-bottom: var(--ak-global--spacer--md);
             cursor: pointer;
         }
-        label input {
+        .choice input {
             margin: 0.2em 0 0;
+        }
+        label:not(.choice) {
+            display: block;
+            margin-bottom: var(--ak-global--spacer--md);
+            font-size: var(--ak-global--font-size--xs);
+            font-weight: var(--ak-global--font-weight--semi-bold);
+        }
+        .hint {
+            display: block;
+            font-weight: var(--ak-global--font-weight--normal);
+            color: var(--ak-global--color--ink--muted);
+        }
+        label:not(.choice) input,
+        textarea {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: var(--ak-global--spacer--xs);
+            padding: var(--ak-global--spacer--form-element) var(--ak-global--spacer--sm);
+            font-family: var(--ak-global--font-family--code);
+            font-weight: var(--ak-global--font-weight--normal);
+            font-size: var(--ak-global--font-size--xs);
+            border: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
+            border-radius: var(--ak-global--radius--sm);
+            background: var(--ak-global--color--surface--muted);
+            color: var(--ak-global--color--ink);
+        }
+        textarea {
+            resize: vertical;
+        }
+        code {
+            font-family: var(--ak-global--font-family--code);
+        }
+        .error {
+            color: var(--ak-global--color--danger);
         }
         .option {
             font-weight: var(--ak-global--font-weight--semi-bold);
@@ -71,6 +114,14 @@ export class Settings extends LitElement {
             color: var(--ak-global--color--ink);
             cursor: pointer;
         }
+        button[type="submit"] {
+            border: none;
+            background: var(--ak-global--color--primary);
+            color: var(--ak-global--color--surface);
+        }
+        button[type="submit"]:hover {
+            background: var(--ak-global--color--primary--active);
+        }
         button:disabled {
             opacity: 0.6;
             cursor: default;
@@ -87,10 +138,21 @@ export class Settings extends LitElement {
     @state()
     private testing = false;
 
+    @state()
+    private ssh?: SshConfig;
+
+    @state()
+    private sshStatus?: { error: boolean; message: string };
+
+    @state()
+    private sshBusy = false;
+
     async connectedCallback(): Promise<void> {
         super.connectedCallback();
 
         if (platform() === "macos") this.prompt = await getPromptSettings();
+
+        this.ssh = await getSshConfig();
     }
 
     private async _setCustomPrompt(enabled: boolean) {
@@ -114,7 +176,7 @@ export class Settings extends LitElement {
     private _option(custom: boolean, title: string, description: string) {
         const p = this.prompt;
 
-        return html`<label>
+        return html`<label class="choice">
             <input
                 type="radio"
                 name="prompt"
@@ -162,7 +224,86 @@ export class Settings extends LitElement {
         </div>`;
     }
 
+    private async _saveSsh(ev: SubmitEvent) {
+        ev.preventDefault();
+        const data = new FormData(ev.target as HTMLFormElement);
+        const socketPath = (data.get("socketPath") as string).trim();
+
+        const hosts = (data.get("hosts") as string)
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean);
+
+        this.sshBusy = true;
+
+        try {
+            await setSshFallbackAgent(socketPath, hosts);
+            this.ssh = await getSshConfig();
+            this.sshStatus = { error: false, message: "Saved." };
+        } catch (exc) {
+            this.sshStatus = { error: true, message: String(exc) };
+        } finally {
+            this.sshBusy = false;
+        }
+    }
+
+    private _sshSection() {
+        const c = this.ssh;
+
+        if (!c) return nothing;
+
+        const disabled = this.sshBusy || c.fallbackLocked;
+
+        return html`<div class="section">
+            <h2 class="section-title">SSH fallback agent</h2>
+            <p class="intro">
+                Hosts not managed by authentik (such as github.com or gitlab.com) can be forwarded
+                to another SSH agent, for example your system agent or a hardware key agent. Leave
+                the socket empty to disable forwarding.
+                ${c.fallbackLocked ? "This setting is managed by your administrator." : nothing}
+            </p>
+            <form @submit=${this._saveSsh}>
+                <label>
+                    Fallback agent socket
+                    <input
+                        name="socketPath"
+                        .value=${c.fallbackSocketPath}
+                        placeholder=${c.systemSocketPath ?? ""}
+                        ?disabled=${disabled}
+                    />
+                </label>
+                <label>
+                    Extra passthrough hosts
+                    <span class="hint"
+                        >One <code>known_hosts</code> line per host, e.g. the output of
+                        <code>ssh-keyscan host.example.com</code>.${
+                            c.builtinPassthroughHosts
+                                ? " github.com and gitlab.com are always included."
+                                : nothing
+                        }</span
+                    >
+                    <textarea
+                        name="hosts"
+                        rows="4"
+                        .value=${c.extraPassthroughHosts.join("\n")}
+                        ?disabled=${disabled}
+                    ></textarea>
+                </label>
+                <div class="actions">
+                    <button type="submit" ?disabled=${disabled}>Save</button>
+                    ${
+                        this.sshStatus
+                            ? html`<span class=${this.sshStatus.error ? "error" : ""}
+                                  >${this.sshStatus.message}</span
+                              >`
+                            : nothing
+                    }
+                </div>
+            </form>
+        </div>`;
+    }
+
     render() {
-        return this._promptSection();
+        return html`${this._promptSection()}${this._sshSection()}`;
     }
 }
