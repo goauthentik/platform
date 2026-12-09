@@ -1,0 +1,20 @@
+[package]
+name = "ak-macos-touchid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[example]]
+name = "touchid"
+
+[dependencies]
+swift-bridge = "0.1"
+
+[build-dependencies]
+swift-bridge-build = "0.1"
+
+[lints]
+workspace = true

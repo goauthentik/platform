@@ -1,9 +1,8 @@
 use eyre::{Error, Result, WrapErr};
 use localauthentication::{async_api::AsyncContextExt, prelude::*};
 
-use crate::Operation;
-
-pub async fn prompt(_operation: Operation, msg: String) -> Result<bool> {
+/// The system's Touch ID / password dialog.
+pub(super) async fn prompt(msg: String) -> Result<bool> {
     let (tx, rx) = tokio::sync::oneshot::channel();
 
     std::thread::Builder::new()

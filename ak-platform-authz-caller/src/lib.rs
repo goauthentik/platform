@@ -37,6 +37,25 @@ const SESSION_ROOTS: &[&str] = &[
     "wininit.exe",
 ];
 
+/// Interactive shells, by process name; see [`Caller::user_command`].
+const SHELLS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "tcsh",
+    "csh",
+    "nu",
+    "elvish",
+    "xonsh",
+    "pwsh",
+    "pwsh.exe",
+    "powershell.exe",
+    "cmd.exe",
+];
+
 /// The process on the other end of a socket, pinned as precisely as the
 /// platform allows.
 #[derive(Clone, Debug, Default)]
@@ -139,6 +158,18 @@ impl Caller {
         Some(format!("{}:{argv0}", p.exe.as_ref()?.to_string_lossy()))
     }
 
+    /// What the user ran to cause the request, e.g. `git` for a `git push` that runs `ssh`:
+    /// the process right below the outermost shell, or the peer if there's no shell.
+    pub fn user_command(&self) -> Option<&CallerProcess> {
+        let shell = self.chain.iter().rposition(|p| {
+            SHELLS.contains(&p.name.trim_start_matches('-').to_lowercase().as_str())
+        });
+        match shell {
+            Some(i) if i > 0 => self.chain.get(i - 1),
+            _ => self.chain.first(),
+        }
+    }
+
     /// Blocking: reads the process table and checks code signatures.
     pub fn from_pid(pid: u32) -> Self {
         Self::from_peer(&Peer::new(pid))
@@ -165,7 +196,7 @@ impl Caller {
                 if current <= 1
                     && child
                         .as_ref()
-                        .is_some_and(|c| !is_parent(&ident(current, None), c))
+                        .is_some_and(|c| adopted(&ident(current, None), c))
                 {
                     caller.detached = true;
                 }
@@ -175,7 +206,11 @@ impl Caller {
             let name = p.name().to_string_lossy().into_owned();
             let is_root = child.is_some() && (current <= 1 || SESSION_ROOTS.contains(&&*name));
             if let Some(c) = &child
-                && !is_parent(&id, c)
+                && (if is_root {
+                    adopted(&id, c)
+                } else {
+                    !is_parent(&id, c)
+                })
             {
                 if is_root {
                     caller.detached = true;
@@ -236,10 +271,14 @@ struct Ident {
     parent: Option<u32>,
     /// Seconds since the epoch, 0 if unknown.
     start: u64,
-    /// macOS: never-reused kernel id of the process and of the process that
-    /// forked it (kept when the parent exits, unlike the ppid).
+    /// macOS: never-reused kernel id of the process and of its parent. Once an
+    /// orphan execs, the latter is its adopter's.
     unique_id: Option<u64>,
     parent_unique_id: Option<u64>,
+    /// macOS: version of the pid, and of the original parent's pid at fork time,
+    /// which survives adoption and exec.
+    pid_version: Option<i32>,
+    orig_parent_pid_version: Option<i32>,
     user_id: Option<String>,
 }
 
@@ -258,6 +297,8 @@ fn ident(_pid: u32, p: Option<&Process>) -> Ident {
         start: p.start_time(),
         unique_id: None,
         parent_unique_id: None,
+        pid_version: None,
+        orig_parent_pid_version: None,
         #[cfg(unix)]
         user_id: p.user_id().map(|u| (**u).to_string()),
         #[cfg(windows)]
@@ -267,6 +308,15 @@ fn ident(_pid: u32, p: Option<&Process>) -> Ident {
 
 /// Whether `parent` is the process that started `child`, as far as we can
 /// tell: by unique id on macOS, else a parent can't be younger than its child.
+/// Whether the session root `root` adopted `child` after its real parent exited.
+/// Only for the root: a parent that execs after forking also changes its version.
+fn adopted(root: &Ident, child: &Ident) -> bool {
+    match (child.orig_parent_pid_version, root.pid_version) {
+        (Some(orig), Some(root)) => orig != root,
+        _ => !is_parent(root, child),
+    }
+}
+
 fn is_parent(parent: &Ident, child: &Ident) -> bool {
     match (child.parent_unique_id, parent.unique_id) {
         (Some(want), Some(got)) => want == got,
@@ -515,6 +565,58 @@ mod tests {
     }
 
     #[test]
+    fn user_command_is_below_the_outermost_shell() {
+        let caller = |names: &[&str]| Caller {
+            chain: names
+                .iter()
+                .zip(1..)
+                .map(|(name, pid)| CallerProcess {
+                    pid,
+                    name: (*name).to_owned(),
+                    exe: None,
+                    cmdline: String::new(),
+                    signature: None,
+                    user_id: None,
+                    user: None,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let command = |names: &[&str]| caller(names).user_command().map(|p| p.name.clone());
+        let git = Some("git".to_owned());
+        assert_eq!(command(&["ssh", "git", "-zsh", "login", "iTerm2"]), git);
+        // A script run from the shell is what the user ran, not the shell inside it.
+        assert_eq!(
+            command(&["ssh", "bash", "deploy", "zsh", "Terminal"]),
+            Some("deploy".to_owned())
+        );
+        assert_eq!(
+            command(&["ssh", "Code Helper", "Electron"]),
+            Some("ssh".to_owned())
+        );
+        assert_eq!(command(&["zsh", "iTerm2"]), Some("zsh".to_owned()));
+        assert_eq!(command(&[]), None);
+    }
+
+    #[test]
+    fn adoption_by_original_parent() {
+        let root = Ident {
+            pid_version: Some(7),
+            unique_id: Some(1),
+            ..Default::default()
+        };
+        // Once an orphan execs, its parent unique id is the adopter's; only the
+        // original parent's pid version still tells.
+        let child = |orig| Ident {
+            parent_unique_id: Some(1),
+            orig_parent_pid_version: Some(orig),
+            ..Default::default()
+        };
+        assert!(!adopted(&root, &child(7)), "started by launchd");
+        assert!(adopted(&root, &child(1234)), "orphaned");
+    }
+
+    #[test]
     fn parent_links() {
         let id = |unique_id, parent_unique_id, start| Ident {
             unique_id,
@@ -574,6 +676,15 @@ mod tests {
             .trim()
             .parse()
             .expect("pid");
+        // The child may not have exec'd sleep yet.
+        let mut sys = System::new().expect("process table");
+        for _ in 0..100 {
+            if refresh(&mut sys, Pid::from_u32(pid)).is_some_and(|p| p.name() == "sleep") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            sys = System::new().expect("process table");
+        }
         let caller = Caller::from_pid(pid);
         unsafe { libc::kill(pid as i32, libc::SIGKILL) };
         assert!(caller.detached, "{caller:?}");

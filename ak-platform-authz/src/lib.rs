@@ -10,6 +10,8 @@ pub use ak_platform_authz_caller::{Caller, Peer};
 use eyre::{self, Result, WrapErr, bail};
 use tonic::Status;
 
+use crate::sys::AuthorizationRequest;
+
 type MessageFn = dyn (Fn(&Caller) -> Result<PlatformString>) + Send + Sync;
 type UidFn = dyn (Fn(&Caller) -> Result<String>) + Send + Sync;
 
@@ -30,6 +32,15 @@ pub enum Operation {
     Authorize,
 }
 
+/// The authentik account a prompt asks to use, shown by prompts that can show it.
+#[derive(Clone, Debug, Default)]
+pub struct PromptAccount {
+    /// Name of the agent profile.
+    pub profile: String,
+    pub username: String,
+    pub authentik_url: String,
+}
+
 pub struct AuthorizeAction {
     operation: Operation,
     message: Box<MessageFn>,
@@ -39,6 +50,8 @@ pub struct AuthorizeAction {
     creds: Option<ProcCredentials>,
     action: &'static str,
     target: String,
+    custom_prompt: bool,
+    account: Option<PromptAccount>,
 }
 
 struct AuthState {
@@ -54,6 +67,9 @@ static LAST_AUTH_MAP: LazyLock<Mutex<HashMap<(Operation, String), AuthState>>> =
 const HISTORY_SIZE: usize = 100;
 
 static HISTORY: Mutex<VecDeque<AuthRecord>> = Mutex::new(VecDeque::new());
+
+/// Held while a prompt is shown.
+static PROMPTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,6 +122,8 @@ impl AuthorizeAction {
             creds: None,
             action: "",
             target: String::new(),
+            custom_prompt: false,
+            account: None,
         }
     }
 
@@ -133,16 +151,29 @@ impl AuthorizeAction {
             .clone();
         tracing::Span::current().record("uid", &uid);
         tracing::trace!(uid, "Checking if we need to authorize");
-        if let Some(success) = self.cached_answer(&uid)? {
-            tracing::trace!(cached = success, "Valid last result in cache");
-            self.record(&creds, &caller, success.into(), true);
+        if let Some(success) = self.answer_from_cache(&creds, &caller, &uid)? {
+            return Ok(success);
+        }
+        // One prompt at a time: two at once cover each other and cancel each other's Touch
+        // ID. The prompt we waited for may have answered this request too.
+        let _prompting = PROMPTING.lock().await;
+        if let Some(success) = self.answer_from_cache(&creds, &caller, &uid)? {
             return Ok(success);
         }
         let msg = (self.message)(&caller)
             .wrap_err("failed to build authorization message")?
             .clone();
         tracing::trace!(uid, "Prompting for authz");
-        let res = match sys::prompt(self.operation, msg).await {
+        let res = match sys::prompt(AuthorizationRequest {
+            operation: self.operation,
+            msg,
+            caller: caller.clone(),
+            target: self.target.clone(),
+            account: self.account.clone(),
+            custom_prompt: self.custom_prompt,
+        })
+        .await
+        {
             Ok(r) => r,
             Err(e) => {
                 tracing::trace!("error during authz: {e:?}");
@@ -155,6 +186,21 @@ impl AuthorizeAction {
         tracing::trace!(result = res, "Finished authorization");
         self.record(&creds, &caller, res.into(), false);
         Ok(res)
+    }
+
+    /// [`Self::cached_answer`], recorded in the history when there is one.
+    fn answer_from_cache(
+        &self,
+        creds: &ProcCredentials,
+        caller: &Caller,
+        uid: &str,
+    ) -> Result<Option<bool>> {
+        let cached = self.cached_answer(uid)?;
+        if let Some(success) = cached {
+            tracing::trace!(cached = success, "Valid last result in cache");
+            self.record(creds, caller, success.into(), true);
+        }
+        Ok(cached)
     }
 
     /// The still-valid answer an earlier prompt of this operation gave `uid`.
@@ -230,6 +276,8 @@ pub struct AuthorizeActionBuilder {
     creds: Option<ProcCredentials>,
     action: &'static str,
     target: String,
+    custom_prompt: bool,
+    account: Option<PromptAccount>,
 }
 
 impl AuthorizeActionBuilder {
@@ -270,6 +318,17 @@ impl AuthorizeActionBuilder {
         self.target = target.into();
         self
     }
+    /// Show authentik's own prompt with the requesting app instead of the system dialog
+    /// (macOS only).
+    pub fn with_custom_prompt(mut self, custom_prompt: bool) -> Self {
+        self.custom_prompt = custom_prompt;
+        self
+    }
+    /// The account the request is for, see [`PromptAccount`].
+    pub fn with_account(mut self, account: Option<PromptAccount>) -> Self {
+        self.account = account;
+        self
+    }
     pub fn build(self) -> Result<AuthorizeAction> {
         let Some(m) = self.message else {
             bail!("Missing message function");
@@ -286,6 +345,8 @@ impl AuthorizeActionBuilder {
             creds: self.creds,
             action: self.action,
             target: self.target,
+            custom_prompt: self.custom_prompt,
+            account: self.account,
         })
     }
 

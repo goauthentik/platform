@@ -1,3 +1,5 @@
+use std::process;
+
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, Uid, UpdateKind};
 use tonic::transport::server::Connected;
 
@@ -158,7 +160,7 @@ impl ProcCredentials {
     }
 
     pub fn current() -> ProcCredentials {
-        Self::new(None)
+        Self::new(Some(process::id() as i64))
     }
 
     pub fn uid(&self) -> Option<u32> {

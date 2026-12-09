@@ -1,13 +1,8 @@
 import "../elements/ssh-status-badge.js";
-import {
-    getSshConfig,
-    setSshFallbackAgent,
-    SshConfig,
-    SshStatus,
-    SshStatusResponse,
-} from "../bridge.js";
+import { getSshConfig, SshConfig, SshStatus, SshStatusResponse } from "../bridge.js";
 
 import { platform } from "@tauri-apps/plugin-os";
+
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -72,55 +67,11 @@ export class SshAgent extends LitElement {
             top: var(--ak-global--spacer--xs);
             right: var(--ak-global--spacer--xs);
         }
-        button[type="submit"] {
-            border: none;
-            background: var(--ak-global--color--primary);
-            color: var(--ak-global--color--surface);
-        }
-        button[type="submit"]:hover {
-            background: var(--ak-global--color--primary--active);
-        }
-        button:disabled {
-            opacity: 0.6;
-            cursor: default;
-        }
         label {
             display: block;
             margin-bottom: var(--ak-global--spacer--md);
             font-size: var(--ak-global--font-size--xs);
             font-weight: var(--ak-global--font-weight--semi-bold);
-        }
-        input,
-        textarea {
-            display: block;
-            width: 100%;
-            box-sizing: border-box;
-            margin-top: var(--ak-global--spacer--xs);
-            padding: var(--ak-global--spacer--form-element) var(--ak-global--spacer--sm);
-            font-family: var(--ak-global--font-family--code);
-            font-weight: var(--ak-global--font-weight--normal);
-            font-size: var(--ak-global--font-size--xs);
-            border: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
-            border-radius: var(--ak-global--radius--sm);
-            background: var(--ak-global--color--surface--muted);
-            color: var(--ak-global--color--ink);
-        }
-        textarea {
-            resize: vertical;
-        }
-        .hint {
-            display: block;
-            font-weight: var(--ak-global--font-weight--normal);
-            color: var(--ak-global--color--ink--muted);
-        }
-        .actions {
-            display: flex;
-            align-items: center;
-            gap: var(--ak-global--spacer--sm);
-            font-size: var(--ak-global--font-size--xs);
-        }
-        .error {
-            color: var(--ak-global--color--danger);
         }
     `;
 
@@ -132,12 +83,6 @@ export class SshAgent extends LitElement {
 
     @state()
     private copied?: string;
-
-    @state()
-    private status?: { error: boolean; message: string };
-
-    @state()
-    private busy = false;
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback();
@@ -159,29 +104,6 @@ export class SshAgent extends LitElement {
                 </button>
             </div>
         `;
-    }
-
-    private async _save(ev: SubmitEvent) {
-        ev.preventDefault();
-        const data = new FormData(ev.target as HTMLFormElement);
-        const socketPath = (data.get("socketPath") as string).trim();
-
-        const hosts = (data.get("hosts") as string)
-            .split("\n")
-            .map((l) => l.trim())
-            .filter(Boolean);
-
-        this.busy = true;
-
-        try {
-            await setSshFallbackAgent(socketPath, hosts);
-            this.config = await getSshConfig();
-            this.status = { error: false, message: "Saved." };
-        } catch (exc) {
-            this.status = { error: true, message: String(exc) };
-        } finally {
-            this.busy = false;
-        }
     }
 
     private _statusHint() {
@@ -252,55 +174,14 @@ export class SshAgent extends LitElement {
             <div class="section">
                 <div class="section-title">Fallback agent</div>
                 <p class="intro">
-                    Hosts not managed by authentik (such as github.com or gitlab.com) can be
-                    forwarded to another SSH agent, for example your system agent or a hardware key
-                    agent. Leave the socket empty to disable forwarding.
+                    ${
+                        c.fallbackSocketPath
+                            ? html`Hosts not managed by authentik are forwarded to
+                                  <code>${c.fallbackSocketPath}</code>.`
+                            : "Hosts not managed by authentik aren't forwarded to another agent."
+                    }
+                    Change this in Settings.
                 </p>
-                ${
-                    c.fallbackLocked
-                        ? html`<p class="intro">This setting is managed by your administrator.</p>`
-                        : nothing
-                }
-                <form @submit=${this._save}>
-                    <label>
-                        Fallback agent socket
-                        <input
-                            name="socketPath"
-                            .value=${c.fallbackSocketPath}
-                            placeholder=${c.systemSocketPath ?? ""}
-                            ?disabled=${this.busy || c.fallbackLocked}
-                        />
-                    </label>
-                    <label>
-                        Extra passthrough hosts
-                        <span class="hint"
-                            >One <code>known_hosts</code> line per host, e.g. the output of
-                            <code>ssh-keyscan host.example.com</code>.${
-                                c.builtinPassthroughHosts
-                                    ? " github.com and gitlab.com are always included."
-                                    : nothing
-                            }</span
-                        >
-                        <textarea
-                            name="hosts"
-                            rows="4"
-                            .value=${c.extraPassthroughHosts.join("\n")}
-                            ?disabled=${this.busy || c.fallbackLocked}
-                        ></textarea>
-                    </label>
-                    <div class="actions">
-                        <button type="submit" ?disabled=${this.busy || c.fallbackLocked}>
-                            Save
-                        </button>
-                        ${
-                            this.status
-                                ? html`<span class=${this.status.error ? "error" : ""}
-                                      >${this.status.message}</span
-                                  >`
-                                : nothing
-                        }
-                    </div>
-                </form>
             </div>
         `;
     }

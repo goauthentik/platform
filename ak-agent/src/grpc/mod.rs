@@ -1,5 +1,6 @@
 use ak_platform::generated::agent::RequestHeader;
 use ak_platform::grpc::log::TraceLayer;
+use ak_platform_authz::PromptAccount;
 use sentry_tower::{NewSentryLayer, SentryHttpLayer};
 use std::sync::Arc;
 use tonic::Status;
@@ -55,6 +56,11 @@ impl AgentGRPCServer {
             .add_service(PingServer::from_arc(Arc::clone(&shared)))
             .serve_with_incoming(listener)
             .await?)
+    }
+
+    /// The account of the profile a request names, for its authorization prompt.
+    pub async fn prompt_account(&self, header: Option<&RequestHeader>) -> Option<PromptAccount> {
+        self.agent.prompt_account(&header?.profile).await
     }
 
     pub async fn profile_for_request(
