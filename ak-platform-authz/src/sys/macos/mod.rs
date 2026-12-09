@@ -78,10 +78,7 @@ pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
     };
     // Blocks until the prompt is answered.
     tokio::task::spawn_blocking(move || {
-        let since_last = LAST_CLOSED
-            .lock()
-            .ok()
-            .and_then(|l| l.map(|t| t.elapsed()));
+        let since_last = LAST_CLOSED.lock().ok().and_then(|l| l.map(|t| t.elapsed()));
         if let Some(wait) = since_last.and_then(|e| PROMPT_GAP.checked_sub(e)) {
             thread::sleep(wait);
         }
