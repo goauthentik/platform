@@ -121,6 +121,12 @@ struct TrustBadge: View {
 struct ProcessChainView: View {
     var chain: [CallerProcessInfo]
 
+    /// Height of the rows, measured; rows differ with how far their command wraps.
+    @State private var contentHeight: CGFloat = 0
+
+    /// Taller chains scroll.
+    private static let maxHeight: CGFloat = 380
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
@@ -130,9 +136,11 @@ struct ProcessChainView: View {
                 }
             }
             .padding(14)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        // A ScrollView has no height of its own in a popover.
-        .frame(width: 400, height: min(CGFloat(chain.count) * 50 + 28, 380))
+        .scrollBounceBehavior(.basedOnSize)
+        // A ScrollView has no height of its own in a popover, so it gets the rows'.
+        .frame(width: 400, height: min(contentHeight, Self.maxHeight))
         // It takes focus when the popover opens; the ring around it is just noise.
         .focusEffectDisabled()
     }
