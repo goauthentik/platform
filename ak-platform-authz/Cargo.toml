@@ -13,6 +13,7 @@ name = "authz_prompt"
 
 [dependencies]
 ak-platform = { workspace = true }
+ak-platform-authz-caller = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tonic = { workspace = true }

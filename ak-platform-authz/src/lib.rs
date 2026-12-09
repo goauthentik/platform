@@ -6,6 +6,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ak_platform::{net::server::creds::ProcCredentials, string::PlatformString};
+use ak_platform_authz_caller::Caller;
 use eyre::{self, Result, WrapErr, bail};
 use tonic::Status;
 
@@ -79,6 +80,8 @@ pub struct AuthRecord {
     pub pid: i64,
     pub cmdline: Option<String>,
     pub parent_cmdline: Option<String>,
+    /// Process chain up to the calling app, with its icon and signatures.
+    pub caller: Option<Caller>,
     pub outcome: AuthOutcome,
     /// Answered from an earlier prompt's result.
     pub cached: bool,
@@ -115,6 +118,12 @@ impl AuthorizeAction {
 
     #[tracing::instrument(skip(self), fields(operation = ?self.operation, uid))]
     pub async fn prompt(self, creds: ProcCredentials) -> Result<bool> {
+        // Signature checks take a few ms per process; run them next to the
+        // cache lookup or prompt instead of after it.
+        let caller = {
+            let pid = u32::try_from(creds.pid()).ok();
+            tokio::task::spawn_blocking(move || pid.map(Caller::from_pid))
+        };
         let uid = (self.uid)(&creds)
             .wrap_err("failed to resolve authorization UID")?
             .clone();
@@ -122,7 +131,7 @@ impl AuthorizeAction {
         tracing::trace!(uid, "Checking if we need to authorize");
         if let Some(success) = self.cached_answer(&uid)? {
             tracing::trace!(cached = success, "Valid last result in cache");
-            self.record(&creds, success.into(), true);
+            self.record(&creds, caller.await.ok().flatten(), success.into(), true);
             return Ok(success);
         }
         let msg = (self.message)(&creds)
@@ -133,14 +142,19 @@ impl AuthorizeAction {
             Ok(r) => r,
             Err(e) => {
                 tracing::trace!("error during authz: {e:?}");
-                self.record(&creds, AuthOutcome::Failed, false);
+                self.record(
+                    &creds,
+                    caller.await.ok().flatten(),
+                    AuthOutcome::Failed,
+                    false,
+                );
                 return Err(e);
             }
         };
 
         self.remember_answer(uid, res)?;
         tracing::trace!(result = res, "Finished authorization");
-        self.record(&creds, res.into(), false);
+        self.record(&creds, caller.await.ok().flatten(), res.into(), false);
         Ok(res)
     }
 
@@ -172,7 +186,13 @@ impl AuthorizeAction {
         }
     }
 
-    fn record(&self, creds: &ProcCredentials, outcome: AuthOutcome, cached: bool) {
+    fn record(
+        &self,
+        creds: &ProcCredentials,
+        caller: Option<Caller>,
+        outcome: AuthOutcome,
+        cached: bool,
+    ) {
         let info = creds.clone().proc_info().ok();
         let record = AuthRecord {
             time: SystemTime::now()
@@ -184,6 +204,7 @@ impl AuthorizeAction {
             pid: creds.pid(),
             cmdline: info.as_ref().map(|i| i.cmdline.clone()),
             parent_cmdline: info.and_then(|i| i.parent_cmdline().ok()),
+            caller,
             outcome,
             cached,
         };
@@ -301,7 +322,7 @@ mod tests {
                 .with_uid(|_| Ok(String::new()))
                 .with_target("test", i.to_string())
                 .build()?
-                .record(&creds, (i % 2 == 0).into(), false);
+                .record(&creds, None, (i % 2 == 0).into(), false);
         }
         let h = history();
         assert_eq!(h.len(), HISTORY_SIZE);

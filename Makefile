@@ -218,6 +218,9 @@ ak-platform-serde-policy/%:
 ak-platform-authz/%:
 	"$(MAKE)" -C "${TOP}/ak-platform-authz" $*
 
+ak-platform-authz-caller/%:
+	"$(MAKE)" -C "${TOP}/ak-platform-authz-caller" $*
+
 ak-api-cli/%:
 	"$(MAKE)" -C "${TOP}/ak-api-cli" $*
 

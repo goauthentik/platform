@@ -516,6 +516,7 @@ name = "ak-platform-authz"
 version = "0.74.0"
 dependencies = [
  "ak-platform",
+ "ak-platform-authz-caller",
  "apple-localauthentication",
  "eyre",
  "serde",
@@ -524,6 +525,25 @@ dependencies = [
  "tracing",
  "windows 0.62.2",
  "zbus",
+]
+
+[[package]]
+name = "ak-platform-authz-caller"
+version = "0.74.0"
+dependencies = [
+ "base64 0.23.1",
+ "core-foundation",
+ "core-foundation-sys",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "png",
+ "security-framework",
+ "security-framework-sys",
+ "serde",
+ "sysinfo",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -5440,6 +5460,7 @@ dependencies = [
  "block2",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
 ]

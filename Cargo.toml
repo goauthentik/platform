@@ -13,6 +13,7 @@ members = [
     "ak-nss",
     "ak-pam",
     "ak-platform-authz",
+    "ak-platform-authz-caller",
     "ak-platform-facts",
     "ak-platform-e2e",
     "ak-platform-keyring",
@@ -52,6 +53,7 @@ ak-flow-executor = { path = "ak-flow-executor" }
 ak-meta = { path = "ak-meta" }
 ak-platform = { path = "ak-platform" }
 ak-platform-authz = { path = "ak-platform-authz" }
+ak-platform-authz-caller = { path = "ak-platform-authz-caller" }
 ak-platform-keyring = { path = "ak-platform-keyring" }
 ak-platform-serde-policy = { path = "ak-platform-serde-policy" }
 authentik-client = { version = "2026.11.0", default-features = false, features = [

@@ -31,6 +31,7 @@ jobs:
           - ak-meta-macros
           - ak-platform
           - ak-platform-authz
+          - ak-platform-authz-caller
           - ak-platform-facts
           - ak-platform-keyring
           - ak-platform-serde-policy
