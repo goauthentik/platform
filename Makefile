@@ -81,13 +81,17 @@ endif
 # lockfile and one cargo invocation cover the repo, but clippy can only build
 # them on Windows -- `make ee/wcp/lint` covers them there.
 ifeq ($(OS),Windows_NT)
-# nss and pam are unix-only.
-RS_LINT_EXCLUDE := --exclude ak-nss --exclude ak-pam
+# nss and pam are unix-only, the touchid prompt is macOS-only.
+RS_LINT_EXCLUDE := --exclude ak-nss --exclude ak-pam --exclude ak-macos-touchid
 else
 RS_LINT_EXCLUDE := --exclude ak-ee-wcp --exclude ak-ee-wcp-browser-host --exclude ak-ee-wcp-e2e
 # pam-bindings only compiles against Linux-PAM.
 ifneq ($(PLATFORM),gnu/linux)
 RS_LINT_EXCLUDE += --exclude ak-pam
+endif
+# The touchid prompt is a Swift library, built with the macOS SDK.
+ifneq ($(PLATFORM),darwin)
+RS_LINT_EXCLUDE += --exclude ak-macos-touchid
 endif
 endif
 
