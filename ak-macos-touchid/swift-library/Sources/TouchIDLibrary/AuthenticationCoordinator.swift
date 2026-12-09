@@ -6,14 +6,27 @@ import LocalAuthentication
 // activation is cooperative, so activating our (accessory) app to steal focus from
 // the frontmost app is not reliable.
 private class AuthenticationPanel: NSPanel {
+    /// Called for Esc, which denies the request.
+    var onCancel: () -> Void = {}
+
     override var canBecomeKey: Bool { true }
 
-    // Clicking the panel gives it focus, which starts Touch ID if it was waiting for that.
     override func sendEvent(_ event: NSEvent) {
+        // Clicking the panel gives it focus, which starts Touch ID if it was waiting for that.
         if event.type == .leftMouseDown, !isKeyWindow {
             makeKey()
         }
+        // Esc denies wherever focus is: SwiftUI's cancel shortcut doesn't reliably reach a
+        // borderless non-activating panel, and the embedded Touch ID view takes key events.
+        if event.type == .keyDown, event.keyCode == 53 {
+            onCancel()
+            return
+        }
         super.sendEvent(event)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        onCancel()
     }
 }
 
@@ -57,6 +70,7 @@ public class AuthenticationCoordinator: ObservableObject {
             defer: false
         )
 
+        window.onCancel = { self.handleAuthenticationResult(success: false, error: nil) }
         window.center()
         window.contentViewController = hostingController
         window.level = .popUpMenu

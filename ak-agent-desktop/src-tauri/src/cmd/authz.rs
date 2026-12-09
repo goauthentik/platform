@@ -25,18 +25,18 @@ pub struct PromptSettings {
 pub async fn get_prompt_settings(state: tauri::State<'_, Agent>) -> Result<PromptSettings> {
     let settings = state.cfg.read().await.settings.effective();
     Ok(PromptSettings {
-        custom_prompt: settings.authorization.custom_prompt.unwrap_or(false),
-        locked: Settings::policy().authorization.custom_prompt.is_some(),
+        custom_prompt: settings.experimental.custom_prompt.unwrap_or(false),
+        locked: Settings::policy().experimental.custom_prompt.is_some(),
     })
 }
 
 #[tauri::command]
 pub async fn set_custom_prompt(enabled: bool, state: tauri::State<'_, Agent>) -> Result<()> {
-    if Settings::policy().authorization.custom_prompt.is_some() {
+    if Settings::policy().experimental.custom_prompt.is_some() {
         return Err("the prompt style is managed by your administrator".to_owned());
     }
     // Off is the default, so it's left unset rather than written.
-    state.cfg.write().await.settings.authorization.custom_prompt = enabled.then_some(true);
+    state.cfg.write().await.settings.experimental.custom_prompt = enabled.then_some(true);
     state.cfg.save().await.map_err(|e| e.to_string())
 }
 
@@ -49,7 +49,7 @@ pub async fn test_prompt(state: tauri::State<'_, Agent>) -> Result<bool> {
         .await
         .settings
         .effective()
-        .authorization
+        .experimental
         .custom_prompt
         .unwrap_or(false);
     let active = state.cfg.read().await.active_profile.clone();

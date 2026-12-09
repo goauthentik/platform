@@ -150,7 +150,7 @@ impl AgentAuth for AgentGRPCServer {
                     .ok_or_eyre("caller has no parent process")
             })
             .with_timeouts(settings.authorization.remember(Operation::WhoAmI))
-            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
             .finish()
             .await?;
@@ -228,7 +228,7 @@ impl AgentAuth for AgentGRPCServer {
                 ))
             })
             .with_timeouts(settings.authorization.remember(Operation::CurrentToken))
-            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
             .finish()
             .await?;
@@ -318,7 +318,7 @@ impl AgentAuth for AgentGRPCServer {
             })
             .with_target("Token exchange", audience.clone())
             .with_timeouts(settings.authorization.remember(Operation::TokenExchange))
-            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
             .finish()
             .await?;
@@ -383,7 +383,7 @@ impl AgentAuth for AgentGRPCServer {
             })
             .with_uid(move |_c| Ok(uid.clone()))
             .with_timeouts(settings.authorization.remember(Operation::Authorize))
-            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
             .finish()
             .await?;

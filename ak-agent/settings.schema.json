@@ -14,6 +14,10 @@
         "null"
       ]
     },
+    "experimental": {
+      "description": "Features that may change or go away in any release.",
+      "$ref": "#/$defs/ExperimentalSettings"
+    },
     "profile_management": {
       "$ref": "#/$defs/ProfileManagementSettings"
     },
@@ -49,16 +53,21 @@
             "type": "string"
           }
         },
+        "remember": {
+          "description": "How long answers to authorization prompts are remembered for the same caller.",
+          "$ref": "#/$defs/RememberSettings"
+        }
+      }
+    },
+    "ExperimentalSettings": {
+      "type": "object",
+      "properties": {
         "custom_prompt": {
-          "description": "Show authentik's own prompt with the requesting app instead of the system dialog\n(macOS only). Default: false.",
+          "description": "Show authentik's own authorization prompt with the requesting app instead of the\nsystem dialog (macOS only). Default: false.",
           "type": [
             "boolean",
             "null"
           ]
-        },
-        "remember": {
-          "description": "How long answers to authorization prompts are remembered for the same caller.",
-          "$ref": "#/$defs/RememberSettings"
         }
       }
     },
