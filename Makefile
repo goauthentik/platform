@@ -5,6 +5,11 @@ GO_TEST_FLAGS =
 TEST_OUTPUT = ${PWD}/.test-output
 PROTO_OUT := "${PWD}/ak-platform/src/generated"
 
+# Public client API of ak-agent / ak-agent-desktop.
+API_PROTOS := agent.proto agent_auth.proto agent_cache.proto agent_ctrl.proto ping.proto
+API_GO_MODULE := github.com/goauthentik/platform/api/go
+API_PY_PKG := ${PWD}/api/python/authentik_agent_api
+
 TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-sysd
 
 .PHONY: all
@@ -15,7 +20,7 @@ clean:
 	rm -rf ${PWD}/bin/*
 
 .PHONY: gen
-gen: rs-gen-proto ee/psso/gen
+gen: rs-gen-proto api-gen-proto ee/psso/gen
 
 rs-gen-proto:
 	cargo install protoc-gen-prost
@@ -36,6 +41,31 @@ rs-gen-proto:
 	cargo fmt --all
 	cargo clippy --fix --allow-dirty -p ak-platform
 
+api-gen-proto:
+	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+	protoc \
+		--go_out=${PWD}/api/go \
+		--go_opt=module=$(API_GO_MODULE) \
+		--go-grpc_out=${PWD}/api/go \
+		--go-grpc_opt=module=$(API_GO_MODULE) \
+		$(foreach p,$(API_PROTOS),--go_opt=M$(p)=$(API_GO_MODULE)/$(basename $(p)) --go-grpc_opt=M$(p)=$(API_GO_MODULE)/$(basename $(p))) \
+		-I $(PROTO_DIR) \
+		$(API_PROTOS)
+	cd ${PWD}/api/go && go mod tidy
+	uvx --from grpcio-tools==1.85.1 --with grpclib==0.4.9 python -m grpc_tools.protoc \
+		--python_out=$(API_PY_PKG) \
+		--pyi_out=$(API_PY_PKG) \
+		--grpclib_python_out=$(API_PY_PKG) \
+		-I $(PROTO_DIR) \
+		$(API_PROTOS)
+	# protoc emits top-level imports; make them package-relative.
+	$(SED_INPLACE) -E 's/^import ([a-z_]+_pb2)/from . import \1/' $(API_PY_PKG)/*_pb2.py $(API_PY_PKG)/*_pb2.pyi $(API_PY_PKG)/*_grpc.py
+
+api-test:
+	cd ${PWD}/api/python && uv run --locked pytest -q tests
+	cd ${PWD}/api/go && go test ./...
+
 ci-install-deps:
 ifeq ($(PLATFORM),gnu/linux)
 ifeq ($(CI),true)
@@ -50,11 +80,15 @@ endif
 # renders through WebView2. e2e drives both. They stay workspace members so one
 # lockfile and one cargo invocation cover the repo, but clippy can only build
 # them on Windows -- `make ee/wcp/lint` covers them there.
-ifneq ($(OS),Windows_NT)
-RS_LINT_EXCLUDE := --exclude ak-ee-wcp --exclude ak-ee-wcp-browser-host --exclude ak-ee-wcp-e2e
-else
+ifeq ($(OS),Windows_NT)
 # nss and pam are unix-only.
 RS_LINT_EXCLUDE := --exclude ak-nss --exclude ak-pam
+else
+RS_LINT_EXCLUDE := --exclude ak-ee-wcp --exclude ak-ee-wcp-browser-host --exclude ak-ee-wcp-e2e
+# pam-bindings only compiles against Linux-PAM.
+ifneq ($(PLATFORM),gnu/linux)
+RS_LINT_EXCLUDE += --exclude ak-pam
+endif
 endif
 
 format:
@@ -82,6 +116,7 @@ lint-rs-ci:
 		${RS_LINT_EXCLUDE} \
 		${RS_TEST_FLAGS} \
 		-- -D warnings
+	cargo deny --config "${PWD}/.cargo/deny.toml" --locked --workspace check
 
 lint-spellcheck:
 	pnpm install
@@ -126,6 +161,7 @@ dev--initialize: containers/test/local-build
 bump:
 	$(SED_INPLACE) 's/VERSION = .*/VERSION = ${version}/g' common.mk
 	$(SED_INPLACE) 's/^version = "${VERSION}"/version = "${version}"/g' ${TOP}/Cargo.toml ${TOP}/Cargo.lock
+	$(SED_INPLACE) 's/Settings Schema (${VERSION})/Settings Schema (${version})/' ${TOP}/ak-agent/settings.schema.json
 	"$(MAKE)" browser-ext/bump
 	"$(MAKE)" vpkg/macos/bump
 	"$(MAKE)" ee/psso/bump || true
@@ -176,8 +212,14 @@ ak-platform-facts/%:
 ak-platform-keyring/%:
 	"$(MAKE)" -C "${TOP}/ak-platform-keyring" $*
 
+ak-platform-serde-policy/%:
+	"$(MAKE)" -C "${TOP}/ak-platform-serde-policy" $*
+
 ak-platform-authz/%:
 	"$(MAKE)" -C "${TOP}/ak-platform-authz" $*
+
+ak-platform-authz-caller/%:
+	"$(MAKE)" -C "${TOP}/ak-platform-authz-caller" $*
 
 ak-api-cli/%:
 	"$(MAKE)" -C "${TOP}/ak-api-cli" $*
@@ -193,6 +235,9 @@ ak-meta-macros/%:
 
 browser-ext/%:
 	"$(MAKE)" -C "${TOP}/browser-ext/" $*
+
+ak-cli/ui/%:
+	"$(MAKE)" -C "${TOP}/ak-cli/ui/" $*
 
 ee/psso/%:
 	"$(MAKE)" -C "${TOP}/ee/psso/" $*

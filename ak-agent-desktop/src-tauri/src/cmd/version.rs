@@ -1,6 +1,7 @@
 use ak_platform::{
     generated::ping::ping_client::PingClient,
     grpc::grpc_endpoint,
+    http::ReqwestResponseError,
     paths::{SysdSocketID, sysd_socket_path},
     string::PlatformString,
 };
@@ -52,14 +53,22 @@ pub struct Versions {
 }
 
 #[tauri::command]
-pub async fn get_versions() -> Result<Versions> {
+pub async fn get_versions(state: tauri::State<'_, ak_agent::Agent>) -> Result<Versions> {
     let sysd = ping_component(sysd_socket_path(SysdSocketID::Default)).await;
+    let update = match state
+        .settings()
+        .await
+        .telemetry
+        .update_check
+        .unwrap_or(true)
+    {
+        true => latest_version().await,
+        false => None,
+    };
     Ok(Versions {
         agent: ak_meta::full_version(),
         sysd,
-        update: latest_version()
-            .await
-            .filter(|l| is_newer(&l.version, &ak_meta::version())),
+        update: update.filter(|l| is_newer(&l.version, &ak_meta::version())),
     })
 }
 
@@ -89,10 +98,11 @@ async fn latest_version() -> Option<StableVersion> {
             .get(VERSION_URL)
             .send()
             .await?
-            .error_for_status()?
+            .error_with_response()
+            .await?
             .json()
             .await?;
-        reqwest::Result::Ok(info.stable)
+        eyre::Ok(info.stable)
     }
     .await
     .inspect_err(|e| tracing::debug!("version check failed: {e:?}"))

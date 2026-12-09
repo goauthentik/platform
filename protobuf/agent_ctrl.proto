@@ -34,6 +34,8 @@ enum ProfileStatus {
   UNSPECIFIED = 0;
   ACTIVE = 1;
   FAILED = 2;
+  // The refresh token was rejected (e.g. expired); the user must sign in again.
+  REAUTH_REQUIRED = 3;
 }
 
 message Profile {

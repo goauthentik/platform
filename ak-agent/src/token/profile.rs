@@ -2,23 +2,54 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ak_meta::user_agent;
+use ak_platform::http::ReqwestResponseError;
 use ak_platform::shared::AuthentikClaims;
 use chrono::{TimeDelta, Utc};
 use jsonwebtoken::{DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
 use tokio::sync::{Notify, RwLock};
 
 use ak_platform::storage::cfgmgr::ConfigManager;
-use eyre::{Result, bail};
+use eyre::{Result, WrapErr};
 
 use crate::config::ConfigV1;
 use crate::token::Token;
+
+/// Deep link that opens the desktop app's profile page, where the user can sign in again.
+pub const REAUTH_URL: &str = "io.goauthentik.platform://open?page=profiles";
+
+#[derive(Debug)]
+struct ReauthRequired(String);
+
+impl std::fmt::Display for ReauthRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "session for profile '{}' expired, sign in again: {REAUTH_URL}",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for ReauthRequired {}
+
+/// Outcome of the most recent failed renewal.
+#[derive(Clone, Debug)]
+pub struct RenewFailure {
+    pub error: String,
+    /// The server rejected the refresh token (e.g. it expired while the
+    /// machine was offline); only signing in again fixes this.
+    pub reauth: bool,
+    /// Refresh token the failure applies to, so it clears once the profile
+    /// is set up again with a new one.
+    refresh_token: String,
+}
 
 pub struct ProfileTokenManager {
     profile_name: String,
     cfg: Arc<ConfigManager<ConfigV1>>,
     jwks: Option<Arc<RwLock<JwkSet>>>,
     cancel: Arc<Notify>,
-    failed: Arc<RwLock<Option<String>>>,
+    failed: Arc<RwLock<Option<RenewFailure>>>,
 }
 
 impl ProfileTokenManager {
@@ -33,6 +64,11 @@ impl ProfileTokenManager {
                 .profiles
                 .get(&profile_name)
                 .ok_or_else(|| eyre::eyre!("profile not found"))?;
+            config
+                .settings
+                .effective()
+                .profile_management
+                .check_dpop(profile.dpop_enabled())?;
             format!(
                 "{}/application/o/{}/jwks/",
                 profile.authentik_url, profile.app_slug
@@ -72,9 +108,24 @@ impl ProfileTokenManager {
         }
     }
 
-    /// Returns the error from the most recent failed renewal attempt, if any.
-    pub async fn is_failed(&self) -> Option<String> {
-        self.failed.read().await.clone()
+    /// Returns the most recent failed renewal, unless the profile's refresh
+    /// token has been replaced since.
+    pub async fn failure(&self) -> Option<RenewFailure> {
+        let current = self.current_refresh_token().await.ok()?;
+        self.failed
+            .read()
+            .await
+            .clone()
+            .filter(|f| f.refresh_token == current)
+    }
+
+    async fn current_refresh_token(&self) -> Result<String> {
+        let config = self.cfg.read().await;
+        let profile = config
+            .profiles
+            .get(&self.profile_name)
+            .ok_or_else(|| eyre::eyre!("profile not found"))?;
+        Ok(profile.refresh_token().clone())
     }
 
     pub async fn unverified(&self) -> Result<Token> {
@@ -150,7 +201,7 @@ impl ProfileTokenManager {
         profile_name: String,
         cfg: Arc<ConfigManager<ConfigV1>>,
         cancel: Arc<Notify>,
-        failed: Arc<RwLock<Option<String>>>,
+        failed: Arc<RwLock<Option<RenewFailure>>>,
     ) {
         loop {
             let sleep_dur = {
@@ -204,14 +255,22 @@ impl ProfileTokenManager {
     }
 
     /// Attempts a renewal and records the outcome so it can be queried via
-    /// `is_failed()`, without requiring callers to drive the background
+    /// `failure()`, without requiring callers to drive the background
     /// renewal loop.
     async fn renew(&self) -> Result<()> {
-        let result = self.try_renew().await;
-        match &result {
-            Ok(()) => *self.failed.write().await = None,
-            Err(e) => *self.failed.write().await = Some(e.to_string()),
+        let refresh_token = self.current_refresh_token().await?;
+        // A rejected refresh token stays rejected; don't keep sending it.
+        if let Some(f) = self.failure().await
+            && f.reauth
+        {
+            eyre::bail!(f.error);
         }
+        let result = self.try_renew().await;
+        *self.failed.write().await = result.as_ref().err().map(|e| RenewFailure {
+            error: e.to_string(),
+            reauth: e.downcast_ref::<ReauthRequired>().is_some(),
+            refresh_token,
+        });
         result
     }
 
@@ -250,13 +309,22 @@ impl ProfileTokenManager {
         }
 
         let res = req.body(body).send().await?;
-
-        if !res.status().is_success() {
+        if res.status() == reqwest::StatusCode::BAD_REQUEST {
             let body = res.text().await?;
-            bail!("token renewal failed: {body}");
+            // RFC 6749 5.2: an expired or revoked refresh token is `invalid_grant`.
+            if serde_json::from_str::<serde_json::Value>(&body)
+                .is_ok_and(|v| v["error"] == "invalid_grant")
+            {
+                return Err(ReauthRequired(self.profile_name.clone()).into());
+            }
+            eyre::bail!("token renewal failed: 400 {body}");
         }
-
-        let new_token: Token = res.json().await?;
+        let new_token: Token = res
+            .error_with_response()
+            .await
+            .wrap_err("token renewal failed")?
+            .json()
+            .await?;
 
         {
             let mut config = self.cfg.write().await;
@@ -342,8 +410,47 @@ mod tests {
 
         let ptm = ProfileTokenManager::new("p1", cfg);
 
-        assert!(ptm.is_failed().await.is_none());
+        assert!(ptm.failure().await.is_none());
         assert!(ptm.renew().await.is_err());
-        assert!(ptm.is_failed().await.is_some());
+        assert!(!ptm.failure().await.unwrap().reauth);
+    }
+
+    #[tokio::test]
+    async fn rejected_refresh_token_requires_reauth() {
+        let url = crate::token::testutils::spawn_http_once(
+            "HTTP/1.1 400 Bad Request",
+            r#"{"error":"invalid_grant"}"#,
+        )
+        .await;
+        let cfg = test_config_manager::<ConfigV1>();
+        let profile = |rt: &str| {
+            ConfigV1Profile::from_tokens(
+                url.clone(),
+                "app".to_string(),
+                "client".to_string(),
+                "access".to_string(),
+                rt.to_string(),
+                "".to_string(),
+            )
+        };
+        cfg.write()
+            .await
+            .profiles
+            .insert("p1".to_string(), profile("refresh"));
+        let ptm = ProfileTokenManager::new("p1", Arc::clone(&cfg));
+
+        assert!(ptm.renew().await.is_err());
+        assert!(ptm.failure().await.unwrap().reauth);
+        // The mock server only answers once: a second request would fail
+        // without reauth, so this proves the dead token isn't resent.
+        assert!(ptm.renew().await.is_err());
+        assert!(ptm.failure().await.unwrap().reauth);
+
+        // Signing in again replaces the refresh token and clears the state.
+        cfg.write()
+            .await
+            .profiles
+            .insert("p1".to_string(), profile("new-refresh"));
+        assert!(ptm.failure().await.is_none());
     }
 }

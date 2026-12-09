@@ -56,7 +56,9 @@ pub fn start_tauri(guard: ClientInitGuard) -> Result<()> {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // Deep links are forwarded to `on_open_url` and routed there.
             if !argv.iter().any(|a| a.starts_with(deep_link::SCHEME)) {
-                ui::show_main(app);
+                ui::show_main(app).unwrap_or_else(|e| {
+                    tracing::warn!("failed to open window: {e:?}");
+                });
             }
         }))
         .plugin(tauri_plugin_opener::init())
@@ -72,11 +74,15 @@ pub fn start_tauri(guard: ClientInitGuard) -> Result<()> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cmd::authz::recent_authorizations,
+            cmd::authz::get_prompt_settings,
+            cmd::authz::set_custom_prompt,
             cmd::page::take_pending_page,
             cmd::profile::get_user_info,
             cmd::profile::list_profiles,
             cmd::profile::active_profile,
             cmd::profile::setup_profile,
+            cmd::profile::reauth_profile,
             cmd::profile::delete_profile,
             cmd::ssh::get_ssh_config,
             cmd::ssh::set_ssh_fallback_agent,
@@ -89,7 +95,9 @@ pub fn start_tauri(guard: ClientInitGuard) -> Result<()> {
                 && code.is_none()
             {
                 api.prevent_exit();
-                ui::hide_to_tray(app);
+                ui::hide_to_tray(app).unwrap_or_else(|e| {
+                    tracing::warn!("failed to hide to tray: {e:?}");
+                });
             }
         });
     Ok(())

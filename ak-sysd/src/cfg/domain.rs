@@ -1,5 +1,6 @@
 use crate::state::StateStore;
 use ak_meta::user_agent;
+use ak_platform::generated::sys_ctrl::Domain;
 use ak_platform_keyring::KeyringStore;
 use authentik_client::apis::configuration::Configuration;
 use authentik_client::models::{AgentConfig, CurrentBrand, EnrollRequest};
@@ -8,6 +9,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
 
 /// Domain tokens are stored in the keyring under this service name, scoped
@@ -46,6 +48,19 @@ pub struct LoadedDomain {
     pub remote: Arc<RwLock<Option<AgentConfig>>>,
     // Supplies the flow_authentication slug used by interactive auth.
     pub brand: Arc<RwLock<Option<CurrentBrand>>>,
+    /// Result of the last healthcheck (`fetch_remote_config`); false until one succeeds.
+    pub healthy: Arc<AtomicBool>,
+}
+
+impl From<&LoadedDomain> for Domain {
+    fn from(d: &LoadedDomain) -> Self {
+        Self {
+            name: d.cfg.domain.clone(),
+            url: d.cfg.authentik_url.clone(),
+            managed: d.cfg.managed,
+            healthy: Some(d.healthy.load(Ordering::Relaxed)),
+        }
+    }
 }
 
 enum TokenFormat {
@@ -164,6 +179,7 @@ impl DomainManager {
                     )?,
                     remote: Arc::new(RwLock::new(remote)),
                     brand: Arc::new(RwLock::new(brand)),
+                    healthy: Arc::default(),
                     cfg,
                 }));
             }
@@ -172,7 +188,7 @@ impl DomainManager {
         tracing::info!("Loaded {} domains", loaded.len());
         *self.domains.write().await = loaded;
 
-        if let Err(e) = self.load_managed().await {
+        if let Err(e) = self.load_managed(false).await {
             tracing::warn!("failed to load managed domain config: {e:?}");
         }
         Ok(())
@@ -262,6 +278,7 @@ impl DomainManager {
                         api,
                         remote: Arc::clone(&d.remote),
                         brand: Arc::clone(&d.brand),
+                        healthy: Arc::clone(&d.healthy),
                         cfg,
                     });
                     *d = repaired;
@@ -308,12 +325,25 @@ impl DomainManager {
     /// Token-less domains are skipped rather than handed out: every caller
     /// either signs with the token or sends it as the bearer credential, so
     /// returning one produces unauthenticated requests instead of an error.
+    ///
+    /// An MDM-managed domain wins over a user-enrolled one: it carries the
+    /// connector the organization assigned, and which of the two comes first
+    /// otherwise depends on file order.
     pub async fn active(&self) -> Result<Arc<LoadedDomain>> {
-        self.domains()
-            .await
-            .into_iter()
-            .find(|d| d.cfg.enabled && !d.cfg.token.is_empty())
-            .ok_or_else(|| eyre!("no enabled domain configured"))
+        let domains = self.domains().await;
+        let usable = |d: &&Arc<LoadedDomain>| d.cfg.enabled && !d.cfg.token.is_empty();
+        let selected = domains
+            .iter()
+            .find(|d| usable(d) && d.cfg.managed)
+            .or_else(|| domains.iter().find(usable))
+            .cloned()
+            .ok_or_else(|| eyre!("no enabled domain configured"))?;
+        tracing::debug!(
+            domain = %selected.cfg.domain,
+            managed = selected.cfg.managed,
+            "selected active domain"
+        );
+        Ok(selected)
     }
 
     pub async fn save_domain(&self, cfg: DomainConfig) -> Result<()> {
@@ -348,6 +378,7 @@ impl DomainManager {
             api: build_api_client(&cfg.authentik_url, &cfg.token, TokenFormat::BearerAgent)?,
             remote: Arc::new(RwLock::new(None)),
             brand: Arc::new(RwLock::new(None)),
+            healthy: Arc::default(),
             cfg,
         });
         let mut domains = self.domains.write().await;
@@ -437,6 +468,13 @@ impl DomainManager {
         let Some(d) = domains.iter().find(|d| d.cfg.domain == domain_name) else {
             bail!("domain not found: {domain_name}");
         };
+        let res = self.refresh_remote_config(d).await;
+        d.healthy.store(res.is_ok(), Ordering::Relaxed);
+        res
+    }
+
+    async fn refresh_remote_config(&self, d: &LoadedDomain) -> Result<()> {
+        let domain_name = d.cfg.domain.as_str();
         let remote = self.test(&d.cfg).await?;
         let cfg_json = serde_json::to_string(&remote)?;
 
@@ -460,39 +498,47 @@ impl DomainManager {
     }
 
     /// Loads (or re-enrolls, or removes) the MDM-managed domain. See
-    /// `cfg::managed` for the platform-specific config source.
-    pub async fn load_managed(&self) -> Result<()> {
-        let managed = match crate::cfg::managed::load_managed_config() {
-            Ok(Some(a)) => a,
-            Ok(None) => return Ok(()),
-            Err(e) => return Err(e),
-        };
-
+    /// `cfg::managed` for the platform-specific config source. `force` re-enrolls
+    /// even if the existing domain looks fine, e.g. after the server revoked its token.
+    pub async fn load_managed(&self, force: bool) -> Result<()> {
         const MANAGED_DOMAIN_NAME: &str = "ak-mdm-managed";
+
+        let Some(managed) = crate::cfg::managed::load_managed_config()? else {
+            // The managed config is gone, so a managed domain left on disk is
+            // stale: nothing refreshes it and it would still be picked as the
+            // active domain.
+            if self
+                .domains()
+                .await
+                .iter()
+                .any(|d| d.cfg.domain == MANAGED_DOMAIN_NAME)
+            {
+                tracing::info!("managed config absent, removing managed domain");
+                self.delete_domain(MANAGED_DOMAIN_NAME).await?;
+            }
+            return Ok(());
+        };
         let existing = self
             .domains()
             .await
             .into_iter()
             .find(|d| d.cfg.domain == MANAGED_DOMAIN_NAME);
 
-        if let Some(existing) = existing {
-            if existing
+        if let Some(existing) = &existing
+            && !force
+            && existing
                 .cfg
                 .authentik_url
                 .eq_ignore_ascii_case(&managed.url)
-                && !existing.cfg.needs_reenroll
-            {
-                tracing::debug!("resumed existing managed domain");
-                return Ok(());
-            }
-            // Either the MDM config points somewhere else now, or the token was
-            // discarded as unreadable — both need the domain enrolled again.
-            if let Err(e) = self.delete_domain(MANAGED_DOMAIN_NAME).await {
-                tracing::warn!("failed to delete old managed domain: {e:?}");
-            }
+            && !existing.cfg.needs_reenroll
+        {
+            tracing::debug!("resumed existing managed domain");
+            return Ok(());
         }
 
-        let cfg = self
+        // Enroll before dropping the old domain so a failed enrollment (e.g. an
+        // expired registration token) doesn't leave the device with no domain.
+        let mut cfg = self
             .enroll(
                 MANAGED_DOMAIN_NAME.to_string(),
                 managed.url,
@@ -500,8 +546,14 @@ impl DomainManager {
             )
             .await
             .map_err(|e| eyre!("failed to enroll managed domain: {e}"))?;
-        let mut cfg = cfg;
         cfg.managed = true;
+        // The MDM config points somewhere else now, the token was discarded as
+        // unreadable, or the server revoked it — clear out the old one.
+        if existing.is_some()
+            && let Err(e) = self.delete_domain(MANAGED_DOMAIN_NAME).await
+        {
+            tracing::warn!("failed to delete old managed domain: {e:?}");
+        }
         self.save_domain(cfg).await?;
         Ok(())
     }
@@ -604,6 +656,37 @@ mod tests {
             loaded_brand.flow_authentication,
             Some("default-authentication-flow".to_string())
         );
+    }
+
+    /// With a user-enrolled and an MDM-managed domain both usable, the managed
+    /// one is selected whatever order the files are read in.
+    #[tokio::test]
+    async fn active_prefers_managed_domain() {
+        let state = Arc::new(test_store());
+        let dir = TempDir::new().unwrap();
+
+        for (domain, managed) in [("a-user", false), ("b-managed", true), ("c-user", false)] {
+            let cfg = DomainConfig {
+                enabled: true,
+                authentik_url: "https://authentik.example".to_string(),
+                domain: domain.to_string(),
+                managed,
+                fallback_token: "atoken".to_string(),
+                token: String::new(),
+                needs_reenroll: false,
+            };
+            std::fs::write(
+                dir.path().join(cfg.file_name()),
+                serde_json::to_string(&cfg).unwrap(),
+            )
+            .unwrap();
+        }
+
+        let manager = DomainManager::new(dir.path().to_str().unwrap().to_string(), state)
+            .await
+            .unwrap();
+
+        assert_eq!(manager.active().await.unwrap().cfg.domain, "b-managed");
     }
 
     /// A domain whose token was unreadable at load time (keyring down, and

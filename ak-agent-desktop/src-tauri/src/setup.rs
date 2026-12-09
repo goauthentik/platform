@@ -1,5 +1,5 @@
-use ak_agent::Agent;
-use eyre::Result;
+use ak_agent::{Agent, token::global::ProfilesReconciled};
+use eyre::{ContextCompat, Result};
 use tauri::{
     App, Emitter, Manager,
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
@@ -11,20 +11,26 @@ use crate::{deep_link, ui};
 pub fn setup_deeplink(app: &mut App) -> Result<()> {
     // The scheme is registered by the installers, not at runtime.
     for url in app.deep_link().get_current()?.unwrap_or_default() {
-        deep_link::handle(app.handle(), &url);
+        deep_link::handle(app.handle(), &url)?;
     }
     let deep_link_handle = app.handle().clone();
     app.deep_link().on_open_url(move |e| {
         for url in e.urls() {
-            deep_link::handle(&deep_link_handle, &url);
+            deep_link::handle(&deep_link_handle, &url).unwrap_or_else(|e| {
+                tracing::warn!("failed to handle URL: {e:?}");
+            });
         }
     });
     Ok(())
 }
 
 pub fn setup_tray(app: &mut App) -> Result<()> {
-    TrayIconBuilder::new()
-        .icon(app.default_window_icon().unwrap().clone())
+    let tray = TrayIconBuilder::new()
+        .icon(
+            app.default_window_icon()
+                .context("failed to get window icon")?
+                .clone(),
+        )
         .icon_as_template(true)
         .on_tray_icon_event(|tray, e| {
             if let TrayIconEvent::Click {
@@ -32,24 +38,50 @@ pub fn setup_tray(app: &mut App) -> Result<()> {
                 ..
             } = e
             {
-                ui::show_main(tray.app_handle());
+                ui::show_main(tray.app_handle()).unwrap_or_else(|e| {
+                    tracing::warn!("failed to open window: {e:?}");
+                });
+            }
+        });
+    // Add a tray icon menu on linux, otherwise the tray icon doesn't show up at all
+    // Also on windows we show the quit item as otherwise there's no way to quit
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let tray = {
+        use tauri::menu::{MenuBuilder, MenuItemBuilder};
+
+        let open_item = MenuItemBuilder::with_id("tray_open", format!("Open {}", ui::WINDOW_TITLE))
+            .build(app)?;
+        let quit_item = MenuItemBuilder::with_id("tray_quit", "Quit").build(app)?;
+        let menu = MenuBuilder::new(app)
+            .item(&open_item)
+            .separator()
+            .item(&quit_item)
+            .build()?;
+        tray.menu(&menu).on_menu_event(|app, event| {
+            if event.id() == "tray_open" {
+                ui::show_main(app).unwrap_or_else(|e| {
+                    tracing::warn!("failed to open window: {e:?}");
+                });
+            } else if event.id() == "tray_quit" {
+                app.exit(0);
             }
         })
-        .build(app)?;
+    };
+    tray.build(app)?;
     Ok(())
 }
 
 pub fn setup_agent(app: &mut App, agent: Agent) {
-    let watcher_handle = app.handle().clone();
-    let reload_notify = agent.cfg.on_reload();
-    tauri::async_runtime::spawn(async move {
-        loop {
-            reload_notify.notified().await;
-            let visible = watcher_handle
+    let handle = app.handle().clone();
+    // Reconciled, not config reload: the UI must not refresh before new profiles' managers exist.
+    agent.bus.on(move |_: ProfilesReconciled| {
+        let handle = handle.clone();
+        async move {
+            let visible = handle
                 .get_webview_window(ui::WINDOW_LABEL)
                 .and_then(|w| w.is_visible().ok())
                 .unwrap_or(false);
-            if visible && let Err(e) = watcher_handle.emit("ak-config-reloaded", ()) {
+            if visible && let Err(e) = handle.emit("ak-config-reloaded", ()) {
                 tracing::warn!("failed to emit config reload event: {e}");
             }
         }

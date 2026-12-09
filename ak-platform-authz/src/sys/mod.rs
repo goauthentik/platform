@@ -1,6 +1,8 @@
-use ak_platform::net::server::proc_info::ProcInfo;
 use ak_platform::string::PlatformString;
+use ak_platform_authz_caller::Caller;
 use eyre::Result;
+
+use crate::Operation;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -11,11 +13,15 @@ pub mod linux;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
+/// Everything a platform prompt can show.
 pub struct AuthorizationRequest {
+    pub operation: Operation,
     pub msg: PlatformString,
-    pub proc_info: Option<ProcInfo>,
+    /// Who is asking.
+    pub caller: Caller,
     pub profile: Option<String>,
-    // pub user_info: AuthentikClaims,
+    /// authentik's own prompt instead of the system dialog (macOS only).
+    pub custom_prompt: bool,
 }
 
 pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {

@@ -2,7 +2,7 @@ import { SessionUser, SessionUserFromJSON } from "@goauthentik/api";
 
 import { invoke } from "@tauri-apps/api/core";
 
-export type ProfileStatus = "UNSPECIFIED" | "ACTIVE" | "FAILED";
+export type ProfileStatus = "UNSPECIFIED" | "ACTIVE" | "FAILED" | "REAUTH_REQUIRED";
 
 export interface profile {
     name: string;
@@ -70,9 +70,13 @@ export async function getVersions(): Promise<Versions> {
 
 export interface SshConfig {
     socketPath: string;
+    /** Sockets pinned to a single profile, by profile name. */
+    profileSocketPaths: Record<string, string>;
     systemSocketPath?: string;
     fallbackSocketPath: string;
     extraPassthroughHosts: string[];
+    fallbackLocked: boolean;
+    builtinPassthroughHosts: boolean;
 }
 
 export async function getSshConfig(): Promise<SshConfig> {
@@ -84,7 +88,10 @@ export async function setSshFallbackAgent(
     socketPath: string,
     extraPassthroughHosts: string[],
 ): Promise<void> {
-    return await invoke("set_ssh_fallback_agent", { socketPath, extraPassthroughHosts });
+    return await invoke("set_ssh_fallback_agent", {
+        socketPath,
+        extraPassthroughHosts,
+    });
 }
 
 export type SshStatus = "active" | "partial" | "unconfigured" | "notRunning";
@@ -110,8 +117,95 @@ export async function setupProfile(opts: SetupProfileOptions): Promise<void> {
     return await invoke("setup_profile", { ...opts });
 }
 
+/** Sign in again with an existing profile's settings. */
+export async function reauthProfile(name: string): Promise<void> {
+    return await invoke("reauth_profile", { name });
+}
+
 export async function deleteProfile(name: string): Promise<void> {
     return await invoke("delete_profile", { name });
+}
+
+export type AuthOutcome = "allowed" | "denied" | "failed";
+
+export interface CodeSignature {
+    /** The signature checks out (macOS: the running code; Windows: the file). */
+    valid: boolean;
+    /** macOS signing identifier, e.g. `com.microsoft.VSCode`. */
+    identifier: string | null;
+    /** macOS team identifier. */
+    teamId: string | null;
+    /** Subject of the leaf signing certificate. */
+    signer: string | null;
+}
+
+export interface CallerProcess {
+    pid: number;
+    name: string;
+    exe: string | null;
+    cmdline: string;
+    signature: CodeSignature | null;
+    /** uid on unix, SID on Windows. */
+    userId: string | null;
+    user: string | null;
+}
+
+export interface CallerApp {
+    pid: number;
+    name: string;
+    /** The `.app` bundle on macOS, the executable elsewhere. */
+    path: string;
+    bundleId: string | null;
+    /** Data URL. */
+    icon: string | null;
+}
+
+export interface Caller {
+    /** The requesting process first, then each parent up to the app. */
+    chain: CallerProcess[];
+    app: CallerApp | null;
+    /** Why the chain can't be relied on. */
+    unverified: string | null;
+    /** The chain's real parent exited before the request. */
+    detached: boolean;
+}
+
+export interface AuthRecord {
+    time: Date;
+    action: string;
+    /** Application, service or host access was requested for. */
+    target: string;
+    pid: number;
+    cmdline?: string;
+    parentCmdline?: string;
+    /** Process chain up to the calling app. */
+    caller?: Caller | null;
+    outcome: AuthOutcome;
+    /** Answered from an earlier prompt's result. */
+    cached: boolean;
+}
+
+/** Newest first. */
+export async function recentAuthorizations(): Promise<AuthRecord[]> {
+    const records =
+        await invoke<(Omit<AuthRecord, "time"> & { time: number })[]>("recent_authorizations");
+
+    return records.map((r) => ({ ...r, time: new Date(r.time) }));
+}
+
+export interface PromptSettings {
+    /** authentik's own prompt instead of the system dialog (macOS only). */
+    customPrompt: boolean;
+    /** Set by the administrator's policy. */
+    locked: boolean;
+}
+
+export async function getPromptSettings(): Promise<PromptSettings> {
+    return await invoke<PromptSettings>("get_prompt_settings");
+}
+
+export async function setCustomPrompt(enabled: boolean): Promise<void> {
+    return await invoke("set_custom_prompt", { enabled });
 }
 
 /** Page requested by a deep link, if any. Cleared once taken. */

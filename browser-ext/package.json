@@ -13,21 +13,21 @@
         "watch": "node build.mjs --watch"
     },
     "devDependencies": {
-        "@goauthentik/api": "^2026.8.3",
+        "@goauthentik/api": "^2026.8.7",
         "@goauthentik/oxfmt-config": "^9.1.0",
         "@goauthentik/oxlint-config": "^1.0.1",
         "@goauthentik/tsconfig": "^3.0.0",
-        "@sentry/browser": "^11.4.0",
-        "@types/chrome": "^0.3.4",
+        "@sentry/browser": "^11.21.0",
+        "@types/chrome": "^0.3.10",
         "esbuild": "^0.28.2",
         "fuse.js": "^7.5.0",
         "lit": "^3.3.3",
-        "oxfmt": "^0.71.0",
-        "oxlint": "^1.86.0",
-        "tslib": "^2.8.1",
+        "oxfmt": "^0.81.0",
+        "oxlint": "^1.96.0",
+        "tslib": "^2.9.1",
         "typescript": "^7.0.2"
     },
     "engines": {
-        "node": ">=24"
+        "node": "^24.22.3 || >=26.13.1"
     }
 }

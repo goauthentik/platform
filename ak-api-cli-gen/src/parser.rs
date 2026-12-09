@@ -90,7 +90,19 @@ const CRUD_VERBS: &[&str] = &["list", "create", "destroy", "retrieve", "update"]
 /// custom action names (`impersonate_create` → `impersonate`, `health_list` → `health`).
 pub fn split_with_context(suffix: &str, module_suffixes: &HashSet<String>) -> (String, String) {
     let (resource, operation) = raw_context_split(suffix, module_suffixes);
-    (resource, normalize_operation(&operation))
+    let normalized = normalize_operation(&operation);
+    // Keep the CRUD verb when stripping it would collide with a sibling action
+    // (e.g. `preview_create` and `preview_retrieve` would both become `preview`).
+    if normalized != operation
+        && let Some((base, _)) = suffix.rsplit_once('_')
+        && CRUD_VERBS.iter().any(|v| {
+            let sibling = format!("{base}_{v}");
+            sibling != suffix && module_suffixes.contains(&sibling)
+        })
+    {
+        return (resource, operation);
+    }
+    (resource, normalized)
 }
 
 fn raw_context_split(suffix: &str, module_suffixes: &HashSet<String>) -> (String, String) {
@@ -708,6 +720,24 @@ mod tests {
         assert_eq!(
             split_with_context("users_impersonate_end_retrieve", &ctx),
             ("users".to_owned(), "impersonate_end".to_owned())
+        );
+    }
+
+    #[test]
+    fn split_with_context_keeps_verb_on_collision() {
+        let ctx = suffixes(&[
+            "rules_list",
+            "rules_retrieve",
+            "rules_preview_create",
+            "rules_preview_retrieve",
+        ]);
+        assert_eq!(
+            split_with_context("rules_preview_create", &ctx),
+            ("rules".to_owned(), "preview_create".to_owned())
+        );
+        assert_eq!(
+            split_with_context("rules_preview_retrieve", &ctx),
+            ("rules".to_owned(), "preview_retrieve".to_owned())
         );
     }
 

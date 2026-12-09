@@ -6,9 +6,9 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-type RenewalStatus = "active" | "expiring" | "expired" | "disconnected";
+export type RenewalStatus = "active" | "expiring" | "expired" | "disconnected";
 
-function renewalStatus(nextRenew: Date | string | null | undefined): RenewalStatus {
+export function renewalStatus(nextRenew: Date | string | null | undefined): RenewalStatus {
     if (!nextRenew) return "disconnected";
     const next = new Date(nextRenew);
     const now = Date.now();
@@ -21,7 +21,7 @@ function renewalStatus(nextRenew: Date | string | null | undefined): RenewalStat
     return "active";
 }
 
-const STATUS_LABELS: Record<RenewalStatus, string> = {
+export const STATUS_LABELS: Record<RenewalStatus, string> = {
     active: "Valid",
     expiring: "Expiring soon",
     expired: "Needs renewal",
@@ -147,6 +147,10 @@ export class ProfileStatus extends LitElement {
             font-weight: 600;
             margin-right: 4px;
         }
+        .error {
+            color: var(--ak-global--color--danger);
+            padding: 8px 0;
+        }
         .empty {
             font-size: var(--ak-global--font-size--sm);
             color: var(--ak-global--color--ink--muted);
@@ -160,17 +164,28 @@ export class ProfileStatus extends LitElement {
     /** Name of the profile whose delete button was clicked once and awaits confirmation. */
     @state() private confirmDelete?: string;
 
+    @state() private deleteError?: string;
+
     private async _delete(name: string): Promise<void> {
         if (this.confirmDelete !== name) {
             this.confirmDelete = name;
+
             return;
         }
+
         this.confirmDelete = undefined;
+        this.deleteError = undefined;
+
         try {
             await deleteProfile(name);
         } catch (exc) {
             console.warn("Failed to delete profile", exc);
+
+            this.deleteError = String(exc);
+
+            return;
         }
+
         this.dispatchEvent(
             new CustomEvent("ak-profile-deleted", { bubbles: true, composed: true }),
         );
@@ -180,6 +195,7 @@ export class ProfileStatus extends LitElement {
         return html`
             <div class="section">
                 <div class="section-title">Profiles <ak-profile-setup></ak-profile-setup></div>
+                ${this.deleteError ? html`<div class="error">${this.deleteError}</div>` : nothing}
                 ${
                     this.profiles.length === 0
                         ? html`<div class="empty">No profiles configured.</div>`
@@ -201,13 +217,20 @@ export class ProfileStatus extends LitElement {
                                                       : nothing
                                               }
                                               ${
-                                                  p.status === "FAILED"
+                                                  p.status === "REAUTH_REQUIRED"
                                                       ? html`<span class="status-badge failed"
-                                                            >Renewal Failed</span
-                                                        >`
-                                                      : html`<span class="status-badge ${status}"
-                                                            >${STATUS_LABELS[status]}</span
-                                                        >`
+                                                                >Session expired</span
+                                                            >
+                                                            <ak-profile-setup
+                                                                reauth=${p.name}
+                                                            ></ak-profile-setup>`
+                                                      : p.status === "FAILED"
+                                                        ? html`<span class="status-badge failed"
+                                                              >Renewal Failed</span
+                                                          >`
+                                                        : html`<span class="status-badge ${status}"
+                                                              >${STATUS_LABELS[status]}</span
+                                                          >`
                                               }
                                               ${
                                                   p.dpopBound

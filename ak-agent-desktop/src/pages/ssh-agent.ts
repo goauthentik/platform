@@ -7,6 +7,7 @@ import {
     SshStatusResponse,
 } from "../bridge.js";
 
+import { platform } from "@tauri-apps/plugin-os";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -225,8 +226,29 @@ export class SshAgent extends LitElement {
                 </p>
                 ${this._snippet(`Host *\n    IdentityAgent "${c.socketPath}"`)}
                 <p class="intro">Or set it for your current shell:</p>
-                ${this._snippet(`export SSH_AUTH_SOCK="${c.socketPath}"`)}
+                ${this._snippet(
+                    platform() === "windows"
+                        ? `$env:SSH_AUTH_SOCK = "${c.socketPath}"`
+                        : `export SSH_AUTH_SOCK="${c.socketPath}"`,
+                )}
             </div>
+            ${
+                Object.keys(c.profileSocketPaths).length
+                    ? html`<div class="section">
+                          <div class="section-title">Profile agents</div>
+                          <p class="intro">
+                              To always use a specific profile regardless of the active one, use
+                              that profile's socket instead:
+                          </p>
+                          ${Object.entries(c.profileSocketPaths).map(
+                              ([name, path]) =>
+                                  html`<label>${name}</label>${this._snippet(
+                                          `IdentityAgent "${path}"`,
+                                      )}`,
+                          )}
+                      </div>`
+                    : nothing
+            }
             <div class="section">
                 <div class="section-title">Fallback agent</div>
                 <p class="intro">
@@ -234,6 +256,11 @@ export class SshAgent extends LitElement {
                     forwarded to another SSH agent, for example your system agent or a hardware key
                     agent. Leave the socket empty to disable forwarding.
                 </p>
+                ${
+                    c.fallbackLocked
+                        ? html`<p class="intro">This setting is managed by your administrator.</p>`
+                        : nothing
+                }
                 <form @submit=${this._save}>
                     <label>
                         Fallback agent socket
@@ -241,25 +268,30 @@ export class SshAgent extends LitElement {
                             name="socketPath"
                             .value=${c.fallbackSocketPath}
                             placeholder=${c.systemSocketPath ?? ""}
-                            ?disabled=${this.busy}
+                            ?disabled=${this.busy || c.fallbackLocked}
                         />
                     </label>
                     <label>
                         Extra passthrough hosts
                         <span class="hint"
                             >One <code>known_hosts</code> line per host, e.g. the output of
-                            <code>ssh-keyscan host.example.com</code>. github.com and gitlab.com are
-                            always included.</span
+                            <code>ssh-keyscan host.example.com</code>.${
+                                c.builtinPassthroughHosts
+                                    ? " github.com and gitlab.com are always included."
+                                    : nothing
+                            }</span
                         >
                         <textarea
                             name="hosts"
                             rows="4"
                             .value=${c.extraPassthroughHosts.join("\n")}
-                            ?disabled=${this.busy}
+                            ?disabled=${this.busy || c.fallbackLocked}
                         ></textarea>
                     </label>
                     <div class="actions">
-                        <button type="submit" ?disabled=${this.busy}>Save</button>
+                        <button type="submit" ?disabled=${this.busy || c.fallbackLocked}>
+                            Save
+                        </button>
                         ${
                             this.status
                                 ? html`<span class=${this.status.error ? "error" : ""}

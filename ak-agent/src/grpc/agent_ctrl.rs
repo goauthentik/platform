@@ -1,8 +1,8 @@
 use ak_platform::generated::{
     agent::{RequestHeader, ResponseHeader},
     agent_ctrl::{
-        CurrentProfileResponse, ListProfilesResponse, Profile, ProfileStatus, SetupRequest,
-        SetupResponse, agent_ctrl_server::AgentCtrl,
+        CurrentProfileResponse, ListProfilesResponse, SetupRequest, SetupResponse,
+        agent_ctrl_server::AgentCtrl,
     },
 };
 use tonic::{Request, Response, Status};
@@ -16,63 +16,9 @@ impl AgentCtrl for AgentGRPCServer {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ListProfilesResponse>, Status> {
-        let mut profiles = vec![];
-        for (key, c_prof) in self.agent.cfg.read().await.profiles.iter() {
-            let failed_profile = || Profile {
-                name: key.clone(),
-                username: String::new(),
-                authentik_url: c_prof.authentik_url.clone(),
-                last_renewed: None,
-                next_renew: None,
-                dpop_bound: c_prof.dpop_enabled(),
-                status: ProfileStatus::Failed as i32,
-            };
-
-            let Some(ptm) = self.agent.gtm.for_profile(key).await else {
-                let reason = self.agent.gtm.creation_failure(key).await;
-                tracing::warn!(profile = key, "no token manager for profile: {reason:?}");
-                profiles.push(failed_profile());
-                continue;
-            };
-
-            let token = match ptm.unverified().await {
-                Ok(t) => t,
-                Err(e) => {
-                    tracing::warn!(profile = key, "failed to read token: {e:?}");
-                    profiles.push(failed_profile());
-                    continue;
-                }
-            };
-            let claims = match token.claims() {
-                Ok(c) => c,
-                Err(e) => {
-                    tracing::warn!(profile = key, "failed to parse claims: {e:?}");
-                    profiles.push(failed_profile());
-                    continue;
-                }
-            };
-
-            let status = match ptm.is_failed().await {
-                Some(e) => {
-                    tracing::warn!(profile = key, "last renewal failed: {e}");
-                    ProfileStatus::Failed
-                }
-                None => ProfileStatus::Active,
-            };
-
-            profiles.push(Profile {
-                name: key.clone(),
-                username: claims.preferred_username,
-                authentik_url: c_prof.authentik_url.clone(),
-                last_renewed: Some(claims.iat.into()),
-                next_renew: Some(claims.exp.into()),
-                dpop_bound: c_prof.dpop_enabled(),
-                status: status as i32,
-            });
-        }
         Ok(Response::new(ListProfilesResponse {
             header: Some(ResponseHeader { successful: true }),
-            profiles,
+            profiles: self.agent.list_profiles().await,
         }))
     }
 
@@ -164,6 +110,8 @@ mod tests {
     use crate::config::ConfigV1;
     use crate::token::global::GlobalTokenManager;
     use crate::token::testutils::{gtm_test_lock, spawn_http_once};
+    use ak_platform::events::EventBus;
+    use ak_platform::generated::agent_ctrl::ProfileStatus;
 
     fn fake_access_token(username: &str) -> String {
         let claims = AuthentikClaims {
@@ -202,7 +150,9 @@ mod tests {
             ),
         );
 
-        let gtm = GlobalTokenManager::new(Arc::clone(&cfg)).await.unwrap();
+        let gtm = GlobalTokenManager::new(Arc::clone(&cfg), EventBus::new())
+            .await
+            .unwrap();
 
         // Added *after* the manager was built, bypassing new_verified
         // entirely: reproduces "profile in config with no live manager" the
@@ -223,6 +173,7 @@ mod tests {
         let agent = Arc::new(Agent {
             cfg,
             gtm: Arc::new(gtm),
+            bus: EventBus::new(),
         });
         let server = AgentGRPCServer::new(agent).await.unwrap();
 
@@ -252,7 +203,9 @@ mod tests {
         )
         .await
         .unwrap();
-        let gtm = GlobalTokenManager::new(Arc::clone(&cfg)).await.unwrap();
+        let gtm = GlobalTokenManager::new(Arc::clone(&cfg), EventBus::new())
+            .await
+            .unwrap();
         {
             let mut c = cfg.write().await;
             for name in ["a", "b"] {
@@ -273,6 +226,7 @@ mod tests {
         let server = AgentGRPCServer::new(Arc::new(Agent {
             cfg: Arc::clone(&cfg),
             gtm: Arc::new(gtm),
+            bus: EventBus::new(),
         }))
         .await
         .unwrap();

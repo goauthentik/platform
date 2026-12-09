@@ -8,20 +8,22 @@ use ak_platform::{
             agent_auth_server::AgentAuth, current_token_request::Type,
         },
     },
-    net::server::{creds::ProcCredentials, proc_info::process_user},
+    http::ReqwestResponseError,
+    net::server::creds::{ProcCredentials, process_user},
     oauth2_http,
     string::PlatformString,
 };
-use ak_platform_authz::grpc::AuthPeer;
+use ak_platform_authz::{Operation, grpc::AuthPeer};
 use ak_platform_keyring::cache::Cache;
 use ak_platform_keyring::cache::CacheData;
 use chrono::{DateTime, Utc};
+use eyre::OptionExt as _;
 use hex::encode as hex_encode;
 use oauth2::{ClientId, Scope, TokenResponse, TokenUrl, basic::BasicClient};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{fmt::Debug, time::Duration};
+use std::fmt::Debug;
 use tonic::{Request, Response, Status};
 use url::form_urlencoded;
 
@@ -47,11 +49,14 @@ impl CachedExchangeToken {
     }
 }
 
-/// Keychain key for an exchanged token. Scopes and the actor token change what the
-/// token grants, so they must be part of the key or one request could be served
-/// another's token.
+/// Keychain key for an exchanged token. Scopes, the actor token and the requested
+/// token type change what the token grants, so they must be part of the key or one
+/// request could be served another's token.
 fn exchange_cache_key(req: &TokenExchangeRequest) -> Vec<String> {
     let mut key = vec!["token-cache".to_string(), req.audience.clone()];
+    if let Some(rtt) = &req.requested_token_type {
+        key.push(rtt.clone());
+    }
     key.extend(req.scopes.iter().cloned());
     if let Some(at) = &req.actor_token {
         let mut hasher = Sha256::new();
@@ -59,6 +64,19 @@ fn exchange_cache_key(req: &TokenExchangeRequest) -> Vec<String> {
         key.push(hex_encode(hasher.finalize())[..8].to_owned());
     }
     key
+}
+
+/// The response for a still-valid token cached under `key`, if there is one.
+async fn cached_exchange(profile_name: String, key: Vec<String>) -> Option<TokenExchangeResponse> {
+    let cached = Cache::<CachedExchangeToken>::new(profile_name, key)
+        .get()
+        .await
+        .ok()?;
+    Some(TokenExchangeResponse {
+        header: Some(ResponseHeader { successful: true }),
+        expires_in: cached.remaining_secs(Utc::now()),
+        access_token: cached.access_token,
+    })
 }
 
 impl Debug for CachedExchangeToken {
@@ -112,18 +130,25 @@ impl AgentAuth for AgentGRPCServer {
             .profile_for_request(request.get_ref().header.clone())
             .await?;
 
+        let settings = self.agent.settings().await;
         request
-            .auth_peer()
+            .auth_peer(Operation::WhoAmI)
             .with_message(|c| {
-                let cmd = c.clone().proc_info()?.parent_cmdline()?;
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(PlatformString::new()
                     .with_darwin(format!("authorize access to your account info in '{cmd}'"))
                     .with_windows(format!("'{cmd}' is attempting to access your account info"))
                     .with_linux(format!("'{cmd}' is attempting to access your account info")))
             })
-            .with_uid(|c| c.clone().proc_info()?.unique_process_id())
-            .with_success_timeout(Duration::from_secs(0))
-            .with_denied_timeout(Duration::from_secs(0))
+            .with_target("Account info", profile.app_slug.clone())
+            .with_uid(|c| {
+                c.unique_process_id()
+                    .ok_or_eyre("caller has no parent process")
+            })
+            .with_timeouts(settings.authorization.remember(Operation::WhoAmI))
+            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
             .finish()
             .await?;
 
@@ -141,9 +166,10 @@ impl AgentAuth for AgentGRPCServer {
             Ok(r) => r,
             Err(e) => return Err(Status::from_error(e.into())),
         };
-        if !req.status().is_success() {
-            return Err(Status::internal("Invalid status code for whoami request"));
-        }
+        let req = req
+            .error_with_response()
+            .await
+            .map_err(|e| Status::internal(format!("whoami request failed: {e}")))?;
 
         Ok(Response::new(WhoAmIResponse {
             header: Some(ResponseHeader { successful: true }),
@@ -173,19 +199,31 @@ impl AgentAuth for AgentGRPCServer {
             .await
             .ok_or(Status::invalid_argument("profile not found"))?;
 
+        let settings = self.agent.settings().await;
         request
-            .auth_peer()
+            .auth_peer(Operation::CurrentToken)
             .with_creds(on_behalf_of(&request, inner_req.caller_pid)?)
             .with_message(|c| {
-                let cmd = c.clone().proc_info()?.parent_cmdline()?;
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(PlatformString::new()
                     .with_darwin(format!("authorize access to your account in '{cmd}'"))
                     .with_windows(format!("'{cmd}' is attempting to access your account"))
                     .with_linux(format!("'{cmd}' is attempting to access your account")))
             })
-            .with_uid(move |c| c.clone().proc_info()?.unique_process_id())
-            .with_success_timeout(Duration::from_secs(0))
-            .with_denied_timeout(Duration::from_secs(0))
+            .with_target("Access token", profile.app_slug.clone())
+            .with_uid(move |c| {
+                Ok(format!(
+                    "{}:{}",
+                    c.unique_process_id()
+                        .ok_or_eyre("caller has no parent process")?,
+                    c.parent_cmdline()
+                        .ok_or_eyre("caller has no parent process")?
+                ))
+            })
+            .with_timeouts(settings.authorization.remember(Operation::CurrentToken))
+            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
             .finish()
             .await?;
 
@@ -233,12 +271,26 @@ impl AgentAuth for AgentGRPCServer {
         let profile = self.profile_for_request(inner.clone().header).await?;
         let audience = inner.audience.clone();
 
+        let settings = self.agent.settings().await;
+        if settings
+            .authorization
+            .allowed_exchange_audiences
+            .as_ref()
+            .is_some_and(|a| !a.contains(&audience))
+        {
+            return Err(Status::permission_denied(format!(
+                "token exchange for '{audience}' is not allowed by policy"
+            )));
+        }
+
         let cid1 = audience.clone();
         let cid2 = audience.clone();
         request
-            .auth_peer()
+            .auth_peer(Operation::TokenExchange)
             .with_message(move |c| {
-                let cmd = c.clone().proc_info()?.parent_cmdline()?;
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(PlatformString::new()
                     .with_darwin(format!(
                         "authorize access to your account '{cid1}' in '{cmd}'"
@@ -251,31 +303,34 @@ impl AgentAuth for AgentGRPCServer {
                     )))
             })
             .with_uid(move |c| {
-                let pid = c.clone().proc_info()?.unique_process_id()?;
+                let pid = c
+                    .unique_process_id()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(format!("{cid2}:{pid}"))
             })
-            .with_success_timeout(Duration::from_secs(30 * 60))
-            .with_denied_timeout(Duration::from_secs(1))
+            .with_target("Token exchange", audience.clone())
+            .with_timeouts(settings.authorization.remember(Operation::TokenExchange))
+            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
             .finish()
             .await?;
 
         let cache_key = exchange_cache_key(inner);
-        let cache = Cache::<CachedExchangeToken>::new(profile_name.clone(), cache_key.clone());
-        if let Ok(cached) = cache.get().await {
+        if let Some(cached) = cached_exchange(profile_name.clone(), cache_key.clone()).await {
             tracing::debug!(audience, "cached_token_exchange: returning cached token");
-            return Ok(Response::new(TokenExchangeResponse {
-                header: Some(ResponseHeader { successful: true }),
-                expires_in: cached.remaining_secs(Utc::now()),
-                access_token: cached.access_token,
-            }));
+            return Ok(Response::new(cached));
         }
 
-        let (access_token, expires_in) = if let Some(at) = inner.actor_token.clone() {
-            let Some(actor_token_type) = inner.actor_token_type.clone() else {
-                return Err(Status::invalid_argument("Missing actor_token_type"));
-            };
-            self._token_exchange_grant(inner, &profile, &at, &actor_token_type)
-                .await?
+        let actor = match (
+            inner.actor_token.as_deref(),
+            inner.actor_token_type.as_deref(),
+        ) {
+            (Some(at), Some(att)) => Some((at, att)),
+            (Some(_), None) => return Err(Status::invalid_argument("Missing actor_token_type")),
+            _ => None,
+        };
+        let (access_token, expires_in) = if actor.is_some() || inner.requested_token_type.is_some()
+        {
+            self._token_exchange_grant(inner, &profile, actor).await?
         } else {
             self._exchange_client_credentials(inner, &profile).await?
         };
@@ -305,15 +360,20 @@ impl AgentAuth for AgentGRPCServer {
         let inner = request.get_ref();
         let service = inner.service.clone();
         let uid = inner.uid.clone();
+        let settings = self.agent.settings().await;
 
         request
-            .auth_peer()
+            .auth_peer(Operation::Authorize)
+            .with_target("Login", inner.service.clone())
             .with_message(move |_c| {
-                Ok(PlatformString::new().with_darwin(format!("authorize access to '{}'", service)))
+                Ok(PlatformString::new()
+                    .with_darwin(format!("authorize access to '{service}'"))
+                    .with_windows(format!("Authorize access to '{service}'"))
+                    .with_linux(format!("Authorize access to '{service}'")))
             })
             .with_uid(move |_c| Ok(uid.clone()))
-            .with_success_timeout(Duration::from_hours(2))
-            .with_denied_timeout(Duration::from_mins(5))
+            .with_timeouts(settings.authorization.remember(Operation::Authorize))
+            .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
             .finish()
             .await?;
 
@@ -324,7 +384,8 @@ impl AgentAuth for AgentGRPCServer {
 }
 
 impl AgentGRPCServer {
-    /// RFC 8693 token-exchange grant, used when targeting a specific actor. The
+    /// RFC 8693 token-exchange grant, used when targeting a specific actor or token
+    /// type (e.g. a SAML Response for AWS AssumeRoleWithSAML). The
     /// `oauth2` crate has no support for this grant type (only the standard
     /// authorization_code/client_credentials/device_code/password/refresh_token
     /// grants), so it's built and sent by hand.
@@ -332,30 +393,37 @@ impl AgentGRPCServer {
         &self,
         request: &TokenExchangeRequest,
         profile: &ConfigV1Profile,
-        actor_token: &str,
-        actor_token_type: &str,
+        actor: Option<(&str, &str)>,
     ) -> Result<(String, i64), Status> {
         let scope_string = if request.scopes.is_empty() {
             "openid email profile".to_string()
         } else {
             request.scopes.join(" ")
         };
-        let body = form_urlencoded::Serializer::new(String::new())
-            .append_pair("scope", &scope_string)
-            .append_pair(
-                "grant_type",
-                "urn:ietf:params:oauth:grant-type:token-exchange",
-            )
-            .append_pair("client_id", &profile.client_id)
-            .append_pair("subject_token", &profile.access_token())
-            .append_pair(
-                "subject_token_type",
-                "urn:ietf:params:oauth:token-type:access_token",
-            )
-            .append_pair("audience", &request.audience)
-            .append_pair("actor_token", actor_token)
-            .append_pair("actor_token_type", actor_token_type)
-            .finish();
+        // Serializer isn't Send, so it must be gone before the await below.
+        let body = {
+            let mut body = form_urlencoded::Serializer::new(String::new());
+            body.append_pair("scope", &scope_string)
+                .append_pair(
+                    "grant_type",
+                    "urn:ietf:params:oauth:grant-type:token-exchange",
+                )
+                .append_pair("client_id", &profile.client_id)
+                .append_pair("subject_token", &profile.access_token())
+                .append_pair(
+                    "subject_token_type",
+                    "urn:ietf:params:oauth:token-type:access_token",
+                )
+                .append_pair("audience", &request.audience);
+            if let Some((actor_token, actor_token_type)) = actor {
+                body.append_pair("actor_token", actor_token)
+                    .append_pair("actor_token_type", actor_token_type);
+            }
+            if let Some(rtt) = &request.requested_token_type {
+                body.append_pair("requested_token_type", rtt);
+            }
+            body.finish()
+        };
 
         let token_url = format!("{}/application/o/token/", profile.authentik_url);
         let res = reqwest::Client::new()
@@ -368,12 +436,10 @@ impl AgentGRPCServer {
             .body(body)
             .send()
             .await
-            .map_err(|e| Status::from_error(e.into()))?;
-
-        if !res.status().is_success() {
-            let body = res.text().await.unwrap_or_default();
-            return Err(Status::internal(format!("token exchange failed: {body}")));
-        }
+            .map_err(|e| Status::from_error(e.into()))?
+            .error_with_response()
+            .await
+            .map_err(|e| Status::internal(format!("token exchange failed: {e}")))?;
 
         let new_token: OAuthTokenResponse =
             res.json().await.map_err(|e| Status::from_error(e.into()))?;
@@ -431,6 +497,8 @@ impl AgentGRPCServer {
 
 #[cfg(test)]
 mod cache_tests {
+    use ak_platform_keyring::cache::EXPIRY_MARGIN;
+
     use super::*;
 
     fn exchange(scopes: &[&str], actor: Option<&str>) -> TokenExchangeRequest {
@@ -440,6 +508,7 @@ mod cache_tests {
             scopes: scopes.iter().map(|s| s.to_string()).collect(),
             actor_token: actor.map(str::to_string),
             actor_token_type: actor.map(|_| "jwt".to_string()),
+            requested_token_type: None,
         }
     }
 
@@ -449,6 +518,11 @@ mod cache_tests {
         assert_eq!(plain, vec!["token-cache", "client"]);
         assert_ne!(plain, exchange_cache_key(&exchange(&["openid"], None)));
         assert_ne!(plain, exchange_cache_key(&exchange(&[], Some("a"))));
+        let saml = TokenExchangeRequest {
+            requested_token_type: Some("urn:ietf:params:oauth:token-type:saml2".to_string()),
+            ..exchange(&[], None)
+        };
+        assert_ne!(plain, exchange_cache_key(&saml));
         assert_ne!(
             exchange_cache_key(&exchange(&[], Some("a"))),
             exchange_cache_key(&exchange(&[], Some("b")))
@@ -472,6 +546,44 @@ mod cache_tests {
             token.remaining_secs(created + chrono::TimeDelta::seconds(400)),
             0
         );
+    }
+
+    /// Caches a 300s token under `key` that has `left` seconds remaining. The key prefix
+    /// keeps it apart from other tests sharing the in-memory keyring.
+    async fn cache_token(key: &str, left: i64) -> Vec<String> {
+        let key = vec!["exchange-tests".to_string(), key.to_string()];
+        let token = CachedExchangeToken {
+            access_token: "cached".to_string(),
+            expires_in: 300,
+            created: Utc::now() - chrono::TimeDelta::seconds(300 - left),
+        };
+        Cache::<CachedExchangeToken>::new("profile".to_string(), key.clone())
+            .set(token)
+            .await
+            .unwrap();
+        key
+    }
+
+    #[tokio::test]
+    async fn cached_exchange_reports_time_left() {
+        let key = cache_token("valid", 200).await;
+        let res = cached_exchange("profile".to_string(), key).await.unwrap();
+        assert_eq!(res.access_token, "cached");
+        assert!((195..=200).contains(&res.expires_in), "{}", res.expires_in);
+    }
+
+    #[tokio::test]
+    async fn expired_exchange_is_not_served() {
+        let key = cache_token("expired", -1).await;
+        let res = cached_exchange("profile".to_string(), key).await;
+        assert!(res.is_none(), "{res:?}");
+    }
+
+    #[tokio::test]
+    async fn exchange_inside_margin_is_not_served() {
+        let key = cache_token("expiring", EXPIRY_MARGIN.num_seconds() - 1).await;
+        let res = cached_exchange("profile".to_string(), key).await;
+        assert!(res.is_none(), "{res:?}");
     }
 }
 

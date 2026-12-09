@@ -31,8 +31,10 @@ jobs:
           - ak-meta-macros
           - ak-platform
           - ak-platform-authz
+          - ak-platform-authz-caller
           - ak-platform-facts
           - ak-platform-keyring
+          - ak-platform-serde-policy
           - ak-sysd
           # platform specific crates, included below
           # - ak-nss
@@ -59,17 +61,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - parallel:
-          - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
-            with:
-              rustflags: ""
-              build-warnings: warn
-          - uses: ./.github/actions/setup-toolchain
-            with:
-              platform: ${{ matrix.platform }}
-      # install-action writes ~/.cargo/bin, which the toolchain's rust-cache
-      # snapshots and restores, so it must not overlap with it.
-      - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          rustflags: ""
+          build-warnings: warn
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          platform: ${{ matrix.platform }}
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
         with:
           tool: cargo-llvm-cov nextest
       - run: |
@@ -125,6 +124,26 @@ jobs:
           flags: swift
           files: ${{ github.workspace }}/cache/psso/junit.xml
           report_type: test_results
+  test_api:
+    name: Test (api)
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - macos-26
+          - ubuntu-26.04
+          - windows-2025
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: api/go/go.mod
+          cache-dependency-path: api/go/go.sum
+      - run: make api-test
   lint_rs:
     name: Lint (rust)
     strategy:
@@ -139,15 +158,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - parallel:
-          - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
-            with:
-              rustflags: ""
-              build-warnings: warn
-          - run: make ci-install-deps
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          rustflags: ""
+          build-warnings: warn
+      - run: make ci-install-deps
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
+        with:
+          tool: cargo-deny
       - run: make lint-rs-ci
   lint_js:
     name: Lint
@@ -156,15 +177,16 @@ jobs:
       matrix:
         target:
           - browser-ext
+          - ak-cli/ui
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
         with:
           run_install: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: "${{ matrix.target }}/package.json"
           cache: "pnpm"
@@ -177,10 +199,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
         with:
           run_install: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: "package.json"
           cache: "pnpm"
@@ -217,33 +239,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - parallel:
-          - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
-            with:
-              rustflags: ""
-              build-warnings: warn
-          - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
-            with:
-              name: authentik_package-linux-ubuntu-26.04-e2e
-              path: bin/
-          - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
-            with:
-              name: authentik_ubuntu-26.04_ak-agent-e2e
-              path: bin/
-          - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
-            with:
-              name: authentik_ubuntu-26.04_ak-cli-e2e
-              path: bin/
-          - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
-            with:
-              name: authentik_ubuntu-26.04_ak-nss-e2e
-              path: bin/
-          - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
-            with:
-              name: authentik_ubuntu-26.04_ak-pam-e2e
-              path: bin/
-      # see test_rs: must not overlap with setup-rust-toolchain
-      - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          rustflags: ""
+          build-warnings: warn
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
+        with:
+          pattern: authentik_{package-linux-ubuntu-26.04,ubuntu-26.04_ak-agent,ubuntu-26.04_ak-cli,ubuntu-26.04_ak-nss,ubuntu-26.04_ak-pam}-e2e
+          path: bin/
+          merge-multiple: true
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
         with:
           tool: cargo-llvm-cov nextest
       - run: chmod +x bin/agent/ak-agent bin/cli/ak bin/sysd/ak-sysd
@@ -278,6 +283,8 @@ jobs:
           AK_PASSWORD: ${{ steps.setup.outputs.admin_password }}
           AK_TOKEN: ${{ steps.setup.outputs.admin_token }}
           AK_URL: ${{ steps.setup.outputs.http_url }}
+          # License retrieval needs an OIDC token, which external PRs don't get
+          NEXTEST_PROFILE: ${{ steps.setup.outputs.enterprise_license_key == '' && 'no-enterprise' || 'default' }}
         run: |
           make test-e2e-ci
       - run: |
