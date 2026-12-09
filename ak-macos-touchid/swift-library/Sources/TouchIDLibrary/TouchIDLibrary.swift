@@ -37,12 +37,11 @@ public func is_touchid_available() -> Bool {
 private func accessRequestModel(from req: AccessRequestFfi) -> AccessRequestModel {
     var model = AccessRequestModel()
     model.title = req.title.toString()
+    model.message = req.message.toString()
     model.requestingApp = req.requesting_app.toString()
-    model.accentColor = Color(hex: UInt(req.accent_color))
+    model.authentikHost = req.authentik_host.toString()
+    model.username = req.username.toString()
     model.profileName = req.profile_name.toString()
-    model.profileEmail = req.profile_email.toString()
-    model.profileUsername = req.profile_username.toString()
-    model.profileGroups = req.profile_groups.toString()
     model.reason = req.reason.toString()
     model.command = req.command.toString()
     let callerJson = req.caller_json.toString()
@@ -54,11 +53,6 @@ private func accessRequestModel(from req: AccessRequestFfi) -> AccessRequestMode
     let bundlePath = req.app_bundle_path.toString()
     if !bundlePath.isEmpty {
         model.appIcon = Image(nsImage: NSWorkspace.shared.icon(forFile: bundlePath))
-    }
-
-    let avatarPath = req.profile_avatar_path.toString()
-    if !avatarPath.isEmpty, let nsImage = NSImage(contentsOfFile: avatarPath) {
-        model.profileAvatar = Image(nsImage: nsImage)
     }
 
     let badgePath = req.badge_icon_path.toString()

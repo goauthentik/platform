@@ -11,9 +11,7 @@ crate-type = ["staticlib", "rlib"]
 name = "touchid"
 
 [dependencies]
-ak-platform = { path = "../ak-platform" }
 swift-bridge = "0.1"
-tokio = { workspace = true }
 
 [build-dependencies]
 swift-bridge-build = "0.1"

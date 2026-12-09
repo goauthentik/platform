@@ -32,6 +32,15 @@ pub enum Operation {
     Authorize,
 }
 
+/// The authentik account a prompt asks to use, shown by prompts that can show it.
+#[derive(Clone, Debug, Default)]
+pub struct PromptAccount {
+    /// Name of the agent profile.
+    pub profile: String,
+    pub username: String,
+    pub authentik_url: String,
+}
+
 pub struct AuthorizeAction {
     operation: Operation,
     message: Box<MessageFn>,
@@ -42,6 +51,7 @@ pub struct AuthorizeAction {
     action: &'static str,
     target: String,
     custom_prompt: bool,
+    account: Option<PromptAccount>,
 }
 
 struct AuthState {
@@ -113,6 +123,7 @@ impl AuthorizeAction {
             action: "",
             target: String::new(),
             custom_prompt: false,
+            account: None,
         }
     }
 
@@ -157,7 +168,8 @@ impl AuthorizeAction {
             operation: self.operation,
             msg,
             caller: caller.clone(),
-            profile: None,
+            target: self.target.clone(),
+            account: self.account.clone(),
             custom_prompt: self.custom_prompt,
         })
         .await
@@ -265,6 +277,7 @@ pub struct AuthorizeActionBuilder {
     action: &'static str,
     target: String,
     custom_prompt: bool,
+    account: Option<PromptAccount>,
 }
 
 impl AuthorizeActionBuilder {
@@ -311,6 +324,11 @@ impl AuthorizeActionBuilder {
         self.custom_prompt = custom_prompt;
         self
     }
+    /// The account the request is for, see [`PromptAccount`].
+    pub fn with_account(mut self, account: Option<PromptAccount>) -> Self {
+        self.account = account;
+        self
+    }
     pub fn build(self) -> Result<AuthorizeAction> {
         let Some(m) = self.message else {
             bail!("Missing message function");
@@ -328,6 +346,7 @@ impl AuthorizeActionBuilder {
             action: self.action,
             target: self.target,
             custom_prompt: self.custom_prompt,
+            account: self.account,
         })
     }
 

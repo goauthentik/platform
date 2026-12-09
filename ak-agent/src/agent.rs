@@ -4,13 +4,14 @@ use ak_platform::events::EventBus;
 use ak_platform::generated::agent_ctrl::{Profile, ProfileStatus};
 use ak_platform::paths::xdg_config_path;
 use ak_platform::storage::cfgmgr::ConfigManager;
+use ak_platform_authz::PromptAccount;
 use eyre::{Result, bail};
 use waitgroup::WaitGroup;
 
 use crate::config::{ConfigV1, ConfigV1Profile, Settings};
 use crate::grpc::AgentGRPCServer;
 use crate::ssh::AgentSSHServer;
-use crate::token::global::GlobalTokenManager;
+use crate::token::{global::GlobalTokenManager, parse_unverified};
 
 #[derive(Clone)]
 pub struct Agent {
@@ -33,6 +34,20 @@ impl Agent {
 
     pub async fn settings(&self) -> Settings {
         self.cfg.read().await.settings.effective()
+    }
+
+    /// The account of `profile`, as authorization prompts show it.
+    pub async fn prompt_account(&self, profile: &str) -> Option<PromptAccount> {
+        let cfg = self.cfg.read().await;
+        let p = cfg.profiles.get(profile)?;
+        Some(PromptAccount {
+            profile: profile.to_owned(),
+            // Only shown, so the unverified claims of our own token are fine.
+            username: parse_unverified(&p.access_token())
+                .map(|c| c.preferred_username)
+                .unwrap_or_default(),
+            authentik_url: p.authentik_url.clone(),
+        })
     }
 
     /// Store a new profile, activate it if no profile is active yet and wait for its token manager.

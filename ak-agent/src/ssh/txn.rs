@@ -215,6 +215,7 @@ impl SSHAgentTransaction {
         let hk2 = host_key_str.to_string();
 
         let authorization = self.agent.settings().await.authorization;
+        let account = self.agent.prompt_account(&self.profile().await).await;
         let result = AuthorizeAction::build(Operation::SshLogin)
             .with_message(move |c| {
                 let cmd = c
@@ -234,6 +235,7 @@ impl SSHAgentTransaction {
             .with_target("SSH", host_key_str)
             .with_timeouts(authorization.remember(Operation::SshLogin))
             .with_custom_prompt(authorization.custom_prompt.unwrap_or(false))
+            .with_account(account)
             .prompt(self.creds.clone())
             .await?;
 

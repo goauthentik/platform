@@ -9,7 +9,7 @@ use std::{
 use ak_macos_touchid::{AccessRequest, authenticate_with_touchid};
 use eyre::{Result, WrapErr};
 
-use crate::sys::AuthorizationRequest;
+use crate::{Operation, sys::AuthorizationRequest};
 
 mod system;
 
@@ -18,6 +18,29 @@ const PROMPT_GAP: Duration = Duration::from_millis(600);
 
 /// When the last custom prompt closed.
 static LAST_CLOSED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The prompt's question and the sentence below it.
+fn wording(operation: Operation, app: &str, target: &str) -> (&'static str, String) {
+    match operation {
+        Operation::WhoAmI => (
+            "Allow access to your account info?",
+            format!("{app} wants to read your authentik account info."),
+        ),
+        Operation::CurrentToken => (
+            "Allow access to your session?",
+            format!("{app} wants to use your authentik session."),
+        ),
+        // The target is the host's public key, not a name; the command shows the host.
+        Operation::SshLogin => (
+            "Allow SSH sign-in?",
+            format!("{app} wants to use your authentik account to sign in to an SSH host."),
+        ),
+        Operation::TokenExchange | Operation::Authorize => (
+            "Allow sign-in?",
+            format!("{app} wants to use your authentik account to sign in to {target}."),
+        ),
+    }
+}
 
 pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
     if !req.custom_prompt {
@@ -29,20 +52,29 @@ pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
         app.icon = None;
     }
     let app = caller.app.as_ref();
+    let app_name = app
+        .map(|a| a.name.clone())
+        .or_else(|| caller.chain.first().map(|p| p.name.clone()))
+        .unwrap_or_else(|| "An app".to_owned());
+    let (title, message) = wording(req.operation, &app_name, &req.target);
+    let account = req.account.unwrap_or_default();
     let ar = AccessRequest {
-        title: "authentik Access Request".to_owned(),
+        title: title.to_owned(),
+        message,
         reason: req.msg.for_current(),
-        requesting_app: app
-            .map(|a| a.name.clone())
-            .or_else(|| caller.chain.first().map(|p| p.name.clone()))
-            .unwrap_or_default(),
+        requesting_app: app_name,
         app_bundle: app.map(|a| a.path.clone()),
+        authentik_host: url::Url::parse(&account.authentik_url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_owned))
+            .unwrap_or(account.authentik_url),
+        username: account.username,
+        profile_name: account.profile,
         command: caller
             .user_command()
             .map(|p| p.cmdline.clone())
             .unwrap_or_default(),
         caller_json: serde_json::to_string(&caller).unwrap_or_default(),
-        ..Default::default()
     };
     // Blocks until the prompt is answered.
     tokio::task::spawn_blocking(move || {

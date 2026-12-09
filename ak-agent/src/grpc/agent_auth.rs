@@ -131,6 +131,8 @@ impl AgentAuth for AgentGRPCServer {
             .await?;
 
         let settings = self.agent.settings().await;
+
+        let account = self.prompt_account(request.get_ref().header.as_ref()).await;
         request
             .auth_peer(Operation::WhoAmI)
             .with_message(|c| {
@@ -149,6 +151,7 @@ impl AgentAuth for AgentGRPCServer {
             })
             .with_timeouts(settings.authorization.remember(Operation::WhoAmI))
             .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_account(account)
             .finish()
             .await?;
 
@@ -200,6 +203,8 @@ impl AgentAuth for AgentGRPCServer {
             .ok_or(Status::invalid_argument("profile not found"))?;
 
         let settings = self.agent.settings().await;
+
+        let account = self.prompt_account(request.get_ref().header.as_ref()).await;
         request
             .auth_peer(Operation::CurrentToken)
             .with_creds(on_behalf_of(&request, inner_req.caller_pid)?)
@@ -224,6 +229,7 @@ impl AgentAuth for AgentGRPCServer {
             })
             .with_timeouts(settings.authorization.remember(Operation::CurrentToken))
             .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_account(account)
             .finish()
             .await?;
 
@@ -272,6 +278,8 @@ impl AgentAuth for AgentGRPCServer {
         let audience = inner.audience.clone();
 
         let settings = self.agent.settings().await;
+
+        let account = self.prompt_account(request.get_ref().header.as_ref()).await;
         if settings
             .authorization
             .allowed_exchange_audiences
@@ -311,6 +319,7 @@ impl AgentAuth for AgentGRPCServer {
             .with_target("Token exchange", audience.clone())
             .with_timeouts(settings.authorization.remember(Operation::TokenExchange))
             .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_account(account)
             .finish()
             .await?;
 
@@ -361,6 +370,7 @@ impl AgentAuth for AgentGRPCServer {
         let service = inner.service.clone();
         let uid = inner.uid.clone();
         let settings = self.agent.settings().await;
+        let account = self.prompt_account(request.get_ref().header.as_ref()).await;
 
         request
             .auth_peer(Operation::Authorize)
@@ -374,6 +384,7 @@ impl AgentAuth for AgentGRPCServer {
             .with_uid(move |_c| Ok(uid.clone()))
             .with_timeouts(settings.authorization.remember(Operation::Authorize))
             .with_custom_prompt(settings.authorization.custom_prompt.unwrap_or(false))
+            .with_account(account)
             .finish()
             .await?;
 

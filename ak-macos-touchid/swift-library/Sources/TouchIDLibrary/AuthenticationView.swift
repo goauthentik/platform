@@ -44,12 +44,12 @@ struct LocalAuthenticationView: NSViewRepresentable {
 #Preview {
     AuthenticationView(
         request: AccessRequestModel(
-            title: "authentik Access Requested",
-            requestingApp: "iTermServer-3.6.11",
-            profileName: "Jane Doe",
-            profileEmail: "jane@goauthentik.io",
-            profileUsername: "jdoe",
-            profileGroups: "Engineering, Admins"
+            title: "Allow SSH sign-in?",
+            message: "Terminal wants to use your authentik account to sign in to an SSH host.",
+            requestingApp: "Terminal",
+            authentikHost: "auth.example.com",
+            username: "jdoe",
+            profileName: "work"
         ),
         context: LAContext(),
         state: PromptState(),

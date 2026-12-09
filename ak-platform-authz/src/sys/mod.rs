@@ -2,7 +2,7 @@ use ak_platform::string::PlatformString;
 use ak_platform_authz_caller::Caller;
 use eyre::Result;
 
-use crate::Operation;
+use crate::{Operation, PromptAccount};
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -19,7 +19,9 @@ pub struct AuthorizationRequest {
     pub msg: PlatformString,
     /// Who is asking.
     pub caller: Caller,
-    pub profile: Option<String>,
+    /// What is being authorized, e.g. a service or an audience.
+    pub target: String,
+    pub account: Option<PromptAccount>,
     /// authentik's own prompt instead of the system dialog (macOS only).
     pub custom_prompt: bool,
 }

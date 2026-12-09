@@ -3,15 +3,13 @@ mod ffi {
     #[swift_bridge(swift_repr = "struct")]
     struct AccessRequestFfi {
         title: String,
+        message: String,
         requesting_app: String,
         app_bundle_path: String,
-        accent_color: u32,
-        profile_name: String,
-        profile_email: String,
-        profile_username: String,
-        profile_groups: String,
-        profile_avatar_path: String,
         badge_icon_path: String,
+        authentik_host: String,
+        username: String,
+        profile_name: String,
         reason: String,
         command: String,
         caller_json: String,
@@ -23,17 +21,21 @@ mod ffi {
     }
 }
 
+#[derive(Default)]
 pub struct AccessRequest {
+    /// The question the prompt asks, e.g. "Allow SSH sign-in?".
     pub title: String,
+    /// One sentence on who wants what, below the title.
+    pub message: String,
     pub requesting_app: String,
     /// `.app` bundle of the requesting app; its icon is shown in the prompt.
     pub app_bundle: Option<std::path::PathBuf>,
-    pub accent_color: u32,
+    /// authentik server the account is on, shown in the header.
+    pub authentik_host: String,
+    pub username: String,
+    /// Name of the agent profile.
     pub profile_name: String,
-    pub profile_email: String,
-    pub profile_username: String,
-    pub profile_groups: String,
-    pub profile_avatar: Option<Vec<u8>>,
+    /// Shown by the system password dialog the prompt can fall back to.
     pub reason: String,
     /// Command line of what the user ran, e.g. `git push`.
     pub command: String,
@@ -42,45 +44,23 @@ pub struct AccessRequest {
     pub caller_json: String,
 }
 
-impl Default for AccessRequest {
-    fn default() -> Self {
-        Self {
-            title: "authentik Access Requested".to_string(),
-            requesting_app: String::new(),
-            app_bundle: None,
-            accent_color: 0xFD4B2D,
-            profile_name: String::new(),
-            profile_email: String::new(),
-            profile_username: String::new(),
-            profile_groups: String::new(),
-            profile_avatar: None,
-            reason: String::new(),
-            command: String::new(),
-            caller_json: String::new(),
-        }
-    }
-}
-
 pub fn authenticate_with_touchid(req: AccessRequest) -> bool {
-    let avatar_temp = TempImageFile::write(&req.profile_avatar);
     // Embedded rather than a SwiftPM resource: a statically linked Swift library
     // has no resource bundle to load it from.
     let badge_temp = TempImageFile::write(&Some(include_bytes!("authentik.icns").to_vec()));
 
     ffi::authenticate_with_touchid(ffi::AccessRequestFfi {
         title: req.title,
+        message: req.message,
         requesting_app: req.requesting_app,
         app_bundle_path: req
             .app_bundle
             .and_then(|p| p.to_str().map(str::to_string))
             .unwrap_or_default(),
-        accent_color: req.accent_color,
-        profile_name: req.profile_name,
-        profile_email: req.profile_email,
-        profile_username: req.profile_username,
-        profile_groups: req.profile_groups,
-        profile_avatar_path: avatar_temp.path(),
         badge_icon_path: badge_temp.path(),
+        authentik_host: req.authentik_host,
+        username: req.username,
+        profile_name: req.profile_name,
         reason: req.reason,
         command: req.command,
         caller_json: req.caller_json,

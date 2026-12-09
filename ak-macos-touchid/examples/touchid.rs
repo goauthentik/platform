@@ -1,14 +1,17 @@
 use ak_macos_touchid::{AccessRequest, authenticate_with_touchid};
 
-#[tokio::main]
-async fn main() {
+fn main() {
     let res = authenticate_with_touchid(AccessRequest {
-        requesting_app: "iTermServer-3.6.11".to_owned(),
-        profile_name: "Jane Doe".to_owned(),
-        profile_email: "jane@goauthentik.io".to_owned(),
-        profile_username: "jdoe".to_owned(),
-        profile_groups: "Engineering, Admins".to_owned(),
-        reason: "iTermServer-3.6.11 wants to access your profile".to_owned(),
+        title: "Allow SSH sign-in?".to_owned(),
+        message: "Terminal wants to use your authentik account to sign in to an SSH host."
+            .to_owned(),
+        requesting_app: "Terminal".to_owned(),
+        app_bundle: Some("/System/Applications/Utilities/Terminal.app".into()),
+        authentik_host: "auth.example.com".to_owned(),
+        username: "jdoe".to_owned(),
+        profile_name: "work".to_owned(),
+        reason: "sign in to an SSH host".to_owned(),
+        command: "ssh prod-db-01.example.com".to_owned(),
         ..Default::default()
     });
     eprintln!("Result: {res}");
