@@ -170,6 +170,25 @@ struct AuthentikAccessRequestView: View {
                         .padding(.vertical, 10)
                 }
             }
+            if let agent = request.caller?.aiAgent {
+                divider
+                GridRow {
+                    label("AI agent")
+                    HStack(spacing: 8) {
+                        Label(agent.name, systemImage: "sparkles")
+                            .labelStyle(AgentLabelStyle())
+                            .help(agent.session.map { "Session \($0)" } ?? agent.name)
+                        // Something named like the agent, but not signed by its vendor.
+                        if agent.vendorSigned == false {
+                            TrustBadge(badge: SignatureBadge(
+                                label: "Not signed by its vendor",
+                                level: .warning,
+                                detail: "\(agent.name) is signed by its vendor, this process isn't"
+                            ))
+                        }
+                    }
+                }
+            }
             if !request.username.isEmpty {
                 divider
                 GridRow {
@@ -275,6 +294,16 @@ struct AuthentikAccessRequestView: View {
 }
 
 // MARK: - Helpers
+
+/// An orange icon before the text, so a request from an AI agent stands out.
+private struct AgentLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.foregroundStyle(.orange)
+            configuration.title
+        }
+    }
+}
 
 /// Liquid Glass on macOS 26+, the solid card before that.
 private struct CardBackground: ViewModifier {

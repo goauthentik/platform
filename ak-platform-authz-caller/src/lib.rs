@@ -15,6 +15,9 @@ use std::{os::fd::OwnedFd, sync::Arc};
 use serde::Serialize;
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+pub use crate::ai_agent::{AiAgent, AiAgentEvidence};
+
+mod ai_agent;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -137,6 +140,8 @@ pub struct Caller {
     /// The chain's real parent exited and the session root adopted it, e.g.
     /// a background job of a closed shell (macOS only).
     pub detached: bool,
+    /// The AI coding agent the request runs under, if any.
+    pub ai_agent: Option<AiAgent>,
 }
 
 impl Caller {
@@ -252,6 +257,12 @@ impl Caller {
         if caller.unverified.is_none() && !peer_is_current(peer) {
             caller.unverified = Some(PEER_CHANGED.into());
         }
+        let env = caller
+            .chain
+            .first()
+            .map(|p| environ(&mut sys, Pid::from_u32(p.pid)))
+            .unwrap_or_default();
+        caller.ai_agent = ai_agent::detect(&caller.chain, &|name| ai_agent::env_var(&env, name));
         caller.app = find_app(&caller.chain);
         if let Some(app) = &caller.app {
             let end = caller.chain.iter().position(|p| p.pid == app.pid);
@@ -455,6 +466,16 @@ fn refresh(sys: &mut System, pid: Pid) -> Option<&Process> {
         .with_user(UpdateKind::OnlyIfNotSet);
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, kind);
     sys.process(pid)
+}
+
+/// The environment of `pid`, which agents mark the commands they run with. Only
+/// readable for the user's own processes.
+fn environ(sys: &mut System, pid: Pid) -> Vec<std::ffi::OsString> {
+    let kind = ProcessRefreshKind::nothing().with_environ(UpdateKind::OnlyIfNotSet);
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, kind);
+    sys.process(pid)
+        .map(|p| p.environ().to_vec())
+        .unwrap_or_default()
 }
 
 /// The outermost `.app` bundle an executable lives in (helpers are nested in
