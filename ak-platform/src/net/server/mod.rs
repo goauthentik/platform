@@ -23,7 +23,6 @@ use widestring::{U16CStr, u16cstr};
 use crate::string::PlatformString;
 
 pub mod creds;
-pub mod proc_info;
 
 pub enum SocketPermMode {
     Owner,

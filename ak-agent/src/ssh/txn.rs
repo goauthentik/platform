@@ -6,7 +6,7 @@ use ak_platform::{
 };
 use ak_platform_authz::{AuthorizeAction, Operation};
 use authentik_client::apis::endpoints_api::endpoints_agents_connectors_auth_fed_create;
-use eyre::{Result, WrapErr, bail};
+use eyre::{OptionExt as _, Result, WrapErr, bail};
 use serde::Deserialize;
 use ssh_agent_lib::agent::Session;
 use ssh_key::{Certificate, PrivateKey, public::KeyData};
@@ -216,14 +216,18 @@ impl SSHAgentTransaction {
 
         let result = AuthorizeAction::build(Operation::SshLogin)
             .with_message(move |c| {
-                let cmd = c.clone().proc_info()?.parent_cmdline()?;
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(PlatformString::new()
                     .with_darwin(format!("authorize access device '{hk1}' in '{cmd}'"))
                     .with_windows(format!("'{hk1}' is attempting to access '{cmd}'"))
                     .with_linux(format!("'{hk1}' is attempting to access '{cmd}'")))
             })
             .with_uid(move |c| {
-                let pid = c.clone().proc_info()?.unique_process_id()?;
+                let pid = c
+                    .unique_process_id()
+                    .ok_or_eyre("caller has no parent process")?;
                 Ok(format!("{hk2}:{pid}"))
             })
             .with_target("SSH", host_key_str)

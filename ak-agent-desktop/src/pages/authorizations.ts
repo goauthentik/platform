@@ -1,9 +1,18 @@
-import { AuthOutcome, AuthRecord, type profile, recentAuthorizations } from "../bridge.js";
+import {
+    AuthOutcome,
+    AuthRecord,
+    CallerProcess,
+    CodeSignature,
+    type profile,
+    recentAuthorizations,
+} from "../bridge.js";
 import "../elements/profile-setup.js";
 
 import { renewalStatus, STATUS_LABELS } from "./profile-status.js";
 
 import { SessionUser } from "@goauthentik/api";
+
+import { platform } from "@tauri-apps/plugin-os";
 
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
@@ -17,6 +26,17 @@ const LABELS: Record<AuthOutcome, string> = {
 /** Executable name of a command line, e.g. `claude` for `/usr/local/bin/claude --resume`. */
 function exeName(cmdline: string): string {
     return cmdline.split(" ")[0].split(/[/\\]/).pop() || cmdline;
+}
+
+/** Only macOS and Windows report code signatures. */
+const SIGNATURES = ["macos", "windows"].includes(platform());
+
+function signatureLabel(sig: CodeSignature | null): { label: string; cls: string } | null {
+    if (!sig) return SIGNATURES ? { label: "Unsigned", cls: "unsigned" } : null;
+
+    if (!sig.valid) return { label: "Invalid signature", cls: "denied" };
+
+    return { label: "Signed", cls: "allowed" };
 }
 
 function hostOf(url: string): string {
@@ -159,19 +179,64 @@ export class Authorizations extends LitElement {
             padding: 0;
         }
         li {
-            display: grid;
-            grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, 1fr) auto;
-            align-items: center;
-            gap: var(--ak-global--spacer--md);
-            padding: var(--ak-global--spacer--sm) var(--ak-global--spacer--lg);
             border-bottom: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
             user-select: text;
         }
         li:last-child {
             border-bottom: none;
         }
-        li:hover {
+        summary {
+            display: grid;
+            grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, 1fr) auto;
+            align-items: center;
+            gap: var(--ak-global--spacer--md);
+            padding: var(--ak-global--spacer--sm) var(--ak-global--spacer--lg);
+            list-style: none;
+            cursor: pointer;
+        }
+        summary::-webkit-details-marker {
+            display: none;
+        }
+        summary:hover,
+        details[open] summary {
             background: var(--ak-global--color--surface--muted);
+        }
+        .app {
+            display: flex;
+            align-items: center;
+            gap: var(--ak-global--spacer--sm);
+        }
+        .app img {
+            width: 24px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+        .unsigned,
+        .warning {
+            --badge: var(--ak-global--color--warning--deep);
+        }
+        .details {
+            padding: var(--ak-global--spacer--sm) var(--ak-global--spacer--lg)
+                var(--ak-global--spacer--md);
+        }
+        .notice {
+            margin: 0 0 var(--ak-global--spacer--sm);
+            color: var(--ak-global--color--warning--deep);
+        }
+        .chain {
+            border-left: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
+        }
+        .process {
+            padding: var(--ak-global--spacer--xs) var(--ak-global--spacer--md);
+        }
+        .process-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: var(--ak-global--spacer--sm);
+        }
+        .process .meta code {
+            user-select: all;
         }
         .primary {
             overflow: hidden;
@@ -275,22 +340,98 @@ export class Authorizations extends LitElement {
         </div>`;
     }
 
+    private _signature(sig: CodeSignature | null) {
+        const s = signatureLabel(sig);
+
+        if (!s) return nothing;
+
+        const title = [sig?.signer, sig?.teamId && `Team ${sig.teamId}`, sig?.identifier]
+            .filter(Boolean)
+            .join("\n");
+
+        return html`<span class="badge ${s.cls}" title=${title}>${s.label}</span>`;
+    }
+
+    private _process(p: CallerProcess) {
+        return html`<div class="process">
+            <div class="process-head">
+                <strong>${p.name}</strong>
+                <span class="meta">PID ${p.pid}${p.user ? ` · ${p.user}` : ""}</span>
+                ${this._signature(p.signature)}
+            </div>
+            ${p.signature?.signer ? html`<div class="meta">${p.signature.signer}</div>` : nothing}
+            <div class="meta" title=${p.cmdline}><code>${p.cmdline || p.exe}</code></div>
+        </div>`;
+    }
+
+    private _details(r: AuthRecord) {
+        const c = r.caller;
+
+        if (!c) return html`<div class="details meta">No details about the caller.</div>`;
+
+        return html`<div class="details">
+            ${c.unverified ? html`<p class="notice">Unverified: ${c.unverified}.</p>` : nothing}
+            ${
+                c.detached
+                    ? html`<p class="notice">
+                          Started by a process that has since exited, so the app it came from is
+                          unknown.
+                      </p>`
+                    : nothing
+            }
+            ${
+                c.app
+                    ? html`<div class="meta">
+                          ${c.app.bundleId ? html`<code>${c.app.bundleId}</code> · ` : nothing}
+                          <code>${c.app.path}</code>
+                      </div>`
+                    : nothing
+            }
+            <div class="chain">${[...c.chain].reverse().map((p) => this._process(p))}</div>
+        </div>`;
+    }
+
     private _row(r: AuthRecord) {
         const cmdline = r.parentCmdline ?? r.cmdline;
+        const app = r.caller?.app;
+        const appProcess = r.caller?.chain.find((p) => p.pid === app?.pid);
 
         return html`<li>
-            <span>
-                <span class="badge ${r.outcome}">${LABELS[r.outcome]}</span>
-            </span>
-            <div class="primary" title=${r.target}>
-                ${r.action}
-                <div class="meta"><code>${r.target}</code></div>
-            </div>
-            <div class="primary" title=${[r.cmdline, r.parentCmdline].filter(Boolean).join("\n")}>
-                ${cmdline ? exeName(cmdline) : "Unknown process"}
-                <div class="meta">PID ${r.pid}${r.cached ? " · remembered" : ""}</div>
-            </div>
-            <div class="time" title=${r.time.toLocaleString()}>${r.time.toLocaleTimeString()}</div>
+            <details>
+                <summary>
+                    <span>
+                        <span class="badge ${r.outcome}">${LABELS[r.outcome]}</span>
+                    </span>
+                    <div class="primary" title=${r.target}>
+                        ${r.action}
+                        <div class="meta"><code>${r.target}</code></div>
+                    </div>
+                    <div class="app">
+                        ${app?.icon ? html`<img src=${app.icon} alt="" />` : nothing}
+                        <div class="primary">
+                            ${app?.name ?? (cmdline ? exeName(cmdline) : "Unknown process")}
+                            <div class="meta">
+                                PID ${r.pid}${r.cached ? " · remembered" : ""}
+                                ${appProcess ? this._signature(appProcess.signature) : nothing}
+                                ${
+                                    r.caller?.unverified
+                                        ? html`<span class="badge warning">Unverified</span>`
+                                        : nothing
+                                }
+                                ${
+                                    r.caller?.detached
+                                        ? html`<span class="badge warning">Detached</span>`
+                                        : nothing
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <div class="time" title=${r.time.toLocaleString()}>
+                        ${r.time.toLocaleTimeString()}
+                    </div>
+                </summary>
+                ${this._details(r)}
+            </details>
         </li>`;
     }
 

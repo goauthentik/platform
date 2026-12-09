@@ -47,6 +47,8 @@ export class ProfileSetup extends LitElement {
             background: var(--ak-global--color--surface);
             color: var(--ak-global--color--ink);
             font-size: var(--ak-global--font-size--sm);
+            /* Don't inherit the alignment of wherever the button sits. */
+            text-align: start;
         }
         dialog::backdrop {
             background: var(--ak-global--color--scrim--light);
