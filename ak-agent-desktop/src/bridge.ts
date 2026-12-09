@@ -208,6 +208,11 @@ export async function setCustomPrompt(enabled: boolean): Promise<void> {
     return await invoke("set_custom_prompt", { enabled });
 }
 
+/** Shows the authorization prompt as configured, without granting anything. True if approved. */
+export async function testPrompt(): Promise<boolean> {
+    return await invoke<boolean>("test_prompt");
+}
+
 /** Page requested by a deep link, if any. Cleared once taken. */
 export async function takePendingPage(): Promise<string | null> {
     return await invoke<string | null>("take_pending_page");

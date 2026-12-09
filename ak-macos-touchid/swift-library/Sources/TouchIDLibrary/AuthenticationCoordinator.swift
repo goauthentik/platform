@@ -7,12 +7,25 @@ import LocalAuthentication
 // the frontmost app is not reliable.
 private class AuthenticationPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+
+    // Clicking the panel gives it focus, which starts Touch ID if it was waiting for that.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, !isKeyWindow {
+            makeKey()
+        }
+        super.sendEvent(event)
+    }
 }
 
 public class AuthenticationCoordinator: ObservableObject {
     private var currentWindow: NSWindow?
     private var currentCallback: ((Bool, String?) -> Void)?
     private var passwordContext: LAContext?
+    private var context: LAContext?
+    private var reason = ""
+    private var started = false
+    private let state = PromptState()
+    private var keyObserver: NSObjectProtocol?
 
     func showAuthenticationSync(request: AccessRequestModel, callback: @escaping (Bool, String?) -> Void) {
         self.currentCallback = callback
@@ -20,16 +33,17 @@ public class AuthenticationCoordinator: ObservableObject {
     }
 
     private func presentAuthenticationWindow(request: AccessRequestModel) {
+        let context = LAContext()
+        self.context = context
+        self.reason = request.reason
         let authView = AuthenticationView(
             request: request,
+            context: context,
+            state: state,
             // Strong capture keeps the coordinator alive while the window is up;
             // the cycle is broken in handleAuthenticationResult().
-            onResult: { success, error in
-                self.handleAuthenticationResult(success: success, error: error)
-            },
-            onUsePassword: {
-                self.usePassword(reason: request.reason)
-            },
+            onDeny: { self.handleAuthenticationResult(success: false, error: nil) },
+            onUsePassword: { self.usePassword() },
         )
 
         let hostingController = NSHostingController(rootView: authView)
@@ -81,13 +95,65 @@ public class AuthenticationCoordinator: ObservableObject {
         window.orderFrontRegardless()
         window.makeKey()
         currentWindow = window
+        startWhenKey(window)
+    }
+
+    /// Touch ID only starts in a key window, and LAAuthenticationView keeps thinking it's
+    /// hidden if it missed the window becoming key. So evaluation waits for focus, the
+    /// key notification is repeated for the view, and without focus the user is asked
+    /// to click.
+    private func startWhenKey(_ window: NSWindow) {
+        keyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            self?.startAuthentication()
+        }
+        for delay in [0.15, 0.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let window = self?.currentWindow, window.isKeyWindow else { return }
+                NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self, !self.started, self.currentCallback != nil else { return }
+            self.state.needsClick = true
+        }
+        startAuthentication()
+    }
+
+    private func startAuthentication() {
+        guard !started, currentWindow?.isKeyWindow == true, let context else { return }
+        started = true
+        state.needsClick = false
+        context.localizedCancelTitle = "Deny"
+        context.evaluatePolicy(
+            .deviceOwnerAuthenticationWithBiometricsOrCompanion,
+            localizedReason: reason.isEmpty ? " " : reason
+        ) { ok, err in
+            switch (err as? LAError)?.code {
+            case nil:
+                self.handleAuthenticationResult(success: ok, error: nil)
+            // Our own invalidate() in usePassword(); the password prompt reports the result.
+            case .appCancel:
+                return
+            // Touch ID can't be used right now (e.g. lid closed), fall back like the system dialog.
+            case .biometryNotAvailable, .biometryNotEnrolled, .biometryLockout, .userFallback:
+                self.usePassword()
+            default:
+                self.handleAuthenticationResult(success: false, error: err?.localizedDescription)
+            }
+        }
     }
 
     /// Hands over to the system dialog, which offers the account password (and
     /// Touch ID again). We never see the password ourselves.
-    private func usePassword(reason: String) {
+    private func usePassword() {
         DispatchQueue.main.async {
             guard self.currentCallback != nil, self.passwordContext == nil else { return }
+            self.context?.invalidate()
+            let reason = self.reason
             // Our panel sits above normal windows and would cover the system dialog.
             self.currentWindow?.orderOut(nil)
             let context = LAContext()
@@ -109,6 +175,13 @@ public class AuthenticationCoordinator: ObservableObject {
             callback(success, error)
             self.passwordContext?.invalidate()
             self.passwordContext = nil
+            // An authenticated context left open stalls Touch ID in the next prompt.
+            self.context?.invalidate()
+            self.context = nil
+            if let observer = self.keyObserver {
+                NotificationCenter.default.removeObserver(observer)
+                self.keyObserver = nil
+            }
             self.currentWindow?.orderOut(nil)
             self.currentWindow?.contentViewController = nil
             self.currentWindow = nil

@@ -17,3 +17,6 @@ tokio = { workspace = true }
 
 [build-dependencies]
 swift-bridge-build = "0.1"
+
+[lints]
+workspace = true

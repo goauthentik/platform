@@ -531,6 +531,7 @@ dependencies = [
  "apple-localauthentication",
  "eyre",
  "serde",
+ "serde_json",
  "tokio",
  "tonic",
  "tracing",

@@ -16,6 +16,9 @@ struct AccessRequestModel {
     var profileAvatar: Image? = nil
 
     var reason: String = ""
+    /// Command line of what the user ran, e.g. `git push`.
+    var command: String = ""
+    var caller: CallerInfo? = nil
 
     var initials: String {
         let parts = profileName.split(separator: " ").prefix(2)
@@ -33,11 +36,13 @@ struct AccessRequestModel {
 struct AuthentikAccessRequestView: View {
     var request = AccessRequestModel()
     var authz: LocalAuthenticationView?
+    /// Touch ID waits for the panel to get focus.
+    var needsClick = false
     var onDeny: () -> Void = {}
     var onUsePassword: () -> Void = {}
 
-    @State private var approveAll = false
     @State private var expanded = false
+    @State private var showChain = false
 
     private let cardBackground = Color(light: 0xF4F2EC, dark: 0x2A2928)
     private let surface = Color(light: 0xFFFFFF, dark: 0x363533)
@@ -57,7 +62,9 @@ struct AuthentikAccessRequestView: View {
                 .padding(.bottom, 22)
 
             subtitle
-                .padding(.bottom, 18)
+                .padding(.bottom, 14)
+
+            callerDetails
 
             if request.hasProfileData {
                 profileCard
@@ -153,6 +160,58 @@ struct AuthentikAccessRequestView: View {
         .font(.system(size: 14))
         .foregroundStyle(bodyText)
         .multilineTextAlignment(.center)
+    }
+
+    // MARK: Caller
+
+    @ViewBuilder
+    private var callerDetails: some View {
+        if let caller = request.caller {
+            VStack(alignment: .leading, spacing: 8) {
+                if let process = caller.appProcess {
+                    HStack(spacing: 6) {
+                        Text(caller.app?.name ?? process.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(bodyText)
+                            .lineLimit(1)
+                        TrustBadge(badge: .of(process.signature))
+                        Spacer(minLength: 0)
+                    }
+                }
+                ForEach(caller.warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !request.command.isEmpty {
+                    HStack(spacing: 8) {
+                        Text("Command")
+                            .foregroundStyle(mutedText)
+                        Text(request.command)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(bodyText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                            .help(request.command)
+                    }
+                    .font(.system(size: 12.5))
+                }
+                Button {
+                    showChain.toggle()
+                } label: {
+                    Label("Process chain (\(caller.chain.count))", systemImage: "list.bullet.indent")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.link)
+                .popover(isPresented: $showChain, arrowEdge: .bottom) {
+                    ProcessChainView(chain: caller.chain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 16)
+        }
     }
 
     // MARK: Profile card
@@ -264,6 +323,12 @@ struct AuthentikAccessRequestView: View {
                 .controlSize(.large)
 
             Spacer()
+
+            if needsClick {
+                Text("Click here to use Touch ID")
+                    .font(.system(size: 12))
+                    .foregroundStyle(mutedText)
+            }
 
             authz
                 .frame(width: LocalAuthenticationView.size, height: LocalAuthenticationView.size)

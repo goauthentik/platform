@@ -44,6 +44,11 @@ private func accessRequestModel(from req: AccessRequestFfi) -> AccessRequestMode
     model.profileUsername = req.profile_username.toString()
     model.profileGroups = req.profile_groups.toString()
     model.reason = req.reason.toString()
+    model.command = req.command.toString()
+    let callerJson = req.caller_json.toString()
+    if !callerJson.isEmpty {
+        model.caller = try? JSONDecoder().decode(CallerInfo.self, from: Data(callerJson.utf8))
+    }
 
     // NSWorkspace resolves the icon like Finder does, including asset catalogs.
     let bundlePath = req.app_bundle_path.toString()

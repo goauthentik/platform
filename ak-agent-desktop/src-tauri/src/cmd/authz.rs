@@ -1,5 +1,9 @@
 use ak_agent::{Agent, config::Settings};
-use ak_platform_authz::AuthRecord;
+use ak_platform::string::PlatformString;
+use ak_platform_authz::{
+    AuthRecord, Caller, Operation,
+    sys::{self, AuthorizationRequest},
+};
 
 use super::Result;
 
@@ -34,4 +38,31 @@ pub async fn set_custom_prompt(enabled: bool, state: tauri::State<'_, Agent>) ->
     // Off is the default, so it's left unset rather than written.
     state.cfg.write().await.settings.authorization.custom_prompt = enabled.then_some(true);
     state.cfg.save().await.map_err(|e| e.to_string())
+}
+
+/// Shows the authorization prompt as configured, without granting anything. True if approved.
+#[tauri::command]
+pub async fn test_prompt(state: tauri::State<'_, Agent>) -> Result<bool> {
+    let custom_prompt = state
+        .cfg
+        .read()
+        .await
+        .settings
+        .effective()
+        .authorization
+        .custom_prompt
+        .unwrap_or(false);
+    // This app is the caller, so the prompt shows it like any other.
+    let caller = tokio::task::spawn_blocking(|| Caller::from_pid(std::process::id()))
+        .await
+        .map_err(|e| e.to_string())?;
+    sys::prompt(AuthorizationRequest {
+        operation: Operation::Authorize,
+        msg: PlatformString::new_with_default("show a test authorization prompt"),
+        caller,
+        profile: None,
+        custom_prompt,
+    })
+    .await
+    .map_err(|e| e.to_string())
 }

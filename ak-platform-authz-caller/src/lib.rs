@@ -37,6 +37,25 @@ const SESSION_ROOTS: &[&str] = &[
     "wininit.exe",
 ];
 
+/// Interactive shells, by process name; see [`Caller::user_command`].
+const SHELLS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "tcsh",
+    "csh",
+    "nu",
+    "elvish",
+    "xonsh",
+    "pwsh",
+    "pwsh.exe",
+    "powershell.exe",
+    "cmd.exe",
+];
+
 /// The process on the other end of a socket, pinned as precisely as the
 /// platform allows.
 #[derive(Clone, Debug, Default)]
@@ -137,6 +156,18 @@ impl Caller {
         let p = self.parent()?;
         let argv0 = p.cmdline.split(' ').next()?;
         Some(format!("{}:{argv0}", p.exe.as_ref()?.to_string_lossy()))
+    }
+
+    /// What the user ran to cause the request, e.g. `git` for a `git push` that runs `ssh`:
+    /// the process right below the outermost shell, or the peer if there's no shell.
+    pub fn user_command(&self) -> Option<&CallerProcess> {
+        let shell = self.chain.iter().rposition(|p| {
+            SHELLS.contains(&p.name.trim_start_matches('-').to_lowercase().as_str())
+        });
+        match shell {
+            Some(i) if i > 0 => self.chain.get(i - 1),
+            _ => self.chain.first(),
+        }
     }
 
     /// Blocking: reads the process table and checks code signatures.
@@ -500,6 +531,40 @@ mod tests {
             Some(unsafe { libc::geteuid() }.to_string().as_str())
         );
         assert!(me.user.as_deref().is_some_and(|u| !u.is_empty()));
+    }
+
+    #[test]
+    fn user_command_is_below_the_outermost_shell() {
+        let caller = |names: &[&str]| Caller {
+            chain: names
+                .iter()
+                .zip(1..)
+                .map(|(name, pid)| CallerProcess {
+                    pid,
+                    name: (*name).to_owned(),
+                    exe: None,
+                    cmdline: String::new(),
+                    signature: None,
+                    user_id: None,
+                    user: None,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let command = |names: &[&str]| caller(names).user_command().map(|p| p.name.clone());
+        let git = Some("git".to_owned());
+        assert_eq!(command(&["ssh", "git", "-zsh", "login", "iTerm2"]), git);
+        // A script run from the shell is what the user ran, not the shell inside it.
+        assert_eq!(
+            command(&["ssh", "bash", "deploy", "zsh", "Terminal"]),
+            Some("deploy".to_owned())
+        );
+        assert_eq!(
+            command(&["ssh", "Code Helper", "Electron"]),
+            Some("ssh".to_owned())
+        );
+        assert_eq!(command(&["zsh", "iTerm2"]), Some("zsh".to_owned()));
+        assert_eq!(command(&[]), None);
     }
 
     #[test]

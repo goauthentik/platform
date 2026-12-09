@@ -13,6 +13,8 @@ mod ffi {
         profile_avatar_path: String,
         badge_icon_path: String,
         reason: String,
+        command: String,
+        caller_json: String,
     }
 
     extern "Swift" {
@@ -33,6 +35,11 @@ pub struct AccessRequest {
     pub profile_groups: String,
     pub profile_avatar: Option<Vec<u8>>,
     pub reason: String,
+    /// Command line of what the user ran, e.g. `git push`.
+    pub command: String,
+    /// `ak_platform_authz_caller::Caller` as JSON: the process chain, signatures and
+    /// warnings. Empty to show none.
+    pub caller_json: String,
 }
 
 impl Default for AccessRequest {
@@ -48,6 +55,8 @@ impl Default for AccessRequest {
             profile_groups: String::new(),
             profile_avatar: None,
             reason: String::new(),
+            command: String::new(),
+            caller_json: String::new(),
         }
     }
 }
@@ -73,6 +82,8 @@ pub fn authenticate_with_touchid(req: AccessRequest) -> bool {
         profile_avatar_path: avatar_temp.path(),
         badge_icon_path: badge_temp.path(),
         reason: req.reason,
+        command: req.command,
+        caller_json: req.caller_json,
     })
 }
 

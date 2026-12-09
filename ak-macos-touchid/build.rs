@@ -1,109 +1,100 @@
-use std::{path::PathBuf, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
+// Nothing may be written inside this crate on a no-op build: `tauri dev` watches it and
+// rebuilds on any change, and cargo would rerun this script. So SwiftPM builds into
+// OUT_DIR, and the generated bridge code is only copied into the Swift sources (where
+// SwiftPM needs it) when it changed.
 fn main() {
-    let bridge_files = vec!["src/lib.rs"];
-    swift_bridge_build::parse_bridges(bridge_files)
-        .write_all_concatenated(swift_bridge_out_dir(), "touchid-lib");
+    println!("cargo:rerun-if-changed=src/lib.rs");
+    println!("cargo:rerun-if-changed=swift-library/Package.swift");
+    println!("cargo:rerun-if-changed=swift-library/Sources");
 
-    // 2. Compile Swift library
-    compile_swift();
+    let bridge_dir = out_dir().join("bridge");
+    swift_bridge_build::parse_bridges(vec!["src/lib.rs"])
+        .write_all_concatenated(&bridge_dir, "touchid-lib");
+    sync_dir(&bridge_dir, &swift_source_dir().join("generated"));
 
-    // 3. Link to Swift library
+    let scratch = out_dir().join("swift");
+    compile_swift(&scratch);
+
     println!("cargo:rustc-link-lib=static=TouchIDLibrary");
     println!(
         "cargo:rustc-link-search={}",
-        swift_library_static_lib_dir().to_str().unwrap()
+        scratch
+            .join(if is_release_build() { "release" } else { "debug" })
+            .display()
     );
 
-    // This fix is for macOS only
-    #[cfg(target_os = "macos")]
-    {
-        // Without this we will get warnings about not being able to find dynamic libraries, and then
-        // we won't be able to compile since the Swift static libraries depend on them:
-        // For example:
-        // ld: warning: Could not find or use auto-linked library 'swiftCompatibility51'
-        // ld: warning: Could not find or use auto-linked library 'swiftCompatibility50'
-        // ld: warning: Could not find or use auto-linked library 'swiftCompatibilityDynamicReplacements'
-        // ld: warning: Could not find or use auto-linked library 'swiftCompatibilityConcurrency'
-        let xcode_path = if let Ok(output) = std::process::Command::new("xcode-select")
-            .arg("--print-path")
-            .output()
-        {
-            String::from_utf8(output.stdout.as_slice().into())
-                .unwrap()
-                .trim()
-                .to_string()
-        } else {
-            "/Applications/Xcode.app/Contents/Developer".to_string()
-        };
-        println!(
-            "cargo:rustc-link-search={}/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/",
-            xcode_path
-        );
-        println!("cargo:rustc-link-search=/usr/lib/swift");
-    }
+    // The Swift static libraries auto-link the Swift runtime's compatibility libraries
+    // (swiftCompatibility51 etc.), which are only found with these search paths.
+    let xcode_path = Command::new("xcode-select")
+        .arg("--print-path")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|p| p.trim().to_owned())
+        .unwrap_or_else(|| "/Applications/Xcode.app/Contents/Developer".to_owned());
+    println!(
+        "cargo:rustc-link-search={xcode_path}/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/"
+    );
+    println!("cargo:rustc-link-search=/usr/lib/swift");
 }
 
-fn compile_swift() {
-    let swift_package_dir = manifest_dir().join("swift-library");
-
+fn compile_swift(scratch: &Path) {
     let mut cmd = Command::new("swift");
-
-    cmd.current_dir(swift_package_dir).arg("build").args([
-        "-Xswiftc",
-        "-import-objc-header",
-        "-Xswiftc",
-        swift_source_dir()
-            .join("bridging-header.h")
-            .to_str()
-            .unwrap(),
-    ]);
-
+    cmd.current_dir(manifest_dir().join("swift-library"))
+        .arg("build")
+        .arg("--scratch-path")
+        .arg(scratch)
+        .args(["-Xswiftc", "-import-objc-header", "-Xswiftc"])
+        .arg(swift_source_dir().join("bridging-header.h"));
     if is_release_build() {
         cmd.args(["-c", "release"]);
     }
 
-    let exit_status = cmd.spawn().unwrap().wait_with_output().unwrap();
-
-    if !exit_status.status.success() {
+    let output = cmd.output().expect("failed to run swift build");
+    if !output.status.success() {
         panic!(
-            r#"
-Stderr: {}
-Stdout: {}
-"#,
-            String::from_utf8(exit_status.stderr).unwrap(),
-            String::from_utf8(exit_status.stdout).unwrap(),
-        )
+            "swift build failed\nStderr: {}\nStdout: {}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout),
+        );
     }
 }
 
-fn swift_bridge_out_dir() -> PathBuf {
-    generated_code_dir()
+/// Copies `from` into `to`, leaving files whose content didn't change untouched.
+fn sync_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("failed to create generated dir");
+    for entry in fs::read_dir(from).expect("failed to read generated bridge code") {
+        let entry = entry.expect("failed to read generated bridge code");
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        if src.is_dir() {
+            sync_dir(&src, &dst);
+            continue;
+        }
+        let content = fs::read(&src).expect("failed to read generated bridge code");
+        if fs::read(&dst).ok().as_ref() != Some(&content) {
+            fs::write(&dst, content).expect("failed to write generated bridge code");
+        }
+    }
+}
+
+fn out_dir() -> PathBuf {
+    PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"))
 }
 
 fn manifest_dir() -> PathBuf {
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    PathBuf::from(manifest_dir)
+    PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"))
 }
 
 fn is_release_build() -> bool {
-    std::env::var("PROFILE").unwrap() == "release"
+    std::env::var("PROFILE").is_ok_and(|p| p == "release")
 }
 
 fn swift_source_dir() -> PathBuf {
     manifest_dir().join("swift-library/Sources/TouchIDLibrary")
-}
-
-fn generated_code_dir() -> PathBuf {
-    swift_source_dir().join("generated")
-}
-
-fn swift_library_static_lib_dir() -> PathBuf {
-    let debug_or_release = if is_release_build() {
-        "release"
-    } else {
-        "debug"
-    };
-
-    manifest_dir().join(format!("swift-library/.build/{}", debug_or_release))
 }

@@ -32,6 +32,8 @@ async fn main() -> Result<()> {
         .with_uid(|_| Ok("static".to_string()))
         .with_success_timeout(Duration::from_hours(1))
         .with_denied_timeout(Duration::from_mins(5))
+        // authentik's own prompt instead of the system dialog (macOS).
+        .with_custom_prompt(std::env::var_os("AK_CUSTOM_PROMPT").is_some())
         .prompt(creds)
         .await;
     eprintln!("Authz result: {res:?}");

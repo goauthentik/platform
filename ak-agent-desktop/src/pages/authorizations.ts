@@ -3,11 +3,8 @@ import {
     AuthRecord,
     CallerProcess,
     CodeSignature,
-    getPromptSettings,
     type profile,
-    PromptSettings,
     recentAuthorizations,
-    setCustomPrompt,
 } from "../bridge.js";
 import "../elements/profile-setup.js";
 
@@ -269,19 +266,6 @@ export class Authorizations extends LitElement {
             text-align: center;
             color: var(--ak-global--color--ink--muted);
         }
-        .setting {
-            display: flex;
-            align-items: flex-start;
-            gap: var(--ak-global--spacer--sm);
-            padding: var(--ak-global--spacer--md) var(--ak-global--spacer--lg);
-            cursor: pointer;
-        }
-        .setting input {
-            margin: 0.2em 0 0;
-        }
-        .setting .hint {
-            margin-top: 0;
-        }
     `;
 
     @property({ attribute: false })
@@ -293,45 +277,9 @@ export class Authorizations extends LitElement {
     @state()
     private records?: AuthRecord[];
 
-    /** Only loaded on macOS, the only platform with a custom prompt. */
-    @state()
-    private prompt?: PromptSettings;
-
     private _refresh = async () => {
         this.records = await recentAuthorizations();
-
-        if (platform() === "macos") this.prompt = await getPromptSettings();
     };
-
-    private async _toggleCustomPrompt(ev: Event) {
-        await setCustomPrompt((ev.target as HTMLInputElement).checked);
-        this.prompt = await getPromptSettings();
-    }
-
-    private _promptSettings() {
-        const p = this.prompt;
-
-        if (!p) return nothing;
-
-        return html`<div class="card">
-            <div class="card-title"><h2>Prompt</h2></div>
-            <label class="setting">
-                <input
-                    type="checkbox"
-                    .checked=${p.customPrompt}
-                    ?disabled=${p.locked}
-                    @change=${this._toggleCustomPrompt}
-                />
-                <div>
-                    Use authentik's prompt (preview)
-                    <p class="hint">
-                        Shows the requesting app and its icon instead of the system Touch ID
-                        dialog.${p.locked ? " This setting is managed by your administrator." : ""}
-                    </p>
-                </div>
-            </label>
-        </div>`;
-    }
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback();
@@ -509,7 +457,6 @@ export class Authorizations extends LitElement {
                         : html`<div class="empty">No authorizations yet.</div>`
                 }
             </div>
-            ${this._promptSettings()}
         `;
     }
 }

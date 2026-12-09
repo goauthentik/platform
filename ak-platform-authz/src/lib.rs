@@ -58,6 +58,9 @@ const HISTORY_SIZE: usize = 100;
 
 static HISTORY: Mutex<VecDeque<AuthRecord>> = Mutex::new(VecDeque::new());
 
+/// Held while a prompt is shown.
+static PROMPTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AuthOutcome {
@@ -137,9 +140,13 @@ impl AuthorizeAction {
             .clone();
         tracing::Span::current().record("uid", &uid);
         tracing::trace!(uid, "Checking if we need to authorize");
-        if let Some(success) = self.cached_answer(&uid)? {
-            tracing::trace!(cached = success, "Valid last result in cache");
-            self.record(&creds, &caller, success.into(), true);
+        if let Some(success) = self.answer_from_cache(&creds, &caller, &uid)? {
+            return Ok(success);
+        }
+        // One prompt at a time: two at once cover each other and cancel each other's Touch
+        // ID. The prompt we waited for may have answered this request too.
+        let _prompting = PROMPTING.lock().await;
+        if let Some(success) = self.answer_from_cache(&creds, &caller, &uid)? {
             return Ok(success);
         }
         let msg = (self.message)(&caller)
@@ -167,6 +174,21 @@ impl AuthorizeAction {
         tracing::trace!(result = res, "Finished authorization");
         self.record(&creds, &caller, res.into(), false);
         Ok(res)
+    }
+
+    /// [`Self::cached_answer`], recorded in the history when there is one.
+    fn answer_from_cache(
+        &self,
+        creds: &ProcCredentials,
+        caller: &Caller,
+        uid: &str,
+    ) -> Result<Option<bool>> {
+        let cached = self.cached_answer(uid)?;
+        if let Some(success) = cached {
+            tracing::trace!(cached = success, "Valid last result in cache");
+            self.record(creds, caller, success.into(), true);
+        }
+        Ok(cached)
     }
 
     /// The still-valid answer an earlier prompt of this operation gave `uid`.
