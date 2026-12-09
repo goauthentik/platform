@@ -74,39 +74,30 @@ struct SignatureBadge {
             return SignatureBadge(label: "Invalid signature", level: .warning, detail: detail)
         }
         // Ad-hoc signatures carry no certificate.
-        guard let signer = sig.signer else {
+        guard sig.signer != nil else {
             return SignatureBadge(label: "Ad-hoc signed", level: .neutral, detail: detail)
         }
-        // Apple's own code is signed without a team.
-        guard let team = sig.teamId else {
-            return SignatureBadge(label: "Apple", level: .trusted, detail: detail)
-        }
-        return SignatureBadge(label: organization(of: signer) ?? team, level: .trusted, detail: detail)
-    }
-
-    /// `Microsoft Corporation` from `Developer ID Application: Microsoft Corporation (UBF8T346G9)`.
-    private static func organization(of signer: String) -> String? {
-        guard let colon = signer.range(of: ": ") else { return nil }
-        var org = signer[colon.upperBound...]
-        if let paren = org.range(of: " (", options: .backwards) {
-            org = org[..<paren.lowerBound]
-        }
-        return org.isEmpty ? nil : String(org)
+        // Who signed it is in the tooltip; at a glance only signed or not matters.
+        return SignatureBadge(label: "Signed", level: .trusted, detail: detail)
     }
 }
 
+/// A coloured seal and a word, with the signer in the tooltip. The colour is only on the
+/// icon: tinted text on a tinted background is hard to read, above all in a popover.
 struct TrustBadge: View {
     var badge: SignatureBadge
 
     var body: some View {
-        Label(badge.label, systemImage: icon)
-            .font(.system(size: 11, weight: .semibold))
-            .lineLimit(1)
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(color.opacity(0.14)))
-            .help(badge.detail)
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .foregroundStyle(color)
+            Text(badge.label)
+                .foregroundStyle(badge.level == .warning ? .primary : .secondary)
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .lineLimit(1)
+        .help(badge.detail)
+        .accessibilityElement(children: .combine)
     }
 
     private var icon: String {

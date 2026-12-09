@@ -143,8 +143,10 @@ struct AuthentikAccessRequestView: View {
     // MARK: Details
 
     private var details: some View {
-        VStack(spacing: 0) {
-            row("Application") {
+        // A grid sizes the label column to its widest label.
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
+            GridRow {
+                label("Application")
                 HStack(spacing: 8) {
                     Text(request.caller?.app?.name ?? request.requestingApp)
                         .lineLimit(1)
@@ -155,18 +157,23 @@ struct AuthentikAccessRequestView: View {
             }
             if !request.command.isEmpty {
                 divider
-                row("Command") {
+                // Long commands wrap rather than hide their middle; the label stays on
+                // the first line.
+                GridRow(alignment: .firstTextBaseline) {
+                    label("Command")
                     Text(request.command)
                         .font(.system(size: 11.5, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .lineLimit(6)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .help(request.command)
+                        .padding(.vertical, 10)
                 }
             }
             if !request.username.isEmpty {
                 divider
-                row("authentik user") {
+                GridRow {
+                    label("authentik user")
                     HStack(spacing: 8) {
                         ZStack {
                             Circle().fill(authentikOrange)
@@ -188,10 +195,11 @@ struct AuthentikAccessRequestView: View {
             }
             if let caller = request.caller, !caller.chain.isEmpty {
                 divider
-                Button {
-                    showChain.toggle()
-                } label: {
-                    row("Started by") {
+                GridRow {
+                    label("Started by")
+                    Button {
+                        showChain.toggle()
+                    } label: {
                         HStack(spacing: 8) {
                             Text(caller.chain.reversed().map(\.name).joined(separator: " › "))
                                 .lineLimit(1)
@@ -201,17 +209,20 @@ struct AuthentikAccessRequestView: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.secondary)
                         }
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityHint("Shows every process between the app and the request")
-                .popover(isPresented: $showChain, arrowEdge: .trailing) {
-                    ProcessChainView(chain: caller.chain)
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .accessibilityHint("Shows every process between the app and the request")
+                    .popover(isPresented: $showChain, arrowEdge: .trailing) {
+                        ProcessChainView(chain: caller.chain)
+                    }
                 }
             }
         }
+        .font(.system(size: 12.5))
+        .padding(.horizontal, 12)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(groupFill)
@@ -223,21 +234,16 @@ struct AuthentikAccessRequestView: View {
         .padding(.horizontal, 20)
     }
 
+    /// A row separator; outside a `GridRow` it spans both columns.
     private var divider: some View {
-        Rectangle().fill(separator).frame(height: 0.5).padding(.leading, 12)
+        Rectangle().fill(separator).frame(height: 0.5)
     }
 
-    private func row<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 12) {
-            Text(label)
-                .foregroundStyle(.secondary)
-                .frame(width: 96, alignment: .leading)
-            content()
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .font(.system(size: 12.5))
-        .padding(.horizontal, 12)
-        .frame(minHeight: 36)
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(minHeight: 36)
     }
 
     // MARK: Footer
@@ -254,7 +260,7 @@ struct AuthentikAccessRequestView: View {
                 if needsClick {
                     Text("Click here to\nuse Touch ID")
                 } else {
-                    Text("Touch ID\n") + Text("to allow").foregroundStyle(.secondary)
+                    Text("Touch ID\n\(Text("to allow").foregroundStyle(.secondary))")
                 }
             }
             .font(.system(size: 12))
