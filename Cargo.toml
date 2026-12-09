@@ -150,4 +150,4 @@ windows_exe_info = "0.5.2"
 windows-core = "0.62"
 winreg = { version = "0.56", features = ["serialization-serde"] }
 yaml_serde = "0.10.7"
-zbus = "5"
+zbus = "6"
