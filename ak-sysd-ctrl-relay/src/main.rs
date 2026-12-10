@@ -1,54 +1,78 @@
-//! Elevated relay used by unprivileged callers (the desktop app) to reach
-//! sysd's admin-only CTRL socket for the lifetime of one connection, instead
-//! of running the whole caller elevated. See `ak_platform::net::elevate` for
-//! how each platform gets this binary running with the right privileges and
-//! wires it up to a rendezvous endpoint; this crate is only the "pump bytes
-//! between the rendezvous and the real CTRL socket" half.
+//! Elevated relay that lets an unprivileged caller (the desktop app) reach
+//! sysd's admin-only CTRL socket on Linux and Windows. See
+//! `ak_platform::net::elevate` for how each platform launches it; this crate
+//! only pumps bytes between the rendezvous and the CTRL socket. macOS doesn't
+//! use it: sysd checks the caller's code signature there instead.
 //!
-//! No window/console ever appears for this process: it has no UI of its own
-//! (`windows_subsystem = "windows"` prevents the console-subsystem flash on
-//! Windows), and `pkexec`/`ShellExecuteExW` don't allocate one either.
+//! No window or console ever appears: `windows_subsystem = "windows"` avoids
+//! the console flash, and `pkexec` doesn't allocate a terminal.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use ak_platform::net::client;
-use ak_platform::paths::{SysdSocketID, sysd_socket_path};
-use ak_platform::string::PlatformString;
-use eyre::WrapErr;
-use tokio::io::{AsyncRead, AsyncWrite, copy_bidirectional};
+use ak_platform::{
+    net::{
+        client,
+        elevate::{RELAY_IDLE_TIMEOUT, RELAY_READY},
+    },
+    paths::{SysdSocketID, sysd_socket_path},
+    string::PlatformString,
+};
+use eyre::WrapErr as _;
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(windows)]
 mod windows;
 
-/// Dials sysd's CTRL socket and pumps bytes between it and `rendezvous` until
-/// either side closes. The one place any platform's relay body lives.
-pub async fn relay_to_ctrl<S>(mut rendezvous: S) -> eyre::Result<()>
+/// Dials sysd's CTRL socket, signals [`RELAY_READY`], then pumps bytes until
+/// either side closes or nothing moves for [`RELAY_IDLE_TIMEOUT`].
+pub async fn relay_to_ctrl<S>(rendezvous: S) -> eyre::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    // `client::connect()` wraps the stream in `TokioIo` for tonic's benefit
-    // (hyper's `Read`/`Write`); unwrap it back to the tokio-native stream
-    // `copy_bidirectional` expects.
-    let mut ctrl = client::connect(sysd_socket_path(SysdSocketID::CTRL))
+    // `client::connect()` wraps the stream in `TokioIo` for tonic; unwrap it
+    // back to the tokio-native stream.
+    let ctrl = client::connect(sysd_socket_path(SysdSocketID::CTRL))
         .await
         .wrap_err("failed to connect to sysd CTRL socket")?
         .into_inner();
-    copy_bidirectional(&mut rendezvous, &mut ctrl)
-        .await
-        .wrap_err("relay pump ended")?;
-    Ok(())
+    let (mut caller_rx, mut caller_tx) = tokio::io::split(rendezvous);
+    let (mut ctrl_rx, mut ctrl_tx) = tokio::io::split(ctrl);
+    caller_tx.write_u8(RELAY_READY).await?;
+    caller_tx.flush().await?;
+
+    let mut up = vec![0_u8; 16 * 1024];
+    let mut down = vec![0_u8; 16 * 1024];
+    loop {
+        // Both reads are cancel-safe, so losing the select drops no data.
+        let read = tokio::time::timeout(RELAY_IDLE_TIMEOUT, async {
+            tokio::select! {
+                n = caller_rx.read(&mut up) => (n, true),
+                n = ctrl_rx.read(&mut down) => (n, false),
+            }
+        })
+        .await;
+        let Ok((n, from_caller)) = read else {
+            tracing::info!("idle, exiting");
+            return Ok(());
+        };
+        let n = n.wrap_err("relay read failed")?;
+        if n == 0 {
+            return Ok(());
+        }
+        if from_caller {
+            ctrl_tx.write_all(&up[..n]).await?;
+        } else {
+            caller_tx.write_all(&down[..n]).await?;
+            caller_tx.flush().await?;
+        }
+    }
 }
 
 #[ak_meta::main("ak-sysd-ctrl-relay")]
 async fn main() -> eyre::Result<()> {
-    // Never the stdout logger on Linux: stdout there *is* the rendezvous data
-    // channel. `LogBuilder`'s terminal sink writes to stderr, but pinning the
-    // platform logger keeps that from being one refactor away from corrupting
-    // the stream.
+    // Never log to stdout: on Linux, stdout is the rendezvous.
     ak_platform::log::LogBuilder::new(
         PlatformString::new()
             .with_windows("authentik sysd CTRL relay")
@@ -61,10 +85,8 @@ async fn main() -> eyre::Result<()> {
 
     #[cfg(target_os = "linux")]
     return linux::run().await;
-    #[cfg(target_os = "macos")]
-    return macos::run().await;
     #[cfg(windows)]
     return windows::run().await;
-    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    eyre::bail!("ak-sysd-ctrl-relay is not supported on this platform");
+    #[cfg(not(any(target_os = "linux", windows)))]
+    eyre::bail!("ak-sysd-ctrl-relay is only used on Linux and Windows");
 }

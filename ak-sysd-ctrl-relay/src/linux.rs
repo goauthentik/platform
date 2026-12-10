@@ -4,6 +4,6 @@
 
 use crate::relay_to_ctrl;
 
-pub async fn run() -> eyre::Result<()> {
+pub(crate) async fn run() -> eyre::Result<()> {
     relay_to_ctrl(tokio::io::join(tokio::io::stdin(), tokio::io::stdout())).await
 }

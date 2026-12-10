@@ -1,8 +1,6 @@
 pub mod client;
 pub mod elevate;
 pub mod server;
-#[cfg(target_os = "macos")]
-pub mod xpc;
 #[cfg(windows)]
 mod win_pipe;
 

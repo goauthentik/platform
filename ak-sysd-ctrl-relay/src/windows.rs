@@ -9,7 +9,7 @@ use crate::relay_to_ctrl;
 use eyre::WrapErr;
 use tokio::net::windows::named_pipe::ClientOptions;
 
-pub async fn run() -> eyre::Result<()> {
+pub(crate) async fn run() -> eyre::Result<()> {
     let pipe_name = std::env::args()
         .nth(1)
         .ok_or_else(|| eyre::eyre!("missing rendezvous pipe name argument"))?;

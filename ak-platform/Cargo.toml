@@ -55,12 +55,9 @@ serde_with = "3.21.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 oslog = "0.2.0"
-# Used by `net::elevate::macos` / `net::xpc` to call `SMAppService` and to
-# talk raw XPC — no maintained high-level binding exists for either, so both
-# go through objc2's `msg_send!`/blocks directly.
-objc2 = "0.6"
-objc2-foundation = "0.3"
-block2 = "0.6"
+# `net::server::admin` checks CTRL peers' code signatures.
+core-foundation = { workspace = true }
+security-framework = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }

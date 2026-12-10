@@ -24,11 +24,15 @@ use widestring::{U16CStr, u16cstr};
 
 use crate::string::PlatformString;
 
+#[cfg(target_os = "macos")]
+mod admin;
 pub mod creds;
 
 pub enum SocketPermMode {
     Owner,
     Everyone,
+    /// Root/SYSTEM and administrators. On macOS the socket is world-connectable
+    /// and each peer is checked on accept instead, see `admin`.
     Admin,
 }
 
@@ -152,8 +156,11 @@ pub async fn listen(path: PlatformString, perm: SocketPermMode) -> Result<Listen
     let mode: libc::mode_t = match perm {
         SocketPermMode::Owner => 0o600,
         SocketPermMode::Everyone => 0o666,
+        SocketPermMode::Admin if cfg!(target_os = "macos") => 0o666,
         SocketPermMode::Admin => 0o660,
     };
+    #[cfg(target_os = "macos")]
+    let admin_only = matches!(perm, SocketPermMode::Admin);
     #[cfg(not(any(unix, windows)))]
     let _ = perm;
 
@@ -217,6 +224,19 @@ pub async fn listen(path: PlatformString, perm: SocketPermMode) -> Result<Listen
                         #[cfg(windows)]
                         system: std::sync::Arc::default(),
                     };
+                    #[cfg(target_os = "macos")]
+                    if admin_only {
+                        use tonic::transport::server::Connected as _;
+                        let peer = stream.connect_info();
+                        let pid = peer.pid();
+                        let admitted = tokio::task::spawn_blocking(move || admin::admit(&peer))
+                            .await
+                            .unwrap_or(false);
+                        if !admitted {
+                            tracing::warn!(pid, path = path_str, "rejected non-admin peer");
+                            continue;
+                        }
+                    }
                     if tx.send(Ok(stream)).await.is_err() {
                         break;
                     }
@@ -290,6 +310,28 @@ mod tests {
         let _listener = listen(ps(path), SocketPermMode::Everyone).await.unwrap();
         let mode = std::fs::metadata(path).unwrap().mode() & 0o777;
         assert_eq!(mode, 0o666);
+    }
+
+    /// An unsigned non-root peer gets disconnected without being handed out.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn admin_rejects_unsigned_peer() {
+        use tokio::io::AsyncReadExt as _;
+        use tokio_stream::StreamExt as _;
+        if crate::net::server::creds::ProcCredentials::current().is_privileged() {
+            return;
+        }
+        let path = "/tmp/ak-test-net-admin-gate.sock";
+        let mut listener = listen(ps(path), SocketPermMode::Admin).await.unwrap();
+        let mut client = crate::net::client::connect(ps(path))
+            .await
+            .unwrap()
+            .into_inner();
+        let mut buf = [0_u8; 1];
+        assert_eq!(client.read(&mut buf).await.unwrap(), 0);
+        let accepted =
+            tokio::time::timeout(std::time::Duration::from_millis(200), listener.next()).await;
+        assert!(accepted.is_err(), "peer was handed out");
     }
 
     /// The umask is process-wide, so swapping it while binding races any other

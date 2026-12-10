@@ -31,7 +31,7 @@ impl Client {
     /// already be registered/approved — see `net::elevate::macos`).
     pub async fn new_elevated_ctrl() -> Result<Self> {
         let c = crate::net::elevate::elevated_sysd_ctrl_channel().await?;
-        Ok(Client { c })
+        Ok(Self { c })
     }
 
     pub fn new_channel(c: Channel) -> Self {
