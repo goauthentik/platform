@@ -5,8 +5,15 @@
 //! GCPW does too (`CreatePipeForChildProcess`, `gcp_utils.cc`) — because the
 //! child then opens nothing by name, leaving no DACL for a hardened box's
 //! Object Manager namespace to disagree with. See `BROWSER_PRIVILEGE.md`.
+#![expect(unsafe_code, reason = "process, pipe and handle FFI")]
 
-use std::{ffi::c_void, fs::File, mem::size_of, os::windows::io::FromRawHandle, path::Path};
+use std::{
+    ffi::c_void,
+    fs::File,
+    os::windows::io::FromRawHandle as _,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use ak_ee_wcp_wire::{HostCommand, HostReport};
 use windows::{
@@ -34,7 +41,7 @@ use windows::{
 };
 
 use crate::{
-    syscalls::{self, ForegroundControl},
+    syscalls::{self, ForegroundControl as _},
     sysd,
 };
 
@@ -43,7 +50,7 @@ use crate::{
 /// `ak-sysd` validation call only `credprovider` can reach — so, unlike
 /// `HostCommand`/`HostReport`, this stays local rather than living in `wire`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AuthResult {
+pub(crate) enum AuthResult {
     Completed { username: String },
     Cancelled,
     Failed { reason: String },
@@ -53,7 +60,7 @@ pub enum AuthResult {
 /// selected tile's username, prefilled into the sign-in page.
 /// `should_continue` is polled while waiting, so the user backing out of the
 /// tile tears the browser down instead of orphaning it.
-pub trait AuthFlow {
+pub(crate) trait AuthFlow {
     fn run(
         &self,
         login_hint: Option<&str>,
@@ -62,7 +69,7 @@ pub trait AuthFlow {
 
     /// Start the browser host early, before there is anything for it to load.
     ///
-    /// Most of the delay between submit and a visible window is WebView2
+    /// Most of the delay between submit and a visible window is `WebView2`
     /// building an environment, which needs no URL, so tile selection is enough
     /// to start it. No sign-in begins here — `ak-sysd` is not called and no
     /// session exists until [`AuthFlow::run`].
@@ -87,27 +94,40 @@ struct Preloaded {
 }
 
 impl Preloaded {
-    /// A preloaded process can die while waiting — a missing WebView2 runtime
+    /// A preloaded process can die while waiting — a missing `WebView2` runtime
     /// is enough — and reusing its pipes hangs the sign-in until the flow times
     /// out.
     fn alive(&self) -> bool {
-        unsafe { WaitForSingleObject(HANDLE(self.process as *mut c_void), 0) != WAIT_OBJECT_0 }
+        // SAFETY: `process` is a handle this struct owns until `shut_down`.
+        unsafe { WaitForSingleObject(raw_handle(self.process), 0) != WAIT_OBJECT_0 }
     }
 
     /// Asks the host to close, then releases everything. Best-effort: every
     /// caller is on a path with nothing useful to do about a failure.
     fn shut_down(self) {
-        let cancel_write = HANDLE(self.cancel_write as *mut c_void);
+        let cancel_write = raw_handle(self.cancel_write);
         send_command(cancel_write, &HostCommand::Cancel);
+        // SAFETY: `self` owns every handle and is consumed here, so each is
+        // closed exactly once and never used again.
         unsafe {
             let _ = CloseHandle(cancel_write);
-            let process = HANDLE(self.process as *mut c_void);
+            let process = raw_handle(self.process);
             let _ = WaitForSingleObject(process, 5_000);
             let _ = CloseHandle(process);
-            let _ = CloseHandle(HANDLE(self.thread as *mut c_void));
-            let _ = CloseHandle(HANDLE(self.result_read as *mut c_void));
+            let _ = CloseHandle(raw_handle(self.thread));
+            let _ = CloseHandle(raw_handle(self.result_read));
         }
     }
+}
+
+/// A handle stashed as an integer by [`Preloaded`], back in its Win32 form.
+fn raw_handle(handle: usize) -> HANDLE {
+    HANDLE(std::ptr::with_exposed_provenance_mut(handle))
+}
+
+/// A handle as the integer [`Preloaded`] keeps it as.
+fn handle_value(handle: HANDLE) -> usize {
+    handle.0.expose_provenance()
 }
 
 /// Tracks a preload that may still be running when the flow has moved on.
@@ -169,18 +189,21 @@ impl<T> PreloadSlot<T> {
     }
 }
 
-pub struct BrowserAuthFlow {
+pub(crate) struct BrowserAuthFlow {
     browser_exe: std::path::PathBuf,
     cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
-    slot: std::sync::Arc<std::sync::Mutex<PreloadSlot<Preloaded>>>,
+    slot: Arc<Mutex<PreloadSlot<Preloaded>>>,
 }
 
 impl BrowserAuthFlow {
-    pub fn new(browser_exe: std::path::PathBuf, cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO) -> Self {
+    pub(crate) fn new(
+        browser_exe: std::path::PathBuf,
+        cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
+    ) -> Self {
         Self {
             browser_exe,
             cpus,
-            slot: std::sync::Arc::new(std::sync::Mutex::new(PreloadSlot::new())),
+            slot: Arc::new(Mutex::new(PreloadSlot::new())),
         }
     }
 
@@ -232,7 +255,7 @@ impl AuthFlow for BrowserAuthFlow {
         // On its own thread: `SetSelected` runs on the LogonUI thread that
         // draws the tile, and a logon, a password rotation, two ACL grants and
         // a process creation stalled the very click this keeps smooth.
-        let slot = self.slot.clone();
+        let slot = Arc::clone(&self.slot);
         let browser_exe = self.browser_exe.clone();
         let cpus = self.cpus;
         std::thread::spawn(move || {
@@ -282,11 +305,12 @@ impl Drop for BrowserAuthFlow {
 /// Writes one command to the host's control pipe, leaving the handle owned by
 /// the caller.
 fn send_command(cancel_write: HANDLE, command: &HostCommand) {
-    let mut pipe = unsafe { File::from_raw_handle(cancel_write.0) };
-    if let Err(e) = ak_ee_wcp_wire::write_host_command(&mut pipe, command) {
+    // SAFETY: `cancel_write` is an open pipe handle; the `File` is never
+    // dropped, so it never closes the handle the caller still owns.
+    let mut pipe = std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(cancel_write.0) });
+    if let Err(e) = ak_ee_wcp_wire::write_host_command(&mut *pipe, command) {
         log::warn!("could not send {command:?} to the sign-in window: {e}");
     }
-    std::mem::forget(pipe);
 }
 
 /// Only `CPUS_CREDUI` may fall back to the caller's own session: it is
@@ -297,7 +321,7 @@ fn may_launch_in_current_session(cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO) -> bo
     cpus == CPUS_CREDUI
 }
 
-/// The desktop LogonUI draws on. A window on any other desktop of the same
+/// The desktop `LogonUI` draws on. A window on any other desktop of the same
 /// window station works but is invisible, and a NULL `lpDesktop` gives the
 /// child whichever desktop the caller happens to be on — only incidentally the
 /// right one. `CPUS_CREDUI` keeps it NULL and inherits the interactive
@@ -319,22 +343,33 @@ struct StdPipes {
 /// into every future child this process spawns.
 fn create_inherited_pipe() -> windows::core::Result<(HANDLE, HANDLE)> {
     let sa = SECURITY_ATTRIBUTES {
-        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        nLength: struct_size::<SECURITY_ATTRIBUTES>(),
         lpSecurityDescriptor: std::ptr::null_mut(),
         bInheritHandle: true.into(),
     };
     let mut read = HANDLE::default();
     let mut write = HANDLE::default();
-    unsafe { CreatePipe(&mut read, &mut write, Some(&sa), 0)? };
+    // SAFETY: `read` and `write` are valid out-parameters and `sa` outlives the
+    // call.
+    unsafe {
+        CreatePipe(&raw mut read, &raw mut write, Some(&raw const sa), 0)?;
+    }
     Ok((read, write))
 }
 
+/// `cbSize`-style value for a Win32 struct.
+fn struct_size<T>() -> u32 {
+    u32::try_from(size_of::<T>()).unwrap_or(u32::MAX)
+}
+
 fn keep_private(handle: HANDLE) -> windows::core::Result<()> {
+    // SAFETY: `handle` was just created by `CreatePipe`; a bad one only fails.
     unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) }
 }
 
 fn close_all(handles: &[HANDLE]) {
     for &h in handles {
+        // SAFETY: the caller owns `h` and does not use it after this.
         unsafe {
             let _ = CloseHandle(h);
         }
@@ -390,6 +425,8 @@ fn preload_browser_host(
     };
 
     let spawn = spawn_browser_host(browser_exe, &pipes, cpus, None);
+    // SAFETY: the child's ends are ours, duplicated into the child by the spawn
+    // or unneeded if it failed, and not used after this.
     unsafe {
         let _ = CloseHandle(pipes.child_stdin);
         let _ = CloseHandle(pipes.child_stdout);
@@ -401,15 +438,17 @@ fn preload_browser_host(
                 process.dwProcessId
             );
             Some(Preloaded {
-                process: process.hProcess.0 as usize,
-                thread: process.hThread.0 as usize,
+                process: handle_value(process.hProcess),
+                thread: handle_value(process.hThread),
                 pid: process.dwProcessId,
-                result_read: pipes.result_read.0 as usize,
-                cancel_write: pipes.cancel_write.0 as usize,
+                result_read: handle_value(pipes.result_read),
+                cancel_write: handle_value(pipes.cancel_write),
             })
         }
         Err(e) => {
             log::warn!("could not preload the sign-in window: {e}");
+            // SAFETY: with no child, this process's ends are ours alone and not
+            // used after this.
             unsafe {
                 let _ = CloseHandle(pipes.result_read);
                 let _ = CloseHandle(pipes.cancel_write);
@@ -471,17 +510,17 @@ fn run_browser_host(
                 preloaded.pid
             );
             let host = RunningHost {
-                process: HANDLE(preloaded.process as *mut c_void),
-                thread: HANDLE(preloaded.thread as *mut c_void),
+                process: raw_handle(preloaded.process),
+                thread: raw_handle(preloaded.thread),
                 pid: preloaded.pid,
-                result_read: HANDLE(preloaded.result_read as *mut c_void),
-                cancel_write: HANDLE(preloaded.cancel_write as *mut c_void),
+                result_read: raw_handle(preloaded.result_read),
+                cancel_write: raw_handle(preloaded.cancel_write),
             };
             send_command(
                 host.cancel_write,
                 &HostCommand::StartSignIn {
-                    url: start.url.clone(),
-                    header_token: start.header_token.clone(),
+                    url: start.url,
+                    header_token: start.header_token,
                 },
             );
             host
@@ -492,7 +531,7 @@ fn run_browser_host(
                 Err(e) => {
                     log::error!("failed to create IPC pipes: {e}");
                     return AuthResult::Failed {
-                        reason: "failed to create IPC pipes".to_string(),
+                        reason: "failed to create IPC pipes".to_owned(),
                     };
                 }
             };
@@ -505,6 +544,7 @@ fn run_browser_host(
             );
             // The spawn duplicated them into the child's handle table, or
             // failed, in which case there is no child to hold them.
+            // SAFETY: the child's ends are ours and not used after this.
             unsafe {
                 let _ = CloseHandle(pipes.child_stdin);
                 let _ = CloseHandle(pipes.child_stdout);
@@ -519,12 +559,14 @@ fn run_browser_host(
                 },
                 Err(e) => {
                     log::error!("failed to launch {}: {e}", browser_exe.display());
+                    // SAFETY: with no child, this process's ends are ours alone
+                    // and not used after this.
                     unsafe {
                         let _ = CloseHandle(pipes.result_read);
                         let _ = CloseHandle(pipes.cancel_write);
                     }
                     return AuthResult::Failed {
-                        reason: "failed to launch sign-in window".to_string(),
+                        reason: "failed to launch sign-in window".to_owned(),
                     };
                 }
             }
@@ -539,6 +581,8 @@ fn run_browser_host(
         should_continue,
     );
 
+    // SAFETY: `host` owns these handles and none is used after this; the
+    // result pipe was handed to the reader thread's `File`, which closes it.
     unsafe {
         let _ = CloseHandle(host.cancel_write);
         let _ = WaitForSingleObject(host.process, 5_000);
@@ -562,7 +606,7 @@ fn nudge_due(tick: u32, settled: bool) -> bool {
     !settled && tick < NUDGE_BUDGET_TICKS && tick.is_multiple_of(NUDGE_INTERVAL_TICKS)
 }
 
-/// Pushes `ak_browser.exe`'s window to the front from inside LogonUI.
+/// Pushes `ak_browser.exe`'s window to the front from inside `LogonUI`.
 ///
 /// The child asks for the foreground itself, but a freshly spawned process is
 /// rarely allowed to take it, and the single `AllowSetForegroundWindow` from
@@ -571,7 +615,7 @@ fn nudge_due(tick: u32, settled: bool) -> bool {
 /// lock it took itself.
 ///
 /// Settles on the child *being* the foreground rather than on a call
-/// succeeding, so a window that loses it again to a LogonUI repaint gets pushed
+/// succeeding, so a window that loses it again to a `LogonUI` repaint gets pushed
 /// back rather than counted as done.
 struct ForegroundNudge {
     child_pid: u32,
@@ -641,7 +685,7 @@ fn auth_result_for(url: &str) -> AuthResult {
     match sysd::sys_auth_validate(url) {
         Ok(Some(username)) => AuthResult::Completed { username },
         Ok(None) => AuthResult::Failed {
-            reason: "token validation failed".to_string(),
+            reason: "token validation failed".to_owned(),
         },
         Err(e) => AuthResult::Failed {
             reason: e.to_string(),
@@ -662,6 +706,8 @@ fn wait_for_result(
     child_pid: u32,
     should_continue: &mut dyn FnMut() -> bool,
 ) -> AuthResult {
+    // SAFETY: `result_read` is an open pipe handle whose ownership moves into
+    // the `File`, which the reader thread closes when done.
     let mut result_file = unsafe { File::from_raw_handle(result_read.0) };
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -704,6 +750,8 @@ fn wait_for_result(
                     cancel_signalled = true;
                     send_command(cancel_write, &HostCommand::Cancel);
                 }
+                // SAFETY: `process` stays open until the caller closes it after
+                // this returns.
                 if unsafe { WaitForSingleObject(process, 0) } == WAIT_OBJECT_0 {
                     log::warn!(
                         "sign-in window exited without sending a result ({})",
@@ -725,13 +773,15 @@ fn wait_for_result(
 /// `0xC0000142` a `DLL_INIT_FAILED` from a desktop it cannot reach, `0` a clean
 /// exit that simply skipped the result.
 fn describe_exit(process: HANDLE) -> String {
-    let mut code = 0u32;
-    if unsafe { GetExitCodeProcess(process, &mut code) }.is_err() {
-        return "exit code unavailable".to_string();
+    let mut code = 0_u32;
+    // SAFETY: `process` is an open process handle and `code` a valid
+    // out-parameter.
+    if unsafe { GetExitCodeProcess(process, &raw mut code) }.is_err() {
+        return "exit code unavailable".to_owned();
     }
     // 259 is STILL_ACTIVE.
     if code == 259 {
-        return "still running".to_string();
+        return "still running".to_owned();
     }
     format!("exit code {code:#010x}")
 }
@@ -788,7 +838,7 @@ fn spawn_browser_host(
     };
 
     let mut si = STARTUPINFOW {
-        cb: size_of::<STARTUPINFOW>() as u32,
+        cb: struct_size::<STARTUPINFOW>(),
         dwFlags: STARTF_USESTDHANDLES,
         hStdInput: pipes.child_stdin,
         hStdOutput: pipes.child_stdout,
@@ -820,10 +870,7 @@ fn spawn_browser_host(
     log::info!(
         "launching {} on desktop {} with {} token",
         browser_exe.display(),
-        desktop
-            .as_ref()
-            .map(|_| SECURE_DESKTOP)
-            .unwrap_or("<inherited>"),
+        desktop.as_ref().map_or("<inherited>", |_| SECURE_DESKTOP),
         if token.is_some() {
             "the service account's"
         } else {
@@ -841,6 +888,7 @@ fn spawn_browser_host(
                 log::warn!("could not enable SeImpersonatePrivilege: {e}");
             }
             let result = spawn_with_token(token, &cmdline, &si, &mut pi);
+            // SAFETY: the token is ours and not used after this.
             unsafe {
                 let _ = CloseHandle(token);
             }
@@ -855,6 +903,7 @@ fn spawn_browser_host(
     // foreground change has spent it. `ForegroundNudge` re-arms it. A failure
     // is about this process, which is refused when not itself entitled to the
     // foreground.
+    // SAFETY: a plain call with no pointers involved.
     if let Err(e) = unsafe { AllowSetForegroundWindow(pi.dwProcessId) } {
         log::warn!("AllowSetForegroundWindow({}) failed: {e}", pi.dwProcessId);
     }
@@ -870,7 +919,7 @@ fn spawn_browser_host(
 /// Brokered through the Secondary Logon service, needing only
 /// `SE_IMPERSONATE_NAME` where `CreateProcessAsUserW` would need
 /// `SE_ASSIGNPRIMARYTOKEN_NAME`/`SE_INCREASE_QUOTA_NAME`, both absent from
-/// LogonUI's token. It has no `bInheritHandles` parameter but honors `si`'s
+/// `LogonUI`'s token. It has no `bInheritHandles` parameter but honors `si`'s
 /// inheritable handles regardless (`BROWSER_PRIVILEGE.md`), and
 /// `LOGON_WITH_PROFILE` loads the account's hive but not its environment
 /// block — hence building one below.
@@ -886,7 +935,8 @@ fn spawn_with_token(
     // exist on disk yet — only `LOGON_WITH_PROFILE` below creates it — so this
     // can fail, and the spawn is still worth attempting.
     let mut env_block: *mut c_void = std::ptr::null_mut();
-    let has_env = unsafe { CreateEnvironmentBlock(&mut env_block, Some(token), false) }.is_ok();
+    // SAFETY: `env_block` is a valid out-parameter and `token` an open token.
+    let has_env = unsafe { CreateEnvironmentBlock(&raw mut env_block, Some(token), false) }.is_ok();
     if !has_env {
         log::warn!(
             "could not build an environment block for the service account; falling back to this \
@@ -896,12 +946,15 @@ fn spawn_with_token(
     let (creation_flags, environment) = if has_env {
         (
             PROCESS_CREATION_FLAGS(CREATE_UNICODE_ENVIRONMENT.0),
-            Some(env_block as *const c_void),
+            Some(env_block.cast_const()),
         )
     } else {
         (PROCESS_CREATION_FLAGS(0), None)
     };
 
+    // SAFETY: `cmdline_wide` is a writable NUL-terminated buffer, `si` and the
+    // strings and handles it references outlive the call, and `pi` is a valid
+    // out-parameter.
     let result = unsafe {
         CreateProcessWithTokenW(
             token,
@@ -917,6 +970,8 @@ fn spawn_with_token(
     };
 
     if has_env {
+        // SAFETY: `env_block` came from `CreateEnvironmentBlock` and is not
+        // used after this.
         unsafe {
             let _ = DestroyEnvironmentBlock(env_block);
         }
@@ -934,6 +989,9 @@ fn spawn_in_current_session(
     pi: &mut PROCESS_INFORMATION,
 ) -> windows::core::Result<()> {
     let mut cmdline_wide = syscalls::wide(cmdline);
+    // SAFETY: `cmdline_wide` is a writable NUL-terminated buffer, `startup_info`
+    // and the strings and handles it references outlive the call, and `pi` is a
+    // valid out-parameter.
     unsafe {
         CreateProcessW(
             PCWSTR::null(),

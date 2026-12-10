@@ -1,8 +1,10 @@
 //! Registers the real `ak_cred_provider.dll` the way the MSI installer does
-//! (`vpkg/windows/Package.wxs`), so a test can activate it through real COM
-//! rather than reaching in with `LoadLibraryW`/`DllGetClassObject` as
-//! `dll::LoadedProvider` does. That is the path LogonUI and CredUI use, and the
-//! only thing here that would catch a wrong or missing registry value.
+//! (`vpkg/windows/Package.wxs`).
+//!
+//! A test can then activate it through real COM rather than reaching in with
+//! `LoadLibraryW`/`DllGetClassObject` as `dll::LoadedProvider` does. That is
+//! the path `LogonUI` and `CredUI` use, and the only thing here that would
+//! catch a wrong or missing registry value.
 //!
 //! Needs an elevated shell: HKLM is not writable otherwise.
 
@@ -33,13 +35,13 @@ impl RegisteredProvider {
         }
 
         let (clsid, _) = hklm.create_subkey(CLSID_SUBKEY)?;
-        clsid.set_value("", &PROVIDER_NAME.to_string())?;
+        clsid.set_value("", &PROVIDER_NAME.to_owned())?;
         let (inproc, _) = clsid.create_subkey("InprocServer32")?;
         inproc.set_value("", &dll_path.to_string_lossy().into_owned())?;
-        inproc.set_value("ThreadingModel", &"Apartment".to_string())?;
+        inproc.set_value("ThreadingModel", &"Apartment".to_owned())?;
 
         let (providers, _) = hklm.create_subkey(PROVIDERS_SUBKEY)?;
-        providers.set_value("", &PROVIDER_NAME.to_string())?;
+        providers.set_value("", &PROVIDER_NAME.to_owned())?;
 
         Ok(Self)
     }
@@ -53,20 +55,29 @@ impl Drop for RegisteredProvider {
     }
 }
 
-/// Scopes a classic-COM apartment to the current OS thread. Must be dropped
-/// after every COM interface obtained while it was alive, so declare it before
+/// Scopes a classic-COM apartment to the current OS thread.
+///
+/// Must be dropped after every COM interface obtained while it was alive, so declare it before
 /// them: Rust drops locals in reverse declaration order.
 pub struct ComGuard;
 
 impl ComGuard {
+    #[expect(unsafe_code, reason = "COM apartment initialisation FFI")]
     pub fn new() -> windows::core::Result<Self> {
+        // SAFETY: no reserved pointer; paired with `CoUninitialize` in `Drop`
+        // only when this succeeds, since `Self` is returned only then.
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
         Ok(Self)
     }
 }
 
 impl Drop for ComGuard {
+    #[expect(unsafe_code, reason = "COM apartment teardown FFI")]
     fn drop(&mut self) {
-        unsafe { CoUninitialize() };
+        // SAFETY: balances the successful `CoInitializeEx` in `new` on this
+        // thread.
+        unsafe {
+            CoUninitialize();
+        }
     }
 }

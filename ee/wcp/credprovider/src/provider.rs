@@ -1,3 +1,14 @@
+#![expect(
+    unsafe_code,
+    clippy::missing_trait_methods,
+    clippy::ref_as_ptr,
+    trivial_casts,
+    clippy::as_pointer_underscore,
+    clippy::inline_always,
+    reason = "COM calls and out-parameters, plus lints fired inside `windows::core::implement`'s \
+              expansion"
+)]
+
 use std::sync::Mutex;
 
 use windows::{
@@ -26,14 +37,14 @@ use crate::{
 };
 
 #[implement(ICredentialProvider, ICredentialProviderSetUserArray)]
-pub struct CredentialProvider {
+pub(crate) struct CredentialProvider {
     cpus: Mutex<CREDENTIAL_PROVIDER_USAGE_SCENARIO>,
     users: Mutex<Option<ICredentialProviderUserArray>>,
     credentials: Mutex<Option<Vec<ICredentialProviderCredential>>>,
 }
 
 impl CredentialProvider {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             cpus: Mutex::new(CPUS_LOGON),
             users: Mutex::new(None),
@@ -52,8 +63,10 @@ impl CredentialProvider {
         let mut built = Vec::new();
 
         if let Some(array) = users.as_ref() {
+            // SAFETY: `array` is a live user array `LogonUI` handed to `SetUserArray`.
             let count = unsafe { array.GetCount() }.unwrap_or(0);
             for i in 0..count {
+                // SAFETY: as above, and `i` is below the count it reported.
                 let Ok(user) = (unsafe { array.GetAt(i) }) else {
                     continue;
                 };
@@ -69,13 +82,14 @@ fn credential_from_user(
     user: &ICredentialProviderUser,
     cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
 ) -> Credential {
+    // SAFETY: `user` is a live user from `LogonUI`'s user array.
     let is_local_user = unsafe { user.GetProviderID() }
-        .map(|provider| provider == Identity_LocalUserProvider)
-        .unwrap_or(false);
-    let qualified_username = unsafe { user.GetStringValue(&PKEY_Identity_QualifiedUserName) }
-        .map(take_pwstr)
-        .unwrap_or_default();
-    let sid = unsafe { user.GetSid() }.map(take_pwstr).unwrap_or_default();
+        .is_ok_and(|provider| provider == Identity_LocalUserProvider);
+    let key = std::ptr::from_ref(&PKEY_Identity_QualifiedUserName);
+    // SAFETY: as above, and `key` points at a static `PROPERTYKEY`.
+    let qualified_username = unsafe { user.GetStringValue(key) }.map_or_default(take_pwstr);
+    // SAFETY: as above.
+    let sid = unsafe { user.GetSid() }.map_or_default(take_pwstr);
 
     let browser_exe = crate::dll_dir().join("ak_browser.exe");
     Credential::new(
@@ -151,15 +165,18 @@ impl ICredentialProvider_Impl for CredentialProvider_Impl {
         dwindex: u32,
     ) -> Result<*mut CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR> {
         let descriptor = tile::field_descriptor_at(dwindex)?;
-        unsafe {
-            let ptr = CoTaskMemAlloc(size_of::<CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR>())
-                as *mut CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR;
-            if ptr.is_null() {
-                return Err(windows::Win32::Foundation::E_OUTOFMEMORY.into());
-            }
-            std::ptr::write(ptr, descriptor);
-            Ok(ptr)
+        // SAFETY: plain allocation; the result is checked for null below.
+        let ptr = unsafe { CoTaskMemAlloc(size_of::<CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR>()) }
+            .cast::<CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR>();
+        if ptr.is_null() {
+            return Err(windows::Win32::Foundation::E_OUTOFMEMORY.into());
         }
+        // SAFETY: `ptr` is a non-null, suitably aligned allocation sized for one
+        // descriptor; `LogonUI` takes ownership and frees it.
+        unsafe {
+            std::ptr::write(ptr, descriptor);
+        }
+        Ok(ptr)
     }
 
     fn GetCredentialCount(
@@ -174,10 +191,10 @@ impl ICredentialProvider_Impl for CredentialProvider_Impl {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .map(Vec::len)
-            .unwrap_or(0);
+            .map_or(0, Vec::len);
+        // SAFETY: `LogonUI` passes valid, writable out-parameters.
         unsafe {
-            *pdwcount = count as u32;
+            *pdwcount = u32::try_from(count).unwrap_or(u32::MAX);
             *pdwdefault = u32::MAX;
             *pbautologonwithdefault = FALSE;
         }
@@ -190,8 +207,8 @@ impl ICredentialProvider_Impl for CredentialProvider_Impl {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .and_then(|c| c.get(dwindex as usize).cloned())
-            .ok_or(E_INVALIDARG.into())
+            .and_then(|c| c.get(usize::try_from(dwindex).ok()?).cloned())
+            .ok_or_else(|| E_INVALIDARG.into())
     }
 }
 

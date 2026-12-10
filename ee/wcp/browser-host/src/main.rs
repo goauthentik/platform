@@ -1,5 +1,5 @@
 //! The sign-in window the credential provider opens on the Windows logon
-//! screen, hosted on WebView2 through Tauri. Spawned by `credprovider` with
+//! screen, hosted on `WebView2` through Tauri. Spawned by `credprovider` with
 //! its inherited stdin/stdout as the IPC channel.
 
 // Otherwise the binary links as a console app and Windows allocates a console
@@ -20,10 +20,10 @@ use std::{
 };
 
 use ak_ee_wcp_wire::HostReport;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, webview::PageLoadEvent};
+use tauri::{Manager as _, WebviewUrl, WebviewWindowBuilder, WindowEvent, webview::PageLoadEvent};
 
-/// Parent of WebView2's on-disk state. Named explicitly because the service
-/// account this runs as cannot write next to the executable, where WebView2
+/// Parent of `WebView2`'s on-disk state. Named explicitly because the service
+/// account this runs as cannot write next to the executable, where `WebView2`
 /// would otherwise put its user-data folder. The installer grants that account
 /// full control of this directory (`vpkg/windows/Package.wxs`), so keep the two
 /// in step. The folder itself is a child of this — see `browser_state_dir`.
@@ -40,7 +40,7 @@ fn arg_value(flag: &str) -> Option<String> {
 }
 
 /// A fresh directory per run, owned outright by this process so
-/// `wipe_browser_state` can remove it entirely afterwards. A WebView2
+/// `wipe_browser_state` can remove it entirely afterwards. A `WebView2`
 /// user-data folder is single-writer, so one folder shared across launches
 /// lets a leftover process lock out every subsequent one.
 fn browser_state_dir(root: &Path) -> std::path::PathBuf {
@@ -75,7 +75,7 @@ fn user_agent(runtime_version: &str) -> String {
 /// port omitted — JavaScript's `location.origin`.
 ///
 /// Deliberately not [`origin_of`], which drops the port unconditionally to
-/// redact log lines. This value goes into a WebView2 URI filter and is compared
+/// redact log lines. This value goes into a `WebView2` URI filter and is compared
 /// against what the page reports, so dropping a non-default port makes both
 /// silently wrong: the filter matches nothing and no error is raised anywhere.
 pub(crate) fn url_origin(url: &str) -> Option<String> {
@@ -94,7 +94,7 @@ pub(crate) fn origin_of(url: &str) -> String {
                 .host_str()
                 .map(|host| format!("{}://{host}", parsed.scheme()))
         })
-        .unwrap_or_else(|| "<unparseable URL>".to_string())
+        .unwrap_or_else(|| "<unparseable URL>".to_owned())
 }
 
 /// Label the sign-in window is created with and looked up by.
@@ -103,10 +103,10 @@ const SIGN_IN_WINDOW: &str = "sign-in";
 /// How long the window stays hidden waiting for the sign-in page, timed from
 /// the moment it is built.
 ///
-/// Has to clear WebView2's own startup or the fallback fires first and shows
+/// Has to clear `WebView2`'s own startup or the fallback fires first and shows
 /// the empty window this exists to avoid: on a warm dev machine the window
 /// costs about three seconds to build and the page is up two seconds later,
-/// nearly all of it WebView2 creating an environment for a fresh user-data
+/// nearly all of it `WebView2` creating an environment for a fresh user-data
 /// folder. Bounded anyway — an invisible window is worse than an empty one —
 /// and five seconds here is still inside the ten `credprovider`'s foreground
 /// nudge spends looking for this window.
@@ -114,7 +114,7 @@ const REVEAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Shows the window, once, and starts the foreground ladder with it.
 ///
-/// Built hidden so nobody sees an empty frame while WebView2 starts and the
+/// Built hidden so nobody sees an empty frame while `WebView2` starts and the
 /// page loads; there is nothing to fight the foreground for until then either.
 fn reveal(
     window: &tauri::WebviewWindow,
@@ -133,7 +133,11 @@ fn reveal(
         log::debug!("could not focus the sign-in window: {e}");
     }
     match window.hwnd() {
-        Ok(hwnd) => foreground::watch(hwnd.0 as isize, ever_activated.clone()),
+        #[expect(
+            clippy::as_conversions,
+            reason = "an HWND is flattened to cross threads"
+        )]
+        Ok(hwnd) => foreground::watch(hwnd.0 as isize, Arc::clone(ever_activated)),
         Err(e) => log::error!("no window handle to keep in the foreground: {e}"),
     }
 }
@@ -197,12 +201,12 @@ fn start_sign_in(app: &tauri::AppHandle, state: &SignInState, url: String, heade
         signin::close(app);
         return;
     };
-    *state.origin.lock().unwrap_or_else(|e| e.into_inner()) = origin.clone();
+    (*state.origin.lock().unwrap_or_else(|e| e.into_inner())).clone_from(&origin);
     webview2::navigate_with_header(&window, app.clone(), header_token, url, origin);
     reveal_after_timeout(
         app.clone(),
-        state.shown.clone(),
-        state.ever_activated.clone(),
+        Arc::clone(&state.shown),
+        Arc::clone(&state.ever_activated),
     );
 }
 
@@ -232,20 +236,20 @@ fn run(
     // window, and both start a foreground ladder.
     let shown = Arc::new(AtomicBool::new(false));
 
-    let setup_completion = completion.clone();
+    let setup_completion = Arc::clone(completion);
     let state = SignInState {
         origin: Arc::new(Mutex::new(String::new())),
-        shown: shown.clone(),
-        ever_activated: ever_activated.clone(),
+        shown,
+        ever_activated: Arc::clone(&ever_activated),
     };
-    let setup_state = state.clone();
-    let event_completion = completion.clone();
+    let setup_state = state;
+    let event_completion = Arc::clone(completion);
     let data_directory = cache_path.to_path_buf();
 
     let ran = tauri::Builder::default()
         .setup(move |app| {
             let handle = app.handle().clone();
-            let nav_completion = setup_completion.clone();
+            let nav_completion = Arc::clone(&setup_completion);
             let nav_handle = handle.clone();
             let page_state = setup_state.clone();
 
@@ -295,8 +299,8 @@ fn run(
                 // Validating this URL's token needs `ak-sysd`, which
                 // this process cannot reach; `credprovider` does it.
                 log::info!("redirect detected; reporting it for validation");
-                nav_completion.send(HostReport::Redirected {
-                    url: url.to_string(),
+                nav_completion.send(&HostReport::Redirected {
+                    url: url.to_owned(),
                 });
                 signin::close(&nav_handle);
                 // WebView2 cannot navigate to `goauthentik.io://`
@@ -341,7 +345,7 @@ fn run(
                 signin::watch_control_pipe(
                     control_pipe,
                     handle.clone(),
-                    setup_completion.clone(),
+                    Arc::clone(&setup_completion),
                     move |url, header_token| {
                         start_sign_in(&start_app, &start_state, url, header_token);
                     },
@@ -370,7 +374,7 @@ fn run(
                 log::info!("sign-in window destroyed");
                 // A no-op on every route that already reported; this is for
                 // the person closing the window.
-                event_completion.send(HostReport::Cancelled);
+                event_completion.send(&HostReport::Cancelled);
             }
             _ => {}
         })
@@ -415,7 +419,7 @@ fn main() {
         (None, None) => None,
         _ => {
             log::error!("--sign-in-url and --header-token must be given together");
-            completion.send(HostReport::Cancelled);
+            completion.send(&HostReport::Cancelled);
             return;
         }
     };
@@ -424,7 +428,7 @@ fn main() {
 
     let report = run(&completion, pipes.cancel, sign_in, &cache_path);
     // Whatever happened, the credential provider gets exactly one answer.
-    completion.send(report);
+    completion.send(&report);
     wipe_browser_state(&cache_path);
 }
 

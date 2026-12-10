@@ -188,13 +188,13 @@ fn encrypt_bytes(data: &[u8]) -> Result<Vec<u8>, KeyringError> {
     // `data_out` is a valid out-parameter.
     let result = unsafe {
         CryptProtectData(
-            &data_in,
+            &raw const data_in,
             None,
             None,
             None,
             None,
             CRYPTPROTECT_UI_FORBIDDEN,
-            &mut data_out,
+            &raw mut data_out,
         )
     };
     if let Err(e) = result {
@@ -225,13 +225,13 @@ fn decrypt_bytes(data: &[u8]) -> Result<Vec<u8>, KeyringError> {
     // `data_out` is a valid out-parameter.
     let result = unsafe {
         CryptUnprotectData(
-            &data_in,
+            &raw const data_in,
             None,
             None,
             None,
             None,
             CRYPTPROTECT_UI_FORBIDDEN,
-            &mut data_out,
+            &raw mut data_out,
         )
     };
     if let Err(e) = result {

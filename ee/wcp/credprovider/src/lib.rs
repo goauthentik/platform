@@ -1,3 +1,5 @@
+#![expect(unsafe_code, reason = "COM DLL exports and Win32 FFI glue")]
+
 use std::{
     ffi::c_void,
     mem, ptr,
@@ -19,7 +21,7 @@ use windows::{
             },
         },
     },
-    core::{GUID, HRESULT, Interface, PCWSTR},
+    core::{GUID, HRESULT, Interface as _, PCWSTR},
 };
 
 mod credential;
@@ -43,7 +45,9 @@ pub use ak_ee_wcp_wire::CLSID_CREDENTIAL_PROVIDER;
 /// This DLL's own module handle: the tile bitmap is embedded here, not in the
 /// host process's `.exe`.
 pub(crate) fn own_module() -> HMODULE {
-    HMODULE(*DLL_MODULE.get_or_init(|| resolve_own_module().0 as usize) as *mut c_void)
+    HMODULE(std::ptr::with_exposed_provenance_mut(
+        *DLL_MODULE.get_or_init(|| resolve_own_module().0.expose_provenance()),
+    ))
 }
 
 /// Directory this DLL was loaded from — `ak_browser.exe` lives next to it.
@@ -51,38 +55,43 @@ pub(crate) fn dll_dir() -> &'static std::path::Path {
     DLL_DIR.get_or_init(|| {
         module_file_name(own_module())
             .parent()
-            .map(std::path::Path::to_path_buf)
-            .unwrap_or_default()
+            .map_or_default(std::path::Path::to_path_buf)
     })
 }
 
 fn resolve_own_module() -> HMODULE {
-    unsafe {
-        let mut module = HMODULE::default();
-        let found = GetModuleHandleExW(
+    let mut module = HMODULE::default();
+    // SAFETY: with `FROM_ADDRESS` the name is only used as an address inside
+    // this DLL (one of its statics), never read as a string; `module` is a valid
+    // out-parameter, and `UNCHANGED_REFCOUNT` leaves nothing to release.
+    let found = unsafe {
+        GetModuleHandleExW(
             GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            PCWSTR(resolve_own_module as *const u16),
-            &mut module,
-        );
-        if found.is_err() {
-            return HMODULE::default();
-        }
-        module
+            PCWSTR((&raw const DLL_MODULE).cast::<u16>()),
+            &raw mut module,
+        )
+    };
+    if found.is_err() {
+        return HMODULE::default();
     }
+    module
 }
 
 fn module_file_name(module: HMODULE) -> std::path::PathBuf {
-    unsafe {
-        let mut buf = [0u16; 1024];
-        let len = GetModuleFileNameW(Some(module), &mut buf);
-        if len == 0 {
-            return std::path::PathBuf::new();
-        }
-        std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len as usize]))
+    let mut buf = [0_u16; 1024];
+    // SAFETY: `buf` is a writable buffer whose length the binding passes along.
+    let len = unsafe { GetModuleFileNameW(Some(module), &mut buf) };
+    let name = usize::try_from(len)
+        .ok()
+        .and_then(|len| buf.get(..len))
+        .unwrap_or_default();
+    if name.is_empty() {
+        return std::path::PathBuf::new();
     }
+    std::path::PathBuf::from(String::from_utf16_lossy(name))
 }
 
-/// LogonUI locates this provider via the registry entries the MSI installer
+/// `LogonUI` locates this provider via the registry entries the MSI installer
 /// writes (`InprocServer32` etc.) — the DLL itself does not self-register.
 #[unsafe(no_mangle)]
 extern "system" fn DllGetClassObject(
@@ -90,15 +99,19 @@ extern "system" fn DllGetClassObject(
     riid: *const GUID,
     ppv: *mut *mut c_void,
 ) -> HRESULT {
+    static LOG_INIT: std::sync::Once = std::sync::Once::new();
+
     if ppv.is_null() {
         return E_POINTER;
     }
-    unsafe { *ppv = ptr::null_mut() };
+    // SAFETY: COM hands us a writable out-pointer, checked non-null above.
+    unsafe {
+        *ppv = ptr::null_mut();
+    }
     if rclsid.is_null() || riid.is_null() {
         return E_INVALIDARG;
     }
 
-    static LOG_INIT: std::sync::Once = std::sync::Once::new();
     LOG_INIT.call_once(|| {
         ak_platform::log::LogBuilder::new(ak_platform::string::PlatformString::new_with_default(
             "authentik Credential Provider",
@@ -112,14 +125,20 @@ extern "system" fn DllGetClassObject(
         .enable();
     });
 
+    // SAFETY: non-null, and COM passes a GUID valid for this call.
     let rclsid = unsafe { *rclsid };
+    // SAFETY: as above.
     let riid = unsafe { *riid };
     if rclsid != CLSID_CREDENTIAL_PROVIDER || riid != IClassFactory::IID {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
 
     let factory: IClassFactory = CredentialProviderFactory.into();
-    unsafe { *ppv = mem::transmute::<IClassFactory, *mut c_void>(factory) };
+    // SAFETY: `ppv` is non-null and writable; the transmute hands the caller the
+    // interface pointer along with the reference `factory` owned.
+    unsafe {
+        *ppv = mem::transmute::<IClassFactory, *mut c_void>(factory);
+    }
     S_OK
 }
 

@@ -37,8 +37,10 @@ pub fn opted_in(test_name: &str) -> bool {
 }
 
 /// Seeds the capability cache `SetUsageScenario` reads with `debug` set so it
-/// accepts `CPUS_CREDUI`, the only scenario that works outside LogonUI's secure
-/// desktop. `sys_caps` only ever writes `debug: false`, so without this the
+/// accepts `CPUS_CREDUI`.
+///
+/// That is the only scenario that works outside `LogonUI`'s secure desktop.
+/// `sys_caps` only ever writes `debug: false`, so without this the
 /// provider refuses every scenario a test can drive. Restored on drop.
 pub struct DebugCapabilities {
     previous: Option<Capabilities>,

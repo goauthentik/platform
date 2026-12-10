@@ -1,10 +1,11 @@
-//! Credential packing: the buffer `GetSerialization` hands back to LogonUI, and
+//! Credential packing: the buffer `GetSerialization` hands back to `LogonUI`, and
 //! the random local-account password bridging a completed browser sign-in into
 //! a real Windows logon.
+#![expect(unsafe_code, reason = "credential packing FFI")]
 
 use windows::{
     Win32::{
-        Foundation::E_OUTOFMEMORY,
+        Foundation::{E_INVALIDARG, E_OUTOFMEMORY},
         Security::{
             Authentication::Identity::{
                 KERB_INTERACTIVE_UNLOCK_LOGON, KerbInteractiveLogon, KerbWorkstationUnlockLogon,
@@ -30,17 +31,18 @@ const WIN_PASS_LEN: usize = 50;
 /// Errors rather than falling back: `buf` starts zeroed, so a discarded RNG
 /// failure yields the fixed string `"AAAA…"` — which `GetSerialization` would
 /// then set as the account's real Windows password.
-pub fn generate_random_password() -> windows::core::Result<String> {
+pub(crate) fn generate_random_password() -> windows::core::Result<String> {
     const CHARSET: &[u8] =
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-    let mut buf = [0u8; WIN_PASS_LEN];
+    let mut buf = [0_u8; WIN_PASS_LEN];
+    // SAFETY: `buf` is a writable buffer whose length the binding passes along.
     let status = unsafe { BCryptGenRandom(None, &mut buf, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
     if status.0 != 0 {
         return Err(status.into());
     }
     Ok(buf
         .iter()
-        .map(|&b| CHARSET[b as usize % CHARSET.len()] as char)
+        .map(|&b| char::from(CHARSET[usize::from(b) % CHARSET.len()]))
         .collect())
 }
 
@@ -48,9 +50,9 @@ pub fn generate_random_password() -> windows::core::Result<String> {
 /// `[header][domain][username][password]` in UTF-16.
 ///
 /// Each `LSA_UNICODE_STRING.Buffer` holds a byte offset from the start of the
-/// allocation rather than a real pointer; LogonUI patches them before passing
+/// allocation rather than a real pointer; `LogonUI` patches them before passing
 /// the buffer to LSA, and frees the result with `CoTaskMemFree`.
-pub fn pack_kerb_interactive_unlock_logon(
+pub(crate) fn pack_kerb_interactive_unlock_logon(
     domain: &str,
     username: &str,
     password: &str,
@@ -59,29 +61,43 @@ pub fn pack_kerb_interactive_unlock_logon(
     let parts: [Vec<u16>; 3] = [domain, username, password].map(|s| s.encode_utf16().collect());
     let header_size = size_of::<KERB_INTERACTIVE_UNLOCK_LOGON>();
     let total = header_size + parts.iter().map(|p| p.len() * 2).sum::<usize>();
+    // What `LSA_UNICODE_STRING` and the returned size can carry, checked before
+    // allocating so nothing needs freeing on the way out.
+    let total_u32 = u32::try_from(total).map_err(|_| E_INVALIDARG)?;
+    let [domain_bytes, username_bytes, password_bytes] = parts
+        .each_ref()
+        .map(|wide| u16::try_from(wide.len() * 2).map_err(|_| E_INVALIDARG));
+    let lengths = [domain_bytes?, username_bytes?, password_bytes?];
 
-    let buf = unsafe { CoTaskMemAlloc(total) } as *mut u8;
+    // SAFETY: plain allocation; the result is checked for null below.
+    let raw = unsafe { CoTaskMemAlloc(total) };
+    let buf = raw.cast::<u8>();
     if buf.is_null() {
         return Err(windows::core::Error::from(E_OUTOFMEMORY));
     }
 
+    // SAFETY: `buf` holds `total` bytes: the header plus every part, which are
+    // copied in back to back so `offset + bytes` never passes the end, and
+    // cannot overlap the source vectors. `CoTaskMemAlloc` memory is aligned for
+    // any fundamental type, so the header can be written in place.
     unsafe {
         std::ptr::write_bytes(buf, 0, total);
 
         let mut offset = header_size;
-        let [domain, username, password] = parts.map(|wide| {
-            let bytes = wide.len() * 2;
-            std::ptr::copy_nonoverlapping(wide.as_ptr() as *const u8, buf.add(offset), bytes);
-            let packed = LSA_UNICODE_STRING {
-                Length: bytes as u16,
-                MaximumLength: bytes as u16,
-                Buffer: PWSTR(offset as *mut u16),
+        let mut packed = [LSA_UNICODE_STRING::default(); 3];
+        for ((wide, length), slot) in parts.iter().zip(lengths).zip(&mut packed) {
+            let bytes = usize::from(length);
+            std::ptr::copy_nonoverlapping(wide.as_ptr().cast::<u8>(), buf.add(offset), bytes);
+            *slot = LSA_UNICODE_STRING {
+                Length: length,
+                MaximumLength: length,
+                Buffer: PWSTR(std::ptr::without_provenance_mut(offset)),
             };
             offset += bytes;
-            packed
-        });
+        }
+        let [domain, username, password] = packed;
 
-        let kil = &mut (*(buf as *mut KERB_INTERACTIVE_UNLOCK_LOGON)).Logon;
+        let kil = &mut (*raw.cast::<KERB_INTERACTIVE_UNLOCK_LOGON>()).Logon;
         kil.MessageType = if cpus == CPUS_UNLOCK_WORKSTATION {
             KerbWorkstationUnlockLogon
         } else {
@@ -92,12 +108,12 @@ pub fn pack_kerb_interactive_unlock_logon(
         kil.Password = password;
     }
 
-    Ok((buf, total as u32))
+    Ok((buf, total_u32))
 }
 
-/// The shape LogonUI expects for accounts that do not resolve as local Windows
+/// The shape `LogonUI` expects for accounts that do not resolve as local Windows
 /// users.
-pub fn pack_authentication_buffer(
+pub(crate) fn pack_authentication_buffer(
     username: &str,
     password: &str,
 ) -> windows::core::Result<(*mut u8, u32)> {
@@ -106,32 +122,38 @@ pub fn pack_authentication_buffer(
     let flags =
         CRED_PACK_FLAGS(CRED_PACK_PROTECTED_CREDENTIALS.0 | CRED_PACK_ID_PROVIDER_CREDENTIALS.0);
 
-    let mut size = 0u32;
+    let mut size = 0_u32;
+    // SAFETY: both strings are NUL-terminated and outlive the call; with no
+    // output buffer this only reports the size needed into `size`.
     unsafe {
         let _ = CredPackAuthenticationBufferW(
             flags,
             PCWSTR(username_wide.as_ptr()),
             PCWSTR(password_wide.as_ptr()),
             None,
-            &mut size,
+            &raw mut size,
         );
     }
     if size == 0 {
         return Err(windows::core::Error::from(E_OUTOFMEMORY));
     }
 
-    let buf = unsafe { CoTaskMemAlloc(size as usize) } as *mut u8;
+    let alloc_size = usize::try_from(size).map_err(|_| E_OUTOFMEMORY)?;
+    // SAFETY: plain allocation; the result is checked for null below.
+    let buf = unsafe { CoTaskMemAlloc(alloc_size) }.cast::<u8>();
     if buf.is_null() {
         return Err(windows::core::Error::from(E_OUTOFMEMORY));
     }
 
+    // SAFETY: as above, and `buf` is a non-null allocation of the `size` bytes
+    // the first call asked for.
     let packed = unsafe {
         CredPackAuthenticationBufferW(
             flags,
             PCWSTR(username_wide.as_ptr()),
             PCWSTR(password_wide.as_ptr()),
             Some(buf),
-            &mut size,
+            &raw mut size,
         )
     };
     packed?;
