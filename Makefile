@@ -202,7 +202,7 @@ ci-lint-rustfmt: ci--meta-debug
 	$(CARGO) +nightly fmt --all --check -- --config-path "${PWD}/.cargo/rustfmt.toml"
 
 ci-lint-clippy: ci--meta-debug
-	$(CARGO) clippy --workspace $(RS_LINT_EXCLUDE) -- -D warnings
+	$(CARGO) clippy --workspace --keep-going $(RS_LINT_EXCLUDE) -- -D warnings
 
 ci-lint-cargo-deny: ci--meta-debug
 	$(CARGO) deny --config "${PWD}/.cargo/deny.toml" --locked --workspace check

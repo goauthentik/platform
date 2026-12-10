@@ -5,6 +5,7 @@
 
 use std::{
     ffi::c_void,
+    fmt::Write as _,
     os::windows::{ffi::OsStrExt as _, io::AsRawHandle as _},
     path::Path,
 };
@@ -69,7 +70,12 @@ pub(crate) fn signature(exe: &Path) -> Option<CodeSignature> {
         pcwszFilePath: PCWSTR(path.as_ptr()),
         ..Default::default()
     };
-    let (mut status, mut signer) = verify(WTD_CHOICE_FILE, WINTRUST_DATA_0 { pFile: &mut file });
+    let (mut status, mut signer) = verify(
+        WTD_CHOICE_FILE,
+        WINTRUST_DATA_0 {
+            pFile: &raw mut file,
+        },
+    );
     if signer.is_none()
         && let Some(catalog) = catalog_signature(exe, &path)
     {
@@ -77,7 +83,7 @@ pub(crate) fn signature(exe: &Path) -> Option<CodeSignature> {
     }
 
     // No signer at all means unsigned (TRUST_E_NOSIGNATURE and friends).
-    if status != 0 && signer.is_none() {
+    if status != 0_i32 && signer.is_none() {
         return None;
     }
     Some(CodeSignature {
@@ -106,7 +112,7 @@ fn verify(choice: WINTRUST_DATA_UNION_CHOICE, target: WINTRUST_DATA_0) -> (i32, 
     let status = unsafe {
         WinVerifyTrust(
             HWND::default(),
-            &mut action,
+            &raw mut action,
             (&raw mut data).cast::<c_void>(),
         )
     };
@@ -117,7 +123,7 @@ fn verify(choice: WINTRUST_DATA_UNION_CHOICE, target: WINTRUST_DATA_0) -> (i32, 
     unsafe {
         WinVerifyTrust(
             HWND::default(),
-            &mut action,
+            &raw mut action,
             (&raw mut data).cast::<c_void>(),
         );
     }
@@ -134,7 +140,7 @@ fn catalog_signature(exe: &Path, path: &[u16]) -> Option<(i32, Option<String>)> 
         .find_map(|algorithm| {
             let mut admin = 0_isize;
             // SAFETY: `admin` is a valid out-parameter and `algorithm` a static string.
-            unsafe { CryptCATAdminAcquireContext2(&mut admin, None, algorithm, None, None) }
+            unsafe { CryptCATAdminAcquireContext2(&raw mut admin, None, algorithm, None, None) }
                 .ok()?;
             // SAFETY: `admin` was just acquired and `file` is open for the whole closure.
             let result = unsafe { catalog_member(admin, file, path) };
@@ -154,7 +160,13 @@ unsafe fn catalog_member(
     let mut len = u32::try_from(hash.len()).ok()?;
     // SAFETY: `hash` has room for `len` bytes; `admin` and `file` are valid per the contract.
     unsafe {
-        CryptCATAdminCalcHashFromFileHandle2(admin, file, &mut len, Some(hash.as_mut_ptr()), None)
+        CryptCATAdminCalcHashFromFileHandle2(
+            admin,
+            file,
+            &raw mut len,
+            Some(hash.as_mut_ptr()),
+            None,
+        )
     }
     .ok()?;
     let hash = &mut hash[..usize::try_from(len).ok()?];
@@ -168,12 +180,15 @@ unsafe fn catalog_member(
         ..Default::default()
     };
     // SAFETY: `catalog` is a non-null catalog context and `info` a sized out-parameter.
-    let found = unsafe { CryptCATCatalogInfoFromContext(catalog, &mut info, 0) }.is_ok();
+    let found = unsafe { CryptCATCatalogInfoFromContext(catalog, &raw mut info, 0) }.is_ok();
     // Catalog members are tagged with their hash in uppercase hex.
     let tag: Vec<u16> = hash
         .iter()
-        .map(|b| format!("{b:02X}"))
-        .collect::<String>()
+        .fold(String::new(), |mut tag, b| {
+            // Writing to a String can't fail.
+            let _ = write!(tag, "{b:02X}");
+            tag
+        })
         .encode_utf16()
         .chain(Some(0))
         .collect();
@@ -192,7 +207,7 @@ unsafe fn catalog_member(
         verify(
             WTD_CHOICE_CATALOG,
             WINTRUST_DATA_0 {
-                pCatalog: &mut member,
+                pCatalog: &raw mut member,
             },
         )
     });
@@ -276,7 +291,7 @@ fn display_name(exe: &Path) -> Option<String> {
                     .as_chunks::<2>()
                     .0
                     .iter()
-                    .map(|&[lang, cp]| (lang, cp))
+                    .map(|&pair| <(u16, u16)>::from(pair))
                     .collect(),
             )
         })
@@ -316,8 +331,8 @@ fn query(data: &[u8], sub_block: &str) -> Option<(*const c_void, u32)> {
         VerQueryValueW(
             data.as_ptr().cast::<c_void>(),
             PCWSTR(sub.as_ptr()),
-            &mut ptr,
-            &mut len,
+            &raw mut ptr,
+            &raw mut len,
         )
     };
     (found.as_bool() && !ptr.is_null() && len > 0).then_some((ptr.cast_const(), len))
@@ -335,7 +350,7 @@ pub(crate) fn account_name(sid: &str) -> Option<String> {
     );
     let mut psid = PSID::default();
     // SAFETY: `wide_sid` is NUL-terminated and `psid` a valid out-parameter.
-    unsafe { ConvertStringSidToSidW(PCWSTR(wide_sid.as_ptr()), &mut psid) }.ok()?;
+    unsafe { ConvertStringSidToSidW(PCWSTR(wide_sid.as_ptr()), &raw mut psid) }.ok()?;
     let mut kind = SID_NAME_USE::default();
     // SAFETY: `psid` is a valid SID; the buffers and their lengths match.
     let found = unsafe {
@@ -343,10 +358,10 @@ pub(crate) fn account_name(sid: &str) -> Option<String> {
             PCWSTR::null(),
             psid,
             Some(PWSTR(name.as_mut_ptr())),
-            &mut name_len,
+            &raw mut name_len,
             Some(PWSTR(domain.as_mut_ptr())),
-            &mut domain_len,
-            &mut kind,
+            &raw mut domain_len,
+            &raw mut kind,
         )
     };
     // SAFETY: `ConvertStringSidToSidW` allocated `psid` with `LocalAlloc`; it is not used again.
@@ -372,7 +387,7 @@ fn icon(exe: &Path) -> Option<String> {
             PCWSTR(path.as_ptr()),
             0,
             0,
-            Some(&mut hicon),
+            Some(&raw mut hicon),
             None,
             ICON_SIZE,
         )
@@ -401,7 +416,7 @@ unsafe fn icon_rgba(hicon: HICON) -> Option<Vec<u8>> {
     let mut px = vec![0_u8; usize::try_from(ICON_SIZE * ICON_SIZE * 4).ok()?];
     let mut info = ICONINFO::default();
     // SAFETY: `hicon` is valid per the caller's contract; `info` is a valid out-parameter.
-    unsafe { GetIconInfo(hicon, &mut info) }.ok()?;
+    unsafe { GetIconInfo(hicon, &raw mut info) }.ok()?;
     let mut bmi = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: struct_size::<BITMAPINFOHEADER>(),
@@ -426,7 +441,7 @@ unsafe fn icon_rgba(hicon: HICON) -> Option<Vec<u8>> {
             0,
             ICON_SIZE,
             Some(px.as_mut_ptr().cast::<c_void>()),
-            &mut bmi,
+            &raw mut bmi,
             DIB_RGB_COLORS,
         )
     };
