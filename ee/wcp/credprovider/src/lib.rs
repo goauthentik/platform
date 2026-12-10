@@ -45,7 +45,7 @@ pub use ak_ee_wcp_wire::CLSID_CREDENTIAL_PROVIDER;
 /// This DLL's own module handle: the tile bitmap is embedded here, not in the
 /// host process's `.exe`.
 pub(crate) fn own_module() -> HMODULE {
-    HMODULE(std::ptr::with_exposed_provenance_mut(
+    HMODULE(ptr::with_exposed_provenance_mut(
         *DLL_MODULE.get_or_init(|| resolve_own_module().0.expose_provenance()),
     ))
 }

@@ -263,12 +263,11 @@ impl AuthFlow for BrowserAuthFlow {
             let host = preload_browser_host(&browser_exe, cpus);
             let unwanted = {
                 let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
-                match host {
-                    Some(host) => slot.finish(generation, host),
-                    None => {
-                        slot.abandon(generation);
-                        None
-                    }
+                if let Some(host) = host {
+                    slot.finish(generation, host)
+                } else {
+                    slot.abandon(generation);
+                    None
                 }
             };
             match unwanted {
@@ -503,72 +502,69 @@ fn run_browser_host(
         }
     };
 
-    let host = match preloaded {
-        Some(preloaded) => {
-            log::info!(
-                "reusing the preloaded sign-in window (pid {})",
-                preloaded.pid
-            );
-            let host = RunningHost {
-                process: raw_handle(preloaded.process),
-                thread: raw_handle(preloaded.thread),
-                pid: preloaded.pid,
-                result_read: raw_handle(preloaded.result_read),
-                cancel_write: raw_handle(preloaded.cancel_write),
-            };
-            send_command(
-                host.cancel_write,
-                &HostCommand::StartSignIn {
-                    url: start.url,
-                    header_token: start.header_token,
-                },
-            );
-            host
-        }
-        None => {
-            let pipes = match create_std_pipes() {
-                Ok(p) => p,
-                Err(e) => {
-                    log::error!("failed to create IPC pipes: {e}");
-                    return AuthResult::Failed {
-                        reason: "failed to create IPC pipes".to_owned(),
-                    };
-                }
-            };
-
-            let spawn = spawn_browser_host(
-                browser_exe,
-                &pipes,
-                cpus,
-                Some((&start.url, &start.header_token)),
-            );
-            // The spawn duplicated them into the child's handle table, or
-            // failed, in which case there is no child to hold them.
-            // SAFETY: the child's ends are ours and not used after this.
-            unsafe {
-                let _ = CloseHandle(pipes.child_stdin);
-                let _ = CloseHandle(pipes.child_stdout);
+    let host = if let Some(preloaded) = preloaded {
+        log::info!(
+            "reusing the preloaded sign-in window (pid {})",
+            preloaded.pid
+        );
+        let host = RunningHost {
+            process: raw_handle(preloaded.process),
+            thread: raw_handle(preloaded.thread),
+            pid: preloaded.pid,
+            result_read: raw_handle(preloaded.result_read),
+            cancel_write: raw_handle(preloaded.cancel_write),
+        };
+        send_command(
+            host.cancel_write,
+            &HostCommand::StartSignIn {
+                url: start.url,
+                header_token: start.header_token,
+            },
+        );
+        host
+    } else {
+        let pipes = match create_std_pipes() {
+            Ok(p) => p,
+            Err(e) => {
+                log::error!("failed to create IPC pipes: {e}");
+                return AuthResult::Failed {
+                    reason: "failed to create IPC pipes".to_owned(),
+                };
             }
-            match spawn {
-                Ok(process) => RunningHost {
-                    process: process.hProcess,
-                    thread: process.hThread,
-                    pid: process.dwProcessId,
-                    result_read: pipes.result_read,
-                    cancel_write: pipes.cancel_write,
-                },
-                Err(e) => {
-                    log::error!("failed to launch {}: {e}", browser_exe.display());
-                    // SAFETY: with no child, this process's ends are ours alone
-                    // and not used after this.
-                    unsafe {
-                        let _ = CloseHandle(pipes.result_read);
-                        let _ = CloseHandle(pipes.cancel_write);
-                    }
-                    return AuthResult::Failed {
-                        reason: "failed to launch sign-in window".to_owned(),
-                    };
+        };
+
+        let spawn = spawn_browser_host(
+            browser_exe,
+            &pipes,
+            cpus,
+            Some((&start.url, &start.header_token)),
+        );
+        // The spawn duplicated them into the child's handle table, or
+        // failed, in which case there is no child to hold them.
+        // SAFETY: the child's ends are ours and not used after this.
+        unsafe {
+            let _ = CloseHandle(pipes.child_stdin);
+            let _ = CloseHandle(pipes.child_stdout);
+        }
+        match spawn {
+            Ok(process) => RunningHost {
+                process: process.hProcess,
+                thread: process.hThread,
+                pid: process.dwProcessId,
+                result_read: pipes.result_read,
+                cancel_write: pipes.cancel_write,
+            },
+            Err(e) => {
+                log::error!("failed to launch {}: {e}", browser_exe.display());
+                // SAFETY: with no child, this process's ends are ours alone
+                // and not used after this.
+                unsafe {
+                    let _ = CloseHandle(pipes.result_read);
+                    let _ = CloseHandle(pipes.cancel_write);
                 }
+                return AuthResult::Failed {
+                    reason: "failed to launch sign-in window".to_owned(),
+                };
             }
         }
     };

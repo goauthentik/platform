@@ -208,6 +208,10 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
         Ok(())
     }
 
+    #[expect(
+        clippy::similar_names,
+        reason = "parameter names from the ICredentialProviderCredential definition"
+    )]
     fn GetFieldState(
         &self,
         dwfieldid: u32,
@@ -411,7 +415,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
 
         // STATUS_SUCCESS: the logon session exists, so the submitted password
         // is cached in it and can be changed rather than reset.
-        if ntsstatus.0 == 0
+        if ntsstatus.0 == 0_i32
             && self.is_local_user
             && let Some((username, old)) = submitted
         {

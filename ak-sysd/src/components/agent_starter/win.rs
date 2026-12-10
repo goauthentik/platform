@@ -47,7 +47,7 @@ fn active_session_id() -> Result<u32> {
     // SAFETY: `info` and `count` are valid out-params; on success `info` points to `count`
     // initialized entries, which are only read before being freed once by `WTSFreeMemory`.
     unsafe {
-        WTSEnumerateSessionsW(None, 0, 1, &mut info, &mut count)
+        WTSEnumerateSessionsW(None, 0, 1, &raw mut info, &raw mut count)
             .map_err(|e| eyre::eyre!("WTSEnumerateSessions failed: {e}"))?;
         let sessions = std::slice::from_raw_parts(info, usize::try_from(count)?);
         let found = sessions
@@ -69,7 +69,7 @@ fn spawn_as_session(path: &str, session_id: u32, env: &[(&str, &str)]) -> Result
     // them succeeded, and each is closed exactly once after its last use.
     unsafe {
         let mut user_token = HANDLE::default();
-        WTSQueryUserToken(session_id, &mut user_token)
+        WTSQueryUserToken(session_id, &raw mut user_token)
             .map_err(|e| eyre::eyre!("WTSQueryUserToken failed: {e}"))?;
 
         let mut token = HANDLE::default();
@@ -79,7 +79,7 @@ fn spawn_as_session(path: &str, session_id: u32, env: &[(&str, &str)]) -> Result
             None,
             SecurityImpersonation,
             TokenPrimary,
-            &mut token,
+            &raw mut token,
         );
         let _ = CloseHandle(user_token);
         dup.map_err(|e| eyre::eyre!("DuplicateTokenEx failed: {e}"))?;
@@ -94,7 +94,7 @@ unsafe fn spawn_with_token(token: HANDLE, path: &str, env: &[(&str, &str)]) -> R
     let mut env_ptr: *mut c_void = null_mut();
     // Inherit sysd's own environment too, like Go's execuser did.
     // SAFETY: `env_ptr` is a valid out-param and `token` is a live primary token.
-    unsafe { CreateEnvironmentBlock(&mut env_ptr, Some(token), true) }
+    unsafe { CreateEnvironmentBlock(&raw mut env_ptr, Some(token), true) }
         .map_err(|e| eyre::eyre!("CreateEnvironmentBlock failed: {e}"))?;
     // SAFETY: on success `CreateEnvironmentBlock` returns a double-null-terminated UTF-16
     // block that stays valid until `DestroyEnvironmentBlock` below.
@@ -128,8 +128,8 @@ unsafe fn spawn_with_token(token: HANDLE, path: &str, env: &[(&str, &str)]) -> R
             PROCESS_CREATION_FLAGS(CREATE_UNICODE_ENVIRONMENT.0 | CREATE_NEW_CONSOLE.0),
             Some(env.as_ptr().cast::<c_void>()),
             PCWSTR::null(),
-            &si,
-            &mut pi,
+            &raw const si,
+            &raw mut pi,
         )
     }
     .map_err(|e| eyre::eyre!("CreateProcessAsUser failed: {e}"))?;

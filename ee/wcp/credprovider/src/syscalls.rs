@@ -247,7 +247,7 @@ impl AuthPackageLookup for RealSyscalls {
         // `NTSTATUS::ok()` is only a sign test, so an informational status
         // would pass while leaving `auth_package` at 0 — a package id LSA never
         // wrote. Only STATUS_SUCCESS means the out-param is meaningful.
-        if status.0 != 0 {
+        if status.0 != 0_i32 {
             return Err(status.to_hresult().into());
         }
         log::debug!("LSA resolved the Negotiate authentication package to {auth_package}");

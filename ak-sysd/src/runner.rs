@@ -141,7 +141,7 @@ mod windows {
 
     define_windows_service!(ffi_service_main, service_main);
 
-    pub async fn run(config: String) -> Result<()> {
+    pub(super) async fn run(config: String) -> Result<()> {
         CONFIG
             .set(config)
             .map_err(|_| eyre::eyre!("service config already set"))?;

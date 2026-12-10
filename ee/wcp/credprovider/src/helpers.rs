@@ -37,7 +37,7 @@ pub(crate) fn generate_random_password() -> windows::core::Result<String> {
     let mut buf = [0_u8; WIN_PASS_LEN];
     // SAFETY: `buf` is a writable buffer whose length the binding passes along.
     let status = unsafe { BCryptGenRandom(None, &mut buf, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
-    if status.0 != 0 {
+    if status.0 != 0_i32 {
         return Err(status.into());
     }
     Ok(buf
