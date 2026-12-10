@@ -11,3 +11,5 @@ api/go/**/*.pb.go linguist-generated=true
 api/python/**/*_grpc.py linguist-generated=true
 api/python/**/*_pb2.py linguist-generated=true
 api/python/**/*_pb2.pyi linguist-generated=true
+# PkgInfo must stay exactly 8 bytes ("APPL????"), with no line-ending conversion.
+vpkg/macos/**/PkgInfo -text
