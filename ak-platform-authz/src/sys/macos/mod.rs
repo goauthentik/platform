@@ -20,8 +20,8 @@ const PROMPT_GAP: Duration = Duration::from_millis(600);
 static LAST_CLOSED: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// The prompt's question and the sentence below it.
-fn wording(operation: Operation, app: &str, target: &str) -> (&'static str, String) {
-    match operation {
+fn wording(operation: Operation, app: &str, target: &str) -> (String, String) {
+    let (title, message) = match operation {
         Operation::WhoAmI => (
             "Allow access to your account info?",
             format!("{app} wants to read your authentik account info."),
@@ -35,11 +35,19 @@ fn wording(operation: Operation, app: &str, target: &str) -> (&'static str, Stri
             "Allow SSH sign-in?",
             format!("{app} wants to use your authentik account to sign in to an SSH host."),
         ),
-        Operation::TokenExchange | Operation::Authorize => (
+        Operation::TokenExchange => (
             "Allow sign-in?",
             format!("{app} wants to use your authentik account to sign in to {target}."),
         ),
-    }
+        // A service the caller names, e.g. "sudo on host": approving it isn't a sign-in.
+        Operation::Authorize => {
+            return (
+                format!("Allow access to {target}?"),
+                format!("{app} wants your authentik account to approve {target}."),
+            );
+        }
+    };
+    (title.to_owned(), message)
 }
 
 pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
@@ -59,7 +67,7 @@ pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
     let (title, message) = wording(req.operation, &app_name, &req.target);
     let account = req.account.unwrap_or_default();
     let ar = AccessRequest {
-        title: title.to_owned(),
+        title,
         message,
         reason: req.msg.for_current(),
         requesting_app: app_name,
@@ -75,6 +83,8 @@ pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
             .map(|p| p.cmdline.clone())
             .unwrap_or_default(),
         caller_json: serde_json::to_string(&caller).unwrap_or_default(),
+        details_json: serde_json::to_string(&req.details).unwrap_or_default(),
+        note: req.note.unwrap_or_default(),
     };
     // Blocks until the prompt is answered.
     tokio::task::spawn_blocking(move || {

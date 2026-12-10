@@ -367,6 +367,7 @@ impl AgentAuth for AgentGRPCServer {
         let account = self.prompt_account(request.get_ref().header.as_ref()).await;
 
         let msg_target = target.clone();
+        let note_target = target.clone();
         let mut action = request
             .auth_peer(Operation::Authorize)
             .with_target("Login", target)
@@ -391,12 +392,19 @@ impl AgentAuth for AgentGRPCServer {
             .with_uid(move |_| Ok(uid.clone()));
         for (label, value) in [
             ("Host", &ctx.host),
-            ("User", &ctx.user),
-            ("Command", &ctx.command),
+            ("Host user", &ctx.user),
+            ("Host command", &ctx.command),
         ] {
             if !value.is_empty() {
                 action = action.with_detail(label, display_safe(value));
             }
+        }
+        // sudo remembers a success itself, and so do we by host, user and service.
+        if !ctx.command.is_empty() {
+            action = action.with_note(format!(
+                "Allowing this approves {note_target}, not just this command: further commands \
+                 may run without asking again."
+            ));
         }
         // ak-sysd only trusts a signed approval; don't prompt for one we can't sign.
         if !inner.nonce.is_empty() && self.ssh_key.is_none() {

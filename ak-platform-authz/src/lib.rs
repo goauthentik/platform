@@ -54,6 +54,7 @@ pub struct AuthorizeAction {
     custom_prompt: bool,
     account: Option<PromptAccount>,
     details: Vec<AuthDetail>,
+    note: Option<String>,
 }
 
 struct AuthState {
@@ -137,6 +138,7 @@ impl AuthorizeAction {
             custom_prompt: false,
             account: None,
             details: Vec::new(),
+            note: None,
         }
     }
 
@@ -182,6 +184,8 @@ impl AuthorizeAction {
             target: self.target.clone(),
             account: self.account.clone(),
             custom_prompt: self.custom_prompt,
+            details: self.details.clone(),
+            note: self.note.clone(),
         })
         .await
         {
@@ -311,6 +315,7 @@ pub struct AuthorizeActionBuilder {
     custom_prompt: bool,
     account: Option<PromptAccount>,
     details: Vec<AuthDetail>,
+    note: Option<String>,
 }
 
 impl AuthorizeActionBuilder {
@@ -380,6 +385,12 @@ impl AuthorizeActionBuilder {
         });
         self
     }
+    /// A caveat the prompt shows below the details, e.g. what approving covers beyond
+    /// this request.
+    pub fn with_note(mut self, note: impl Into<String>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
     pub fn build(self) -> Result<AuthorizeAction> {
         let Some(m) = self.message else {
             bail!("Missing message function");
@@ -397,6 +408,7 @@ impl AuthorizeActionBuilder {
             custom_prompt: self.custom_prompt,
             account: self.account,
             details: self.details,
+            note: self.note,
         })
     }
 
