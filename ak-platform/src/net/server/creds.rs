@@ -167,6 +167,20 @@ impl ProcCredentials {
         self.uid
     }
 
+    /// Real uid of the peer: for sudo, the user who ran it, whatever it runs as now.
+    #[cfg(target_os = "linux")]
+    pub fn real_uid(&self) -> eyre::Result<u32> {
+        let pid = self.pid.ok_or_else(|| eyre::eyre!("unknown peer pid"))?;
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
+        parse_real_uid(&status).ok_or_else(|| eyre::eyre!("no Uid line for pid {pid}"))
+    }
+
+    /// Only needed for ak-pam, which is Linux-only.
+    #[cfg(not(target_os = "linux"))]
+    pub fn real_uid(&self) -> eyre::Result<u32> {
+        eyre::bail!("real uid lookup is only supported on Linux")
+    }
+
     /// The peer's pidfd (Linux 6.5+), see [`ProcCredentials::audit_token`].
     #[cfg(target_os = "linux")]
     pub fn pidfd(&self) -> Option<std::sync::Arc<std::os::fd::OwnedFd>> {
@@ -195,9 +209,31 @@ impl ProcCredentials {
     }
 }
 
+/// `Uid:` in `/proc/<pid>/status` lists the real, effective, saved and filesystem uid.
+#[cfg_attr(
+    all(not(target_os = "linux"), not(test)),
+    expect(dead_code, reason = "only Linux reads /proc")
+)]
+fn parse_real_uid(status: &str) -> Option<u32> {
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix("Uid:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn real_uid_is_the_first_uid_field() {
+        let status = "Name:\tsudo\nUid:\t1000\t0\t0\t0\nGid:\t1000\t1000\t1000\t1000\n";
+        assert_eq!(parse_real_uid(status), Some(1000));
+        assert_eq!(parse_real_uid("Name:\tsudo\n"), None);
+    }
 
     #[test]
     fn process_user_current_and_missing() {

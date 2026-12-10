@@ -442,10 +442,16 @@ func (x *TokenExchangeResponse) GetExpiresIn() int64 {
 }
 
 type AuthorizeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Header        *agent.RequestHeader   `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
-	Service       string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
-	Uid           string                 `protobuf:"bytes,3,opt,name=uid,proto3" json:"uid,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Header  *agent.RequestHeader   `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	Service string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
+	Uid     string                 `protobuf:"bytes,3,opt,name=uid,proto3" json:"uid,omitempty"`
+	// Where and what is being authorized, as reported by the requester (e.g. ak-pam for
+	// sudo). Only shown to the user, never used to decide.
+	Context *AuthorizeContext `protobuf:"bytes,4,opt,name=context,proto3,oneof" json:"context,omitempty"`
+	// Set by ak-sysd when asking through an SSH agent tunnel: the agent must then sign its
+	// approval, see AuthorizeResponse.signature.
+	Nonce         []byte `protobuf:"bytes,5,opt,name=nonce,proto3" json:"nonce,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -501,16 +507,96 @@ func (x *AuthorizeRequest) GetUid() string {
 	return ""
 }
 
+func (x *AuthorizeRequest) GetContext() *AuthorizeContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *AuthorizeRequest) GetNonce() []byte {
+	if x != nil {
+		return x.Nonce
+	}
+	return nil
+}
+
+type AuthorizeContext struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Machine the request comes from.
+	Host string `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
+	// Account on that machine.
+	User string `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	// What runs once authorized, e.g. sudo's command line.
+	Command       string `protobuf:"bytes,3,opt,name=command,proto3" json:"command,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthorizeContext) Reset() {
+	*x = AuthorizeContext{}
+	mi := &file_agent_auth_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorizeContext) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorizeContext) ProtoMessage() {}
+
+func (x *AuthorizeContext) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_auth_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorizeContext.ProtoReflect.Descriptor instead.
+func (*AuthorizeContext) Descriptor() ([]byte, []int) {
+	return file_agent_auth_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AuthorizeContext) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *AuthorizeContext) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *AuthorizeContext) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
 type AuthorizeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Header        *agent.ResponseHeader  `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Header *agent.ResponseHeader  `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	// PEM SshSig (namespace "authorize@goauthentik.io") over the request, by the key of the
+	// SSH certificate the session logged in with. Only set when the request had a nonce.
+	Signature     []byte `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuthorizeResponse) Reset() {
 	*x = AuthorizeResponse{}
-	mi := &file_agent_auth_proto_msgTypes[7]
+	mi := &file_agent_auth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -522,7 +608,7 @@ func (x *AuthorizeResponse) String() string {
 func (*AuthorizeResponse) ProtoMessage() {}
 
 func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_auth_proto_msgTypes[7]
+	mi := &file_agent_auth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -535,12 +621,19 @@ func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizeResponse) Descriptor() ([]byte, []int) {
-	return file_agent_auth_proto_rawDescGZIP(), []int{7}
+	return file_agent_auth_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AuthorizeResponse) GetHeader() *agent.ResponseHeader {
 	if x != nil {
 		return x.Header
+	}
+	return nil
+}
+
+func (x *AuthorizeResponse) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
 	}
 	return nil
 }
@@ -586,13 +679,22 @@ const file_agent_auth_proto_rawDesc = "" +
 	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\x12!\n" +
 	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\x12\x1d\n" +
 	"\n" +
-	"expires_in\x18\x03 \x01(\x03R\texpiresIn\"l\n" +
+	"expires_in\x18\x03 \x01(\x03R\texpiresIn\"\xcb\x01\n" +
 	"\x10AuthorizeRequest\x12,\n" +
 	"\x06header\x18\x01 \x01(\v2\x14.agent.RequestHeaderR\x06header\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice\x12\x10\n" +
-	"\x03uid\x18\x03 \x01(\tR\x03uid\"B\n" +
+	"\x03uid\x18\x03 \x01(\tR\x03uid\x12;\n" +
+	"\acontext\x18\x04 \x01(\v2\x1c.agent_auth.AuthorizeContextH\x00R\acontext\x88\x01\x01\x12\x14\n" +
+	"\x05nonce\x18\x05 \x01(\fR\x05nonceB\n" +
+	"\n" +
+	"\b_context\"T\n" +
+	"\x10AuthorizeContext\x12\x12\n" +
+	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
+	"\x04user\x18\x02 \x01(\tR\x04user\x12\x18\n" +
+	"\acommand\x18\x03 \x01(\tR\acommand\"`\n" +
 	"\x11AuthorizeResponse\x12-\n" +
-	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header2\xc8\x02\n" +
+	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\x12\x1c\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature2\xc8\x02\n" +
 	"\tAgentAuth\x12?\n" +
 	"\x06WhoAmI\x12\x19.agent_auth.WhoAmIRequest\x1a\x1a.agent_auth.WhoAmIResponse\x12T\n" +
 	"\x0fGetCurrentToken\x12\x1f.agent_auth.CurrentTokenRequest\x1a .agent_auth.CurrentTokenResponse\x12Z\n" +
@@ -612,7 +714,7 @@ func file_agent_auth_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agent_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_agent_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_agent_auth_proto_goTypes = []any{
 	(CurrentTokenRequest_Type)(0), // 0: agent_auth.CurrentTokenRequest.Type
 	(*WhoAmIRequest)(nil),         // 1: agent_auth.WhoAmIRequest
@@ -622,35 +724,37 @@ var file_agent_auth_proto_goTypes = []any{
 	(*TokenExchangeRequest)(nil),  // 5: agent_auth.TokenExchangeRequest
 	(*TokenExchangeResponse)(nil), // 6: agent_auth.TokenExchangeResponse
 	(*AuthorizeRequest)(nil),      // 7: agent_auth.AuthorizeRequest
-	(*AuthorizeResponse)(nil),     // 8: agent_auth.AuthorizeResponse
-	(*agent.RequestHeader)(nil),   // 9: agent.RequestHeader
-	(*agent.ResponseHeader)(nil),  // 10: agent.ResponseHeader
-	(*agent.Token)(nil),           // 11: agent.Token
+	(*AuthorizeContext)(nil),      // 8: agent_auth.AuthorizeContext
+	(*AuthorizeResponse)(nil),     // 9: agent_auth.AuthorizeResponse
+	(*agent.RequestHeader)(nil),   // 10: agent.RequestHeader
+	(*agent.ResponseHeader)(nil),  // 11: agent.ResponseHeader
+	(*agent.Token)(nil),           // 12: agent.Token
 }
 var file_agent_auth_proto_depIdxs = []int32{
-	9,  // 0: agent_auth.WhoAmIRequest.header:type_name -> agent.RequestHeader
-	10, // 1: agent_auth.WhoAmIResponse.header:type_name -> agent.ResponseHeader
-	9,  // 2: agent_auth.CurrentTokenRequest.header:type_name -> agent.RequestHeader
+	10, // 0: agent_auth.WhoAmIRequest.header:type_name -> agent.RequestHeader
+	11, // 1: agent_auth.WhoAmIResponse.header:type_name -> agent.ResponseHeader
+	10, // 2: agent_auth.CurrentTokenRequest.header:type_name -> agent.RequestHeader
 	0,  // 3: agent_auth.CurrentTokenRequest.type:type_name -> agent_auth.CurrentTokenRequest.Type
-	10, // 4: agent_auth.CurrentTokenResponse.header:type_name -> agent.ResponseHeader
-	11, // 5: agent_auth.CurrentTokenResponse.token:type_name -> agent.Token
-	9,  // 6: agent_auth.TokenExchangeRequest.header:type_name -> agent.RequestHeader
-	10, // 7: agent_auth.TokenExchangeResponse.header:type_name -> agent.ResponseHeader
-	9,  // 8: agent_auth.AuthorizeRequest.header:type_name -> agent.RequestHeader
-	10, // 9: agent_auth.AuthorizeResponse.header:type_name -> agent.ResponseHeader
-	1,  // 10: agent_auth.AgentAuth.WhoAmI:input_type -> agent_auth.WhoAmIRequest
-	3,  // 11: agent_auth.AgentAuth.GetCurrentToken:input_type -> agent_auth.CurrentTokenRequest
-	5,  // 12: agent_auth.AgentAuth.CachedTokenExchange:input_type -> agent_auth.TokenExchangeRequest
-	7,  // 13: agent_auth.AgentAuth.Authorize:input_type -> agent_auth.AuthorizeRequest
-	2,  // 14: agent_auth.AgentAuth.WhoAmI:output_type -> agent_auth.WhoAmIResponse
-	4,  // 15: agent_auth.AgentAuth.GetCurrentToken:output_type -> agent_auth.CurrentTokenResponse
-	6,  // 16: agent_auth.AgentAuth.CachedTokenExchange:output_type -> agent_auth.TokenExchangeResponse
-	8,  // 17: agent_auth.AgentAuth.Authorize:output_type -> agent_auth.AuthorizeResponse
-	14, // [14:18] is the sub-list for method output_type
-	10, // [10:14] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	11, // 4: agent_auth.CurrentTokenResponse.header:type_name -> agent.ResponseHeader
+	12, // 5: agent_auth.CurrentTokenResponse.token:type_name -> agent.Token
+	10, // 6: agent_auth.TokenExchangeRequest.header:type_name -> agent.RequestHeader
+	11, // 7: agent_auth.TokenExchangeResponse.header:type_name -> agent.ResponseHeader
+	10, // 8: agent_auth.AuthorizeRequest.header:type_name -> agent.RequestHeader
+	8,  // 9: agent_auth.AuthorizeRequest.context:type_name -> agent_auth.AuthorizeContext
+	11, // 10: agent_auth.AuthorizeResponse.header:type_name -> agent.ResponseHeader
+	1,  // 11: agent_auth.AgentAuth.WhoAmI:input_type -> agent_auth.WhoAmIRequest
+	3,  // 12: agent_auth.AgentAuth.GetCurrentToken:input_type -> agent_auth.CurrentTokenRequest
+	5,  // 13: agent_auth.AgentAuth.CachedTokenExchange:input_type -> agent_auth.TokenExchangeRequest
+	7,  // 14: agent_auth.AgentAuth.Authorize:input_type -> agent_auth.AuthorizeRequest
+	2,  // 15: agent_auth.AgentAuth.WhoAmI:output_type -> agent_auth.WhoAmIResponse
+	4,  // 16: agent_auth.AgentAuth.GetCurrentToken:output_type -> agent_auth.CurrentTokenResponse
+	6,  // 17: agent_auth.AgentAuth.CachedTokenExchange:output_type -> agent_auth.TokenExchangeResponse
+	9,  // 18: agent_auth.AgentAuth.Authorize:output_type -> agent_auth.AuthorizeResponse
+	15, // [15:19] is the sub-list for method output_type
+	11, // [11:15] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_agent_auth_proto_init() }
@@ -659,13 +763,14 @@ func file_agent_auth_proto_init() {
 		return
 	}
 	file_agent_auth_proto_msgTypes[4].OneofWrappers = []any{}
+	file_agent_auth_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_auth_proto_rawDesc), len(file_agent_auth_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

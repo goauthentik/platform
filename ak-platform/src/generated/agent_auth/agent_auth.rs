@@ -98,11 +98,35 @@ pub struct AuthorizeRequest {
     pub service: ::prost::alloc::string::String,
     #[prost(string, tag="3")]
     pub uid: ::prost::alloc::string::String,
+    /// Where and what is being authorized, as reported by the requester (e.g. ak-pam for
+    /// sudo). Only shown to the user, never used to decide.
+    #[prost(message, optional, tag="4")]
+    pub context: ::core::option::Option<AuthorizeContext>,
+    /// Set by ak-sysd when asking through an SSH agent tunnel: the agent must then sign its
+    /// approval, see AuthorizeResponse.signature.
+    #[prost(bytes="vec", tag="5")]
+    pub nonce: ::prost::alloc::vec::Vec<u8>,
 }
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct AuthorizeContext {
+    /// Machine the request comes from.
+    #[prost(string, tag="1")]
+    pub host: ::prost::alloc::string::String,
+    /// Account on that machine.
+    #[prost(string, tag="2")]
+    pub user: ::prost::alloc::string::String,
+    /// What runs once authorized, e.g. sudo's command line.
+    #[prost(string, tag="3")]
+    pub command: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuthorizeResponse {
     #[prost(message, optional, tag="1")]
     pub header: ::core::option::Option<super::agent::ResponseHeader>,
+    /// PEM SshSig (namespace "authorize@goauthentik.io") over the request, by the key of the
+    /// SSH certificate the session logged in with. Only set when the request had a nonce.
+    #[prost(bytes="vec", tag="2")]
+    pub signature: ::prost::alloc::vec::Vec<u8>,
 }
 include!("agent_auth.tonic.rs");
 include!("agent_auth.serde.rs");

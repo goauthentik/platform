@@ -66,6 +66,8 @@ pub async fn test_prompt(state: tauri::State<'_, Agent>) -> Result<bool> {
         target: String::new(),
         account,
         custom_prompt,
+        details: Vec::new(),
+        note: None,
     })
     .await
     .map_err(|e| e.to_string())

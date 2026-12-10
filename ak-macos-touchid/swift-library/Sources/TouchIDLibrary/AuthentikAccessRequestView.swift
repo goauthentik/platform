@@ -20,11 +20,21 @@ struct AccessRequestModel {
     /// Command line of what the user ran, e.g. `git push`.
     var command: String = ""
     var caller: CallerInfo? = nil
+    /// What the requester reported, e.g. the host and command of a remote sudo.
+    var details: [RequestDetail] = []
+    /// A caveat below the details, e.g. what approving covers beyond this request.
+    var note: String = ""
 
     var initials: String {
         let s = String(username.prefix(2)).uppercased()
         return s.isEmpty ? "?" : s
     }
+}
+
+/// `ak_platform_authz::AuthDetail`, decoded from the JSON the agent sends.
+struct RequestDetail: Decodable, Hashable {
+    var label: String
+    var value: String
 }
 
 // MARK: - View
@@ -51,6 +61,7 @@ struct AuthentikAccessRequestView: View {
             intro
             warnings
             details
+            noteView
             footer
         }
         .frame(width: 440)
@@ -155,19 +166,18 @@ struct AuthentikAccessRequestView: View {
                     }
                 }
             }
+            ForEach(request.details, id: \.self) { detail in
+                divider
+                GridRow(alignment: .firstTextBaseline) {
+                    label(detail.label)
+                    monospaced(detail.value)
+                }
+            }
             if !request.command.isEmpty {
                 divider
-                // Long commands wrap rather than hide their middle; the label stays on
-                // the first line.
                 GridRow(alignment: .firstTextBaseline) {
                     label("Command")
-                    Text(request.command)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .lineLimit(6)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .help(request.command)
-                        .padding(.vertical, 10)
+                    monospaced(request.command)
                 }
             }
             if let agent = request.caller?.aiAgent {
@@ -253,9 +263,35 @@ struct AuthentikAccessRequestView: View {
         .padding(.horizontal, 20)
     }
 
+    // MARK: Note
+
+    @ViewBuilder
+    private var noteView: some View {
+        if !request.note.isEmpty {
+            Label(request.note, systemImage: "info.circle")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+        }
+    }
+
     /// A row separator; outside a `GridRow` it spans both columns.
     private var divider: some View {
         Rectangle().fill(separator).frame(height: 0.5)
+    }
+
+    /// Wraps rather than hides the middle of long values; the label stays on the first line.
+    private func monospaced(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5, design: .monospaced))
+            .lineLimit(6)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .help(text)
+            .padding(.vertical, 10)
     }
 
     private func label(_ text: String) -> some View {
@@ -341,13 +377,19 @@ extension Color {
 #Preview {
     AuthentikAccessRequestView(
         request: AccessRequestModel(
-            title: "Allow SSH sign-in?",
-            message: "Terminal wants to use your authentik account to sign in to an SSH host.",
+            title: "Allow access to sudo on prod-db-01?",
+            message: "Terminal wants your authentik account to approve sudo on prod-db-01.",
             requestingApp: "Terminal",
             authentikHost: "auth.example.com",
             username: "jdoe",
             profileName: "work",
-            command: "ssh prod-db-01.example.com"
+            command: "ssh prod-db-01.example.com",
+            details: [
+                RequestDetail(label: "Host", value: "prod-db-01"),
+                RequestDetail(label: "Host user", value: "jdoe"),
+                RequestDetail(label: "Host command", value: "sudo systemctl restart postgresql"),
+            ],
+            note: "Allowing this approves sudo on prod-db-01, not just this command: further commands may run without asking again."
         ),
         authz: nil
     )

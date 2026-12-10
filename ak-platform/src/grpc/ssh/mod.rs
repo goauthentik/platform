@@ -19,14 +19,18 @@ use tower::{Layer, Service};
 
 use interprocess::local_socket::tokio::Stream as LocalSocketStream;
 
-use crate::grpc::ssh::ext::EXT_AUTHENTIK_AGENT_TUNNEL;
 use crate::grpc::ssh::ext::ExtAuthentikAgentTunnelData;
 use crate::grpc::ssh::ext::ExtAuthentikAgentTunnelResponse;
 use crate::net::client::connect;
 use crate::string::PlatformString;
 
+pub mod authorize;
 pub mod dispatch;
 pub mod ext;
+
+/// SshSig namespace, so the signature can't be passed off as one for anything else.
+pub const SSH_AUTHORIZE_SIG_NAMESPACE: &str = "authorize@goauthentik.io";
+pub const SSH_EXT_AUTHENTIK_AGENT_TUNNEL: &str = "agent-tunnel@goauthentik.io";
 
 pub struct SSHTunnel {
     client: Arc<Mutex<Client<LocalSocketStream>>>,
@@ -49,6 +53,30 @@ impl SSHTunnel {
         Ok(SSHTunnel {
             client: Arc::new(Mutex::new(client)),
         })
+    }
+
+    /// Like [`Self::connect_to`], but only talks to an agent served by `uid`. For a root
+    /// caller handed the path by someone else: checked on the connection itself, before
+    /// anything is sent, so pointing the path elsewhere after a check doesn't get around it.
+    #[cfg(unix)]
+    pub async fn connect_to_served_by(sock_path: &str, uid: u32) -> Result<Self> {
+        use interprocess::local_socket::tokio::prelude::*;
+
+        let st =
+            crate::net::client::connect_stream(PlatformString::new_with_default(sock_path)).await?;
+        let server = st.peer_creds()?.euid();
+        if server != Some(uid) {
+            eyre::bail!("agent socket is served by uid {server:?}, expected {uid}");
+        }
+        Ok(SSHTunnel {
+            client: Arc::new(Mutex::new(Client::new(st))),
+        })
+    }
+
+    /// Windows pipes carry no server uid to check, and only ak-pam on Linux needs this.
+    #[cfg(not(unix))]
+    pub async fn connect_to_served_by(_sock_path: &str, _uid: u32) -> Result<Self> {
+        eyre::bail!("agent socket ownership can't be checked on this platform")
     }
 
     pub fn service<S>(&self, _inner: S) -> SSHService {
@@ -124,7 +152,7 @@ where
                 .lock()
                 .await
                 .extension(Extension {
-                    name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                    name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
                     details: Unparsed::from(payload.serialize()),
                 })
                 .await
@@ -196,10 +224,9 @@ mod tests {
         ping_server::{Ping, PingServer},
     };
     use crate::grpc::method_caller::{MethodCaller, grpc_frame, grpc_unframe};
+    use crate::grpc::ssh::SSH_EXT_AUTHENTIK_AGENT_TUNNEL;
     use crate::grpc::ssh::dispatch::dispatch_tunnel_request;
-    use crate::grpc::ssh::ext::{
-        EXT_AUTHENTIK_AGENT_TUNNEL, ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse,
-    };
+    use crate::grpc::ssh::ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse};
     use crate::net::server::creds::ProcCredentials;
 
     // --- Integration test: full gRPC-over-SSH-tunnel flow ---
@@ -222,7 +249,7 @@ mod tests {
             self.seen.lock().unwrap().push(req.method.clone());
 
             Ok(Some(Extension {
-                name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
                 details: Unparsed::from(
                     ExtAuthentikAgentTunnelResponse::ok(req.method, req.data).serialize(),
                 ),
@@ -242,7 +269,7 @@ mod tests {
                 .ok_or(AgentError::Failure)?;
 
             Ok(Some(Extension {
-                name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
                 details: Unparsed::from(
                     ExtAuthentikAgentTunnelResponse::error(
                         req.method,
@@ -265,7 +292,7 @@ mod tests {
     impl Session for EmptyResponseAgent {
         async fn extension(&mut self, _ext: Extension) -> Result<Option<Extension>, AgentError> {
             Ok(Some(Extension {
-                name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
                 details: Unparsed::from(Vec::new()),
             }))
         }

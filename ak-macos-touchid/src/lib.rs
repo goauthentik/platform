@@ -13,6 +13,8 @@ mod ffi {
         reason: String,
         command: String,
         caller_json: String,
+        details_json: String,
+        note: String,
     }
 
     extern "Swift" {
@@ -42,6 +44,11 @@ pub struct AccessRequest {
     /// `ak_platform_authz_caller::Caller` as JSON: the process chain, signatures and
     /// warnings. Empty to show none.
     pub caller_json: String,
+    /// `[{"label", "value"}]` the requester reported, e.g. the host and command of a remote
+    /// sudo, shown as rows. Empty to show none.
+    pub details_json: String,
+    /// A caveat shown below the details. Empty to show none.
+    pub note: String,
 }
 
 pub fn authenticate_with_touchid(req: AccessRequest) -> bool {
@@ -64,6 +71,8 @@ pub fn authenticate_with_touchid(req: AccessRequest) -> bool {
         reason: req.reason,
         command: req.command,
         caller_json: req.caller_json,
+        details_json: req.details_json,
+        note: req.note,
     })
 }
 

@@ -10,6 +10,7 @@ use ak_platform::generated::sys_auth_apple::{
     RegisterDeviceRequest, RegisterDeviceResponse, RegisterUserRequest, RegisterUserResponse,
     system_auth_apple_server::{SystemAuthApple, SystemAuthAppleServer},
 };
+use ak_platform::net::server::creds::ProcCredentials;
 use ak_platform::paths::SysdSocketID;
 use eyre::Result;
 use std::sync::Arc;
@@ -117,7 +118,8 @@ impl SystemAuthAuthorize for AuthComponent {
         &self,
         request: Request<SystemAuthorizeRequest>,
     ) -> Result<Response<SystemAuthorizeResponse>, Status> {
-        authz::authorize(&self.ctx, request.into_inner())
+        let caller = request.extensions().get::<ProcCredentials>().cloned();
+        authz::authorize(&self.ctx, caller, request.into_inner())
             .await
             .map(Response::new)
     }

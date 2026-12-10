@@ -320,11 +320,23 @@ nonisolated struct SystemAuthorizeRequest: Sendable {
   /// Clears the value of `authz`. Subsequent reads from it will return its default value.
   mutating func clearAuthz() {self._authz = nil}
 
+  /// The caller's SSH_AUTH_SOCK, for sessions opened over SSH. Caller-controlled, so it is
+  /// only a hint: ak-sysd checks who owns it and verifies the agent's signature.
+  var sshAuthSock: String {
+    get {_sshAuthSock ?? String()}
+    set {_sshAuthSock = newValue}
+  }
+  /// Returns true if `sshAuthSock` has been explicitly set.
+  var hasSshAuthSock: Bool {self._sshAuthSock != nil}
+  /// Clears the value of `sshAuthSock`. Subsequent reads from it will return its default value.
+  mutating func clearSshAuthSock() {self._sshAuthSock = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
   fileprivate var _authz: AuthorizeRequest? = nil
+  fileprivate var _sshAuthSock: String? = nil
 }
 
 nonisolated struct SystemAuthorizeResponse: Sendable {
@@ -587,7 +599,7 @@ nonisolated extension InteractiveAuthRequest: SwiftProtobuf.Message, SwiftProtob
         var hadOneofValue = false
         if let current = self.interactiveAuth {
           hadOneofValue = true
-          if case .init_p(let m) = current {v = m}
+          if case .init_p(let m) = current {v = m; self.interactiveAuth = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -600,7 +612,7 @@ nonisolated extension InteractiveAuthRequest: SwiftProtobuf.Message, SwiftProtob
         var hadOneofValue = false
         if let current = self.interactiveAuth {
           hadOneofValue = true
-          if case .continue(let m) = current {v = m}
+          if case .continue(let m) = current {v = m; self.interactiveAuth = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -779,7 +791,7 @@ nonisolated extension InteractiveAuthAsyncResponse: SwiftProtobuf.Message, Swift
 
 nonisolated extension SystemAuthorizeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".SystemAuthorizeRequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}authz\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}authz\0\u{3}ssh_auth_sock\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -789,6 +801,7 @@ nonisolated extension SystemAuthorizeRequest: SwiftProtobuf.Message, SwiftProtob
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._authz) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self._sshAuthSock) }()
       default: break
       }
     }
@@ -805,12 +818,16 @@ nonisolated extension SystemAuthorizeRequest: SwiftProtobuf.Message, SwiftProtob
     try { if let v = self._authz {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    try { if let v = self._sshAuthSock {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: SystemAuthorizeRequest, rhs: SystemAuthorizeRequest) -> Bool {
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs._authz != rhs._authz {return false}
+    if lhs._sshAuthSock != rhs._sshAuthSock {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

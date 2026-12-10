@@ -201,6 +201,8 @@ export interface AuthRecord {
     outcome: AuthOutcome;
     /** Answered from an earlier prompt's result. */
     cached: boolean;
+    /** What the requester said about the request, e.g. the host and command of a remote sudo. */
+    details: { label: string; value: string }[];
 }
 
 /** Newest first. */

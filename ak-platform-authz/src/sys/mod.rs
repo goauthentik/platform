@@ -24,6 +24,11 @@ pub struct AuthorizationRequest {
     pub account: Option<PromptAccount>,
     /// authentik's own prompt instead of the system dialog (macOS only).
     pub custom_prompt: bool,
+    /// What the requester said about the request, see
+    /// [`AuthorizeActionBuilder::with_detail`](crate::AuthorizeActionBuilder::with_detail).
+    pub details: Vec<crate::AuthDetail>,
+    /// See [`AuthorizeActionBuilder::with_note`](crate::AuthorizeActionBuilder::with_note).
+    pub note: Option<String>,
 }
 
 pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
