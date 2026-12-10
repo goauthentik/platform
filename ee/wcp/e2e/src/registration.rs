@@ -62,7 +62,7 @@ impl Drop for RegisteredProvider {
 pub struct ComGuard;
 
 impl ComGuard {
-    #[expect(unsafe_code, reason = "COM apartment initialisation FFI")]
+    #[expect(unsafe_code, reason = "COM apartment initialization FFI")]
     pub fn new() -> windows::core::Result<Self> {
         // SAFETY: no reserved pointer; paired with `CoUninitialize` in `Drop`
         // only when this succeeds, since `Self` is returned only then.
