@@ -91,4 +91,3 @@ httptest = { workspace = true }
 prost = { workspace = true }
 ssh-agent-lib = { workspace = true }
 tokio = { workspace = true, features = ["net", "macros", "rt"] }
-libc = { workspace = true }

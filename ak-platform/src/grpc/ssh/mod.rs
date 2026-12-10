@@ -218,10 +218,9 @@ mod tests {
         ping_server::{Ping, PingServer},
     };
     use crate::grpc::method_caller::{MethodCaller, grpc_frame, grpc_unframe};
+    use crate::grpc::ssh::SSH_EXT_AUTHENTIK_AGENT_TUNNEL;
     use crate::grpc::ssh::dispatch::dispatch_tunnel_request;
-    use crate::grpc::ssh::ext::{
-        EXT_AUTHENTIK_AGENT_TUNNEL, ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse,
-    };
+    use crate::grpc::ssh::ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse};
     use crate::net::server::creds::ProcCredentials;
 
     // --- Integration test: full gRPC-over-SSH-tunnel flow ---
@@ -244,7 +243,7 @@ mod tests {
             self.seen.lock().unwrap().push(req.method.clone());
 
             Ok(Some(Extension {
-                name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
                 details: Unparsed::from(
                     ExtAuthentikAgentTunnelResponse::ok(req.method, req.data).serialize(),
                 ),
@@ -264,7 +263,7 @@ mod tests {
                 .ok_or(AgentError::Failure)?;
 
             Ok(Some(Extension {
-                name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
                 details: Unparsed::from(
                     ExtAuthentikAgentTunnelResponse::error(
                         req.method,
@@ -287,7 +286,7 @@ mod tests {
     impl Session for EmptyResponseAgent {
         async fn extension(&mut self, _ext: Extension) -> Result<Option<Extension>, AgentError> {
             Ok(Some(Extension {
-                name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
                 details: Unparsed::from(Vec::new()),
             }))
         }

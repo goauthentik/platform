@@ -41,9 +41,8 @@ pub fn authenticate_authorize_impl(pamh: &mut PamHandle, service: String) -> Res
         // ak-sysd sets this when it needs a signed answer.
         nonce: Vec::new(),
     };
-    tracing::debug!("authorize request: {authz:?}");
-    // Only a hint: the user running sudo controls it, so ak-sysd decides whether to use it
-    // and verifies whatever answers there.
+    tracing::debug!(?authz, "authorize request");
+    // Only a hint: whoever runs sudo controls it, ak-sysd verifies what answers there.
     let ssh_auth_sock = lookup_env(pamh, SSH_AUTH_SOCK);
 
     let Some(session_id) = lookup_env(pamh, ENV_SESSION_ID) else {
@@ -65,13 +64,12 @@ pub fn authenticate_authorize_impl(pamh: &mut PamHandle, service: String) -> Res
     Ok(result_to_pam_result(res.code))
 }
 
-/// sudo may scrub its own environment before PAM runs, so log what both the
-/// process env and the PAM env hold for `key` (visible with the `debug` arg),
-/// and fall back to the PAM env when the process env lacks it.
+/// `key` from the process env, else the PAM env. Logs both (with the `debug` arg) to show
+/// what sudo kept of the caller's environment.
 fn lookup_env(pamh: &mut PamHandle, key: &str) -> Option<String> {
     let proc = std::env::var(key);
     let pam = pam_get_env(pamh, key);
-    tracing::debug!("env {key}: process={proc:?}, pam={pam:?}");
+    tracing::debug!(key, process = ?proc, pam = ?pam, "env lookup");
     proc.ok().or(pam)
 }
 

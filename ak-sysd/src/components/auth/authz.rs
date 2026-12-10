@@ -7,7 +7,6 @@ use ak_platform::generated::agent_auth::agent_auth_client::AgentAuthClient;
 use ak_platform::generated::sys_auth::{
     InteractiveAuthResult, SystemAuthorizeRequest, SystemAuthorizeResponse,
 };
-use ak_platform::grpc::ssh::authorize::authorize_sig_payload;
 use ak_platform::grpc::ssh::{SSH_AUTHORIZE_SIG_NAMESPACE, SSHTunnel};
 use ak_platform::net::server::creds::ProcCredentials;
 use rand::Rng;
@@ -22,9 +21,8 @@ pub async fn authorize(
     caller: Option<ProcCredentials>,
     req: SystemAuthorizeRequest,
 ) -> Result<SystemAuthorizeResponse, Status> {
-    // The answer decides whether sudo grants root, so only ak-pam, which runs as root
-    // inside sudo, may ask. Anyone else could only use it to make the user approve
-    // something they did not start.
+    // The answer decides whether sudo grants root: only ak-pam, running as root inside
+    // sudo, may ask.
     let caller = caller
         .filter(ProcCredentials::is_privileged)
         .ok_or_else(|| Status::permission_denied("caller is not privileged"))?;
@@ -41,14 +39,13 @@ pub async fn authorize(
         .authz
         .ok_or_else(|| Status::invalid_argument("missing authz request"))?;
 
-    // The session id comes from the caller's environment, which the user running sudo
-    // controls: the session has to be theirs, or another user's agent would be asked.
+    // The session id comes from the environment of whoever runs sudo, so it has to be theirs.
     let user = authz_req.context.as_ref().map(|c| c.user.as_str());
     if user != Some(session.username.as_str()) {
         tracing::warn!(
             session_user = session.username,
             requested_user = user,
-            "authorize: session belongs to another user"
+            "session belongs to another user"
         );
         return Err(Status::permission_denied("session belongs to another user"));
     }
@@ -59,7 +56,7 @@ pub async fn authorize(
             let sock = req.ssh_auth_sock.ok_or_else(|| {
                 Status::failed_precondition("SSH session but no agent socket given")
             })?;
-            let uid = real_uid(caller.pid()).map_err(to_status)?;
+            let uid = caller.real_uid().map_err(to_status)?;
             authorize_via_tunnel(&sock, uid, &key, authz_req).await?
         }
         None => authorize_local(session.local_socket, authz_req).await?,
@@ -93,10 +90,9 @@ async fn authorize_local(
     Ok(response.header.is_some_and(|h| h.successful))
 }
 
-/// Asks the agent behind an SSH session's forwarded socket. Whoever runs sudo picks the
-/// socket, so only a server running as them is spoken to, and only an approval signed for
-/// this exact request, with a fresh nonce, by the key of the certificate the session
-/// logged in with counts.
+/// Asks the agent behind an SSH session's forwarded socket, which whoever runs sudo picks.
+/// Only an approval of this request and nonce, signed by the session's certificate key,
+/// counts.
 pub(crate) async fn authorize_via_tunnel(
     sock: &str,
     uid: u32,
@@ -106,7 +102,7 @@ pub(crate) async fn authorize_via_tunnel(
     let mut nonce = vec![0u8; 32];
     rand::rng().fill_bytes(&mut nonce);
     authz_req.nonce = nonce;
-    let payload = authorize_sig_payload(&authz_req);
+    let payload = authz_req.sig_payload();
 
     // Kept apart from the call below, whose PermissionDenied means the user said no.
     let tunnel = SSHTunnel::connect_to_served_by(sock, uid)
@@ -123,7 +119,7 @@ pub(crate) async fn authorize_via_tunnel(
         Ok(r) => r.into_inner(),
         // What the agent answers when the user denies.
         Err(s) if s.code() == Code::PermissionDenied => {
-            tracing::info!("authorize: denied by agent: {}", s.message());
+            tracing::info!(reason = s.message(), "authorization denied by agent");
             return Ok(false);
         }
         Err(s) => return Err(s),
@@ -134,36 +130,14 @@ pub(crate) async fn authorize_via_tunnel(
     let verified = std::str::from_utf8(&res.signature)
         .ok()
         .and_then(|pem| SshSig::from_pem(pem).ok())
-        .is_some_and(|sig| key.verify(SSH_AUTHORIZE_SIG_NAMESPACE, &payload, &sig).is_ok());
+        .is_some_and(|sig| {
+            key.verify(SSH_AUTHORIZE_SIG_NAMESPACE, &payload, &sig)
+                .is_ok()
+        });
     if !verified {
-        tracing::warn!("authorize: approval not signed by the session's key");
+        tracing::warn!("approval not signed by the session's key");
     }
     Ok(verified)
-}
-
-/// The real uid of `pid`: for sudo, the user who ran it, whatever it runs as.
-#[cfg(target_os = "linux")]
-fn real_uid(pid: i64) -> eyre::Result<u32> {
-    let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
-    parse_real_uid(&status).ok_or_else(|| eyre::eyre!("no Uid line for pid {pid}"))
-}
-
-/// Only ak-pam on Linux sends SSH sessions here.
-#[cfg(not(target_os = "linux"))]
-fn real_uid(_pid: i64) -> eyre::Result<u32> {
-    eyre::bail!("SSH session authorization is only supported on Linux")
-}
-
-/// `Uid:` in `/proc/<pid>/status` lists the real, effective, saved and filesystem uid.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn parse_real_uid(status: &str) -> Option<u32> {
-    status
-        .lines()
-        .find_map(|l| l.strip_prefix("Uid:"))?
-        .split_whitespace()
-        .next()?
-        .parse()
-        .ok()
 }
 
 #[cfg(test)]
@@ -175,7 +149,6 @@ mod tests {
     use ak_platform::generated::agent_auth::{
         AuthorizeContext, AuthorizeRequest, AuthorizeResponse,
     };
-    use ak_platform::grpc::ssh::authorize::authorize_sig_payload;
     use ak_platform::grpc::ssh::ext::{
         ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse,
     };
@@ -188,7 +161,7 @@ mod tests {
     use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
     use tonic::Code;
 
-    use super::{authorize_via_tunnel, parse_real_uid};
+    use super::authorize_via_tunnel;
 
     /// How the mock agent answers.
     #[derive(Clone, Copy, PartialEq)]
@@ -229,7 +202,7 @@ mod tests {
                     .sign(
                         SSH_AUTHORIZE_SIG_NAMESPACE,
                         HashAlg::Sha512,
-                        &authorize_sig_payload(&req),
+                        &req.sig_payload(),
                     )
                     .and_then(|s| s.to_pem(LineEnding::LF))
                     .map_err(|_| AgentError::Failure)?
@@ -300,6 +273,12 @@ mod tests {
         Ok((path, agent))
     }
 
+    /// The socket the test just bound is ours.
+    fn own_uid(path: &str) -> std::io::Result<u32> {
+        use std::os::unix::fs::MetadataExt as _;
+        Ok(std::fs::metadata(path)?.uid())
+    }
+
     fn request() -> AuthorizeRequest {
         AuthorizeRequest {
             service: "sudo".into(),
@@ -313,11 +292,6 @@ mod tests {
         }
     }
 
-    fn own_uid() -> u32 {
-        // SAFETY: getuid has no preconditions and cannot fail.
-        unsafe { libc::getuid() }
-    }
-
     async fn run(
         name: &str,
         session_key: &PrivateKey,
@@ -325,7 +299,8 @@ mod tests {
         answer: Answer,
     ) -> Result<(bool, MockAgent), Box<dyn Error>> {
         let (path, agent) = spawn_agent(name, agent_key, answer)?;
-        let res = authorize_via_tunnel(&path, own_uid(), session_key.public_key(), request()).await;
+        let res =
+            authorize_via_tunnel(&path, own_uid(&path)?, session_key.public_key(), request()).await;
         let _ = std::fs::remove_file(&path);
         Ok((res?, agent))
     }
@@ -379,7 +354,8 @@ mod tests {
     async fn socket_served_by_another_user_is_refused() -> Result<(), Box<dyn Error>> {
         let key = new_key()?;
         let (path, agent) = spawn_agent("other-uid", Arc::clone(&key), Answer::Approve)?;
-        let res = authorize_via_tunnel(&path, own_uid() + 1, key.public_key(), request()).await;
+        let res =
+            authorize_via_tunnel(&path, own_uid(&path)? + 1, key.public_key(), request()).await;
         let _ = std::fs::remove_file(&path);
         let err = match res {
             Ok(r) => return Err(format!("talked to a socket served by another uid: {r}").into()),
@@ -391,12 +367,5 @@ mod tests {
             "nothing may be sent before the server's uid is checked"
         );
         Ok(())
-    }
-
-    #[test]
-    fn real_uid_is_the_first_uid_field() {
-        let status = "Name:\tsudo\nUid:\t1000\t0\t0\t0\nGid:\t1000\t1000\t1000\t1000\n";
-        assert_eq!(parse_real_uid(status), Some(1000));
-        assert_eq!(parse_real_uid("Name:\tsudo\n"), None);
     }
 }

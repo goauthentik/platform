@@ -3,28 +3,31 @@
 
 use crate::generated::agent_auth::AuthorizeRequest;
 
-/// Every field the user was shown or the answer is remembered by, each length-prefixed
-/// so no two different requests encode to the same bytes.
-pub fn authorize_sig_payload(req: &AuthorizeRequest) -> Vec<u8> {
-    let ctx = req.context.clone().unwrap_or_default();
-    let mut out = Vec::new();
-    for field in [
-        req.nonce.as_slice(),
-        req.service.as_bytes(),
-        req.uid.as_bytes(),
-        ctx.host.as_bytes(),
-        ctx.user.as_bytes(),
-        ctx.command.as_bytes(),
-    ] {
-        out.extend_from_slice(&(field.len() as u32).to_be_bytes());
-        out.extend_from_slice(field);
+impl AuthorizeRequest {
+    /// Every field the user was shown or the answer is remembered by, length-prefixed so
+    /// no two requests encode alike.
+    pub fn sig_payload(&self) -> Vec<u8> {
+        let ctx = self.context.clone().unwrap_or_default();
+        let mut out = Vec::new();
+        for field in [
+            self.nonce.as_slice(),
+            self.service.as_bytes(),
+            self.uid.as_bytes(),
+            ctx.host.as_bytes(),
+            ctx.user.as_bytes(),
+            ctx.command.as_bytes(),
+        ] {
+            // Fixed width, so a 32-bit and a 64-bit end agree.
+            let len = u64::try_from(field.len()).unwrap_or(u64::MAX);
+            out.extend_from_slice(&len.to_be_bytes());
+            out.extend_from_slice(field);
+        }
+        out
     }
-    out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::authorize_sig_payload;
     use crate::generated::agent_auth::{AuthorizeContext, AuthorizeRequest};
 
     fn req(service: &str, uid: &str, command: &str) -> AuthorizeRequest {
@@ -41,17 +44,17 @@ mod tests {
     }
 
     #[test]
-    fn authorize_sig_payload_covers_every_field_unambiguously() {
-        let base = authorize_sig_payload(&req("sudo", "u", "ls"));
-        assert_ne!(base, authorize_sig_payload(&req("sudo", "u", "rm")));
-        assert_ne!(base, authorize_sig_payload(&req("sudo-i", "u", "ls")));
+    fn sig_payload_covers_every_field_unambiguously() {
+        let base = req("sudo", "u", "ls").sig_payload();
+        assert_ne!(base, req("sudo", "u", "rm").sig_payload());
+        assert_ne!(base, req("sudo-i", "u", "ls").sig_payload());
         // Shifting bytes between neighbouring fields must not collide.
         assert_ne!(
-            authorize_sig_payload(&req("ab", "c", "")),
-            authorize_sig_payload(&req("a", "bc", ""))
+            req("ab", "c", "").sig_payload(),
+            req("a", "bc", "").sig_payload()
         );
         let mut other_nonce = req("sudo", "u", "ls");
         other_nonce.nonce = vec![9];
-        assert_ne!(base, authorize_sig_payload(&other_nonce));
+        assert_ne!(base, other_nonce.sig_payload());
     }
 }

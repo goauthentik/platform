@@ -8,7 +8,7 @@ use ak_platform::{
             agent_auth_server::AgentAuth, current_token_request::Type,
         },
     },
-    grpc::ssh::{SSH_AUTHORIZE_SIG_NAMESPACE, authorize::authorize_sig_payload},
+    grpc::ssh::SSH_AUTHORIZE_SIG_NAMESPACE,
     http::ReqwestResponseError,
     net::server::creds::{ProcCredentials, process_user},
     oauth2_http,
@@ -398,14 +398,13 @@ impl AgentAuth for AgentGRPCServer {
                 action = action.with_detail(label, display_safe(value));
             }
         }
-        // ak-sysd only trusts an approval it can verify, so refuse before prompting when
-        // it can't be signed.
+        // ak-sysd only trusts a signed approval; don't prompt for one we can't sign.
         if !inner.nonce.is_empty() && self.ssh_key.is_none() {
             return Err(Status::failed_precondition(
                 "signed approval requested outside an SSH agent tunnel",
             ));
         }
-        let payload = authorize_sig_payload(inner);
+        let payload = inner.sig_payload();
         action.finish().await?;
 
         let signature = match (&self.ssh_key, inner.nonce.is_empty()) {
@@ -426,10 +425,9 @@ impl AgentAuth for AgentGRPCServer {
 /// Longest requester-supplied text shown in a prompt.
 const MAX_DISPLAY_LEN: usize = 256;
 
-/// Requester-supplied text made safe for a prompt: control and bidi characters could
-/// fake extra lines or reorder what the user reads, whitespace runs could push the
-/// dangerous end of a command out of view, so they collapse, and anything still too
-/// long keeps both its start and its end.
+/// Requester-supplied text made safe for a prompt: no control or bidi characters to fake
+/// lines or reorder text, whitespace runs collapsed, and overlong text keeps both its
+/// start and end so padding can't hide the dangerous part.
 fn display_safe(s: &str) -> String {
     let is_break = |c: char| {
         c.is_whitespace()
