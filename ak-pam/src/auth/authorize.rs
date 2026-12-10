@@ -81,9 +81,7 @@ fn lookup_env(pamh: &mut PamHandle, key: &str) -> Option<String> {
 
 /// The command line of the process PAM runs in, i.e. `sudo <command>` for sudo.
 fn own_cmdline() -> String {
-    std::fs::read("/proc/self/cmdline")
-        .map(|raw| cmdline_from_proc(&raw))
-        .unwrap_or_default()
+    std::fs::read("/proc/self/cmdline").map_or_default(|raw| cmdline_from_proc(&raw))
 }
 
 /// `/proc/<pid>/cmdline` is NUL-separated argv with a trailing NUL.
