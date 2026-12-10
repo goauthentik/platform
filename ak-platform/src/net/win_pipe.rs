@@ -4,7 +4,7 @@
 
 use std::{
     io,
-    os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
+    os::windows::io::{AsRawHandle as _, BorrowedHandle, FromRawHandle as _, OwnedHandle},
     time::Duration,
 };
 
@@ -32,7 +32,7 @@ use windows::{
 
 /// Connects at identification level, so the server can tell who we are but can't act
 /// as us. `interprocess` leaves the default impersonation level.
-pub async fn connect(path: &str) -> io::Result<Stream> {
+pub(super) async fn connect(path: &str) -> io::Result<Stream> {
     let path = HSTRING::from(path);
     loop {
         if let Some(h) = open(&path)? {
@@ -72,7 +72,7 @@ fn open(path: &HSTRING) -> io::Result<Option<OwnedHandle>> {
 
 /// Whether the client of a server pipe runs as SYSTEM. Windows only lets a server look
 /// at its client once it has read from the pipe, so this fails before the first read.
-pub fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
+pub(super) fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
     // SAFETY: `pipe` is a valid borrowed server pipe handle; `token`, `buf` and `len`
     // are live locals sized as passed; the thread reverts to self (or aborts) before
     // anything else runs; `buf` is only read as TOKEN_USER after GetTokenInformation
@@ -83,7 +83,7 @@ pub fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
         }
         let mut token = HANDLE::default();
         // As self: an identification-level token can't be used to open anything.
-        let opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token);
+        let opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &raw mut token);
         // Carrying on with the client's identity on this thread is never acceptable.
         if RevertToSelf().is_err() {
             std::process::abort();
@@ -104,7 +104,7 @@ pub fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
             TokenUser,
             Some(buf.as_mut_ptr().cast()),
             size_of_val(&buf) as u32,
-            &mut len,
+            &raw mut len,
         );
         let _ = CloseHandle(token);
         info.is_ok()

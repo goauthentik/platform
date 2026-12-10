@@ -11,7 +11,7 @@ use interprocess::local_socket::{GenericFilePath, ListenerOptions, tokio::prelud
 use interprocess::os::unix::local_socket::ListenerOptionsExt as _;
 #[cfg(windows)]
 use interprocess::os::windows::{
-    local_socket::ListenerOptionsExt, security_descriptor::SecurityDescriptor,
+    local_socket::ListenerOptionsExt as _, security_descriptor::SecurityDescriptor,
 };
 use ssh_agent_lib::agent::ListeningSocket;
 use tokio::{
@@ -74,7 +74,7 @@ impl AsyncRead for ConnectedLocalStream {
         let res = Pin::new(&mut self.stream).poll_read(cx, buf);
         #[cfg(windows)]
         if matches!(res, Poll::Ready(Ok(()))) && self.system.get().is_none() {
-            use std::os::windows::io::AsHandle;
+            use std::os::windows::io::AsHandle as _;
             let LocalSocketStream::NamedPipe(pipe) = &self.stream;
             let _ = self
                 .system

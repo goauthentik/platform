@@ -145,7 +145,7 @@ impl Connected for ConnectedLocalStream {
             #[cfg(target_os = "linux")]
             pidfd: peer_pidfd(&self.stream),
             #[cfg(windows)]
-            system: self.system.clone(),
+            system: std::sync::Arc::clone(&self.system),
         }
     }
 }

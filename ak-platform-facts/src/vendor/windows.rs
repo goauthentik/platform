@@ -8,7 +8,7 @@ struct Win32TsGeneralSetting {
     ssl_certificate_sha1_hash: Option<String>,
 }
 
-pub fn rdp_cert_fingerprint() -> Result<String> {
+pub(crate) fn rdp_cert_fingerprint() -> Result<String> {
     let con = WMIConnection::with_namespace_path("ROOT\\CIMV2\\TerminalServices")?;
     let settings: Vec<Win32TsGeneralSetting> = con.query()?;
     Ok(settings

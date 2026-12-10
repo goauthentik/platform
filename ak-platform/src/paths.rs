@@ -84,7 +84,7 @@ pub fn windows_agent_pipe(pid: u32) -> Result<String> {
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     let mut session = 0_u32;
     // SAFETY: `session` is a live local the call writes a single u32 into.
-    unsafe { ProcessIdToSessionId(pid, &mut session) }
+    unsafe { ProcessIdToSessionId(pid, &raw mut session) }
         .map_err(|e| eyre::eyre!("failed to get session ID: {e}"))?;
     Ok(format!(r"\\.\pipe\authentik\socket-{session}"))
 }

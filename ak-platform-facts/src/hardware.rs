@@ -87,7 +87,7 @@ fn machine_guid() -> Result<String> {
         KEY_READ | KEY_WOW64_64KEY,
     )?;
     let guid: String = key.get_value("MachineGuid")?;
-    non_empty(guid.trim().to_string()).ok_or_else(|| eyre::eyre!("MachineGuid missing or empty"))
+    non_empty(guid.trim().to_owned()).ok_or_else(|| eyre::eyre!("MachineGuid missing or empty"))
 }
 
 pub fn gather() -> Result<HardwareRequest> {

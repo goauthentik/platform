@@ -5,10 +5,10 @@ use serde_json::{Map, Value};
 use winreg::{
     RegKey,
     enums::{HKEY_LOCAL_MACHINE, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ, REG_QWORD, REG_SZ},
-    types::FromRegValue,
+    types::FromRegValue as _,
 };
 
-pub fn read(key: &str) -> Result<Option<Value>> {
+pub(crate) fn read(key: &str) -> Result<Option<Value>> {
     match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(key) {
         Ok(k) => Ok(Some(to_json(&k)?)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),

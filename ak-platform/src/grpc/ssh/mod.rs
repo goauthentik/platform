@@ -75,6 +75,11 @@ impl SSHTunnel {
 
     /// Windows pipes carry no server uid to check, and only ak-pam on Linux needs this.
     #[cfg(not(unix))]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "same signature as the unix version, which callers await"
+    )]
     pub async fn connect_to_served_by(_sock_path: &str, _uid: u32) -> Result<Self> {
         eyre::bail!("agent socket ownership can't be checked on this platform")
     }
