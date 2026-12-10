@@ -12,13 +12,13 @@ pub struct LinuxStore {
 
 impl LinuxStore {
     pub fn new() -> Self {
-        LinuxStore::default()
+        Self::default()
     }
 
     // Returns the shared connection, connecting on first use.
     async fn service(&self) -> Result<&SecretService<'static>, KeyringError> {
         self.service
-            .get_or_try_init(|| async {
+            .get_or_try_init(async || {
                 SecretService::connect(EncryptionType::Dh)
                     .await
                     .map_err(map_ss)
@@ -26,7 +26,7 @@ impl LinuxStore {
             .await
     }
 
-    fn attributes<'a>(&self, service: &'a str, user: &'a str) -> HashMap<&'a str, &'a str> {
+    fn attributes<'a>(service: &'a str, user: &'a str) -> HashMap<&'a str, &'a str> {
         HashMap::from([("service", service), ("username", user)])
     }
 }
@@ -43,7 +43,7 @@ impl KeyringStore for LinuxStore {
         collection.ensure_unlocked().await.map_err(map_ss)?;
 
         let results = ss
-            .search_items(self.attributes(service, user))
+            .search_items(Self::attributes(service, user))
             .await
             .map_err(map_ss)?;
 
@@ -74,7 +74,7 @@ impl KeyringStore for LinuxStore {
         collection
             .create_item(
                 service,
-                self.attributes(service, user),
+                Self::attributes(service, user),
                 data.as_bytes(),
                 true, // replace any existing item with matching attributes
                 "text/plain",
@@ -95,7 +95,7 @@ impl KeyringStore for LinuxStore {
         collection.ensure_unlocked().await.map_err(map_ss)?;
 
         let results = ss
-            .search_items(self.attributes(service, user))
+            .search_items(Self::attributes(service, user))
             .await
             .map_err(map_ss)?;
 

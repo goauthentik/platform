@@ -162,6 +162,13 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: nightly
+          components: rustfmt
+          rustflags: ""
+          build-warnings: warn
+          override: false
       - run: make ci-install-deps
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -169,7 +176,7 @@ jobs:
       - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
         with:
           tool: cargo-deny
-      - run: make lint-rs-ci
+      - run: make ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny
   lint_js:
     name: Lint
     strategy:

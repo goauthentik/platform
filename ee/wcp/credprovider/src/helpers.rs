@@ -5,15 +5,17 @@
 use windows::{
     Win32::{
         Foundation::E_OUTOFMEMORY,
-        Security::Authentication::Identity::{
-            KERB_INTERACTIVE_UNLOCK_LOGON, KerbInteractiveLogon, KerbWorkstationUnlockLogon,
-            LSA_UNICODE_STRING,
+        Security::{
+            Authentication::Identity::{
+                KERB_INTERACTIVE_UNLOCK_LOGON, KerbInteractiveLogon, KerbWorkstationUnlockLogon,
+                LSA_UNICODE_STRING,
+            },
+            Credentials::{
+                CRED_PACK_FLAGS, CRED_PACK_ID_PROVIDER_CREDENTIALS,
+                CRED_PACK_PROTECTED_CREDENTIALS, CredPackAuthenticationBufferW,
+            },
+            Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
         },
-        Security::Credentials::{
-            CRED_PACK_FLAGS, CRED_PACK_ID_PROVIDER_CREDENTIALS, CRED_PACK_PROTECTED_CREDENTIALS,
-            CredPackAuthenticationBufferW,
-        },
-        Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
         System::Com::CoTaskMemAlloc,
         UI::Shell::{CPUS_UNLOCK_WORKSTATION, CREDENTIAL_PROVIDER_USAGE_SCENARIO},
     },
@@ -139,8 +141,9 @@ pub fn pack_authentication_buffer(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::*;
     use windows::Win32::UI::Shell::CPUS_LOGON;
+
+    use super::*;
 
     /// Reads back an `LSA_UNICODE_STRING` whose `Buffer` field is a byte
     /// offset into `base` rather than a real pointer, matching the packed

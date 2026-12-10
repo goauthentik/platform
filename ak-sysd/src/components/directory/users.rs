@@ -1,8 +1,8 @@
-use crate::components::directory::{DirectoryComponent, PAGE_SIZE, attr_number};
 use ak_platform::generated::sys_directory::User;
-use authentik_client::apis::configuration::Configuration;
-use authentik_client::models;
+use authentik_client::{apis::configuration::Configuration, models};
 use eyre::Result;
+
+use crate::components::directory::{DirectoryComponent, PAGE_SIZE, attr_number};
 
 impl DirectoryComponent {
     pub fn convert_user(&self, raw_user: &models::User) -> User {
@@ -15,12 +15,13 @@ impl DirectoryComponent {
             gid,
             gecos: raw_user.name.clone(),
             homedir: format!("/home/{name}"),
-            shell: "/bin/bash".to_string(),
+            shell: "/bin/bash".to_owned(),
         }
     }
 
     pub fn user_uid(&self, u: &models::User) -> u32 {
-        attr_number(&u.attributes, "uidNumber").unwrap_or((self.nss_uid_offset + u.pk) as u32)
+        attr_number(&u.attributes, "uidNumber")
+            .unwrap_or_else(|| (self.nss_uid_offset + u.pk).cast_unsigned())
     }
 
     /// A user's synthetic primary group defaults to the *same value* as their
@@ -32,7 +33,7 @@ impl DirectoryComponent {
     #[tracing::instrument(skip_all)]
     pub async fn fetch_all_users(&self, api: &Configuration) -> Result<Vec<models::User>> {
         let mut all = vec![];
-        let mut page = 1;
+        let mut page = 1_i32;
         loop {
             let res = authentik_client::apis::core_api::core_users_list(
                 api,
@@ -69,10 +70,16 @@ impl DirectoryComponent {
             .await
             .map_err(|e| eyre::eyre!("core_users_list failed: {e}"))?;
             all.extend(res.results);
-            if res.pagination.next == 0.0 {
+            if res.pagination.next == 0.0_f64 {
                 break;
             }
-            page = res.pagination.next as i32;
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                reason = "the API reports the next page number as a float"
+            )]
+            let next = res.pagination.next as i32;
+            page = next;
         }
         Ok(all)
     }

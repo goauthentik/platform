@@ -1,8 +1,10 @@
 //! Stand-in for the `IQueryContinueWithStatus` LogonUI passes to `Connect`,
 //! covering both "let it finish" and "user backed out of the tile".
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicU32, Ordering},
+};
 
 use windows::{
     Win32::{

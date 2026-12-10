@@ -1,13 +1,13 @@
-use std::ops::Add;
-use std::time::{Duration, Instant};
-
-use std::collections::{HashMap, VecDeque};
-use std::sync::{LazyLock, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    collections::{HashMap, VecDeque},
+    ops::Add as _,
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 
 use ak_platform::{net::server::creds::ProcCredentials, string::PlatformString};
 pub use ak_platform_authz_caller::{Caller, Peer};
-use eyre::{self, Result, WrapErr, bail};
+use eyre::{self, Result, WrapErr as _, bail};
 use tonic::Status;
 
 use crate::sys::AuthorizationRequest;
@@ -108,8 +108,7 @@ pub struct AuthRecord {
 pub fn history() -> Vec<AuthRecord> {
     HISTORY
         .lock()
-        .map(|h| h.iter().cloned().collect())
-        .unwrap_or_default()
+        .map_or_default(|h| h.iter().cloned().collect())
 }
 
 impl AuthorizeAction {
@@ -130,9 +129,10 @@ impl AuthorizeAction {
     }
 
     pub fn timeout(&self, status: bool) -> Duration {
-        match status {
-            true => self.timeout_success,
-            false => self.timeout_denied,
+        if status {
+            self.timeout_success
+        } else {
+            self.timeout_denied
         }
     }
 
@@ -160,9 +160,7 @@ impl AuthorizeAction {
         if let Some(success) = self.answer_from_cache(&creds, &caller, key.as_deref())? {
             return Ok(success);
         }
-        let msg = (self.message)(&caller)
-            .wrap_err("failed to build authorization message")?
-            .clone();
+        let msg = (self.message)(&caller).wrap_err("failed to build authorization message")?;
         tracing::trace!("Prompting for authz");
         let res = match sys::prompt(AuthorizationRequest {
             operation: self.operation,
@@ -254,13 +252,12 @@ impl AuthorizeAction {
         let record = AuthRecord {
             time: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or_default(),
+                .map_or_default(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
             action: self.action,
             target: self.target.clone(),
             pid: creds.pid(),
             cmdline: caller.chain.first().map(|p| p.cmdline.clone()),
-            parent_cmdline: caller.parent_cmdline().map(str::to_string),
+            parent_cmdline: caller.parent_cmdline().map(str::to_owned),
             caller: (!caller.chain.is_empty()).then(|| caller.clone()),
             outcome,
             cached,
@@ -272,15 +269,17 @@ impl AuthorizeAction {
     }
 
     pub async fn prompt_grpc(self) -> std::result::Result<(), Status> {
-        let creds = match self.creds.clone() {
-            Some(c) => c,
-            None => return Err(Status::permission_denied("No credentials")),
+        let Some(creds) = self.creds.clone() else {
+            return Err(Status::permission_denied("No credentials"));
         };
         match self.prompt(creds).await {
-            Ok(r) => match r {
-                true => Ok(()),
-                false => Err(Status::permission_denied("user denied")),
-            },
+            Ok(r) => {
+                if r {
+                    Ok(())
+                } else {
+                    Err(Status::permission_denied("user denied"))
+                }
+            }
             Err(e) => Err(Status::from_error(e.into())),
         }
     }
@@ -301,6 +300,7 @@ pub struct AuthorizeActionBuilder {
 }
 
 impl AuthorizeActionBuilder {
+    #[must_use]
     pub fn with_message<F>(mut self, msg: F) -> Self
     where
         F: Fn(&Caller) -> Result<PlatformString> + Send + Sync + 'static,
@@ -308,15 +308,19 @@ impl AuthorizeActionBuilder {
         self.message = Some(Box::new(msg));
         self
     }
+
     /// What exactly is approved, e.g. an SSH host key or a token audience. Remembered
     /// answers only stand in for the same scope, from the same app (see
     /// [`Caller::approval_key`]).
-    pub fn with_scope(mut self, scope: impl Into<String>) -> Self {
+    #[must_use]
+    pub fn with_scope<S: Into<String>>(mut self, scope: S) -> Self {
         self.scope = scope.into();
         self
     }
+
     /// Narrow remembered answers further than the scope and app, e.g. by a key the
     /// caller chose itself.
+    #[must_use]
     pub fn with_uid<F>(mut self, uid: F) -> Self
     where
         F: Fn(&Caller) -> Result<String> + Send + Sync + 'static,
@@ -324,40 +328,55 @@ impl AuthorizeActionBuilder {
         self.uid = Some(Box::new(uid));
         self
     }
+
+    #[must_use]
     pub fn with_success_timeout(mut self, timeout: Duration) -> Self {
         self.timeout_success = timeout;
         self
     }
+
+    #[must_use]
     pub fn with_denied_timeout(mut self, timeout: Duration) -> Self {
         self.timeout_denied = timeout;
         self
     }
+
     /// Both timeouts at once, as `(success, denied)`.
+    #[must_use]
     pub fn with_timeouts(self, (success, denied): (Duration, Duration)) -> Self {
         self.with_success_timeout(success)
             .with_denied_timeout(denied)
     }
+
+    #[must_use]
     pub fn with_creds(mut self, creds: Option<ProcCredentials>) -> Self {
         self.creds = creds;
         self
     }
+
     /// What is being authorized, shown in [`history`].
-    pub fn with_target(mut self, action: &'static str, target: impl Into<String>) -> Self {
+    #[must_use]
+    pub fn with_target<S: Into<String>>(mut self, action: &'static str, target: S) -> Self {
         self.action = action;
         self.target = target.into();
         self
     }
+
     /// Show authentik's own prompt with the requesting app instead of the system dialog
     /// (macOS only).
+    #[must_use]
     pub fn with_custom_prompt(mut self, custom_prompt: bool) -> Self {
         self.custom_prompt = custom_prompt;
         self
     }
+
     /// The account the request is for, see [`PromptAccount`].
+    #[must_use]
     pub fn with_account(mut self, account: Option<PromptAccount>) -> Self {
         self.account = account;
         self
     }
+
     pub fn build(self) -> Result<AuthorizeAction> {
         let Some(m) = self.message else {
             bail!("Missing message function");

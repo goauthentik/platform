@@ -2,10 +2,13 @@
 //! `DllGetClassObject`. No registry entry needed: `CPUS_CREDUI` plus the
 //! `debug` capability works on an ordinary interactive desktop.
 
-use std::ffi::c_void;
-use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::c_void,
+    os::windows::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
 
+pub use ak_ee_wcp_wire::CLSID_CREDENTIAL_PROVIDER;
 use windows::{
     Win32::{
         Foundation::{E_FAIL, FreeLibrary, HMODULE},
@@ -21,8 +24,6 @@ use windows::{
     },
     core::{GUID, HRESULT, Interface, PCWSTR, PWSTR, s},
 };
-
-pub use ak_ee_wcp_wire::CLSID_CREDENTIAL_PROVIDER;
 
 type DllGetClassObjectFn =
     unsafe extern "system" fn(*const GUID, *const GUID, *mut *mut c_void) -> HRESULT;

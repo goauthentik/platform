@@ -1,3 +1,5 @@
+use std::fmt::Debug;
+
 use ak_meta::user_agent;
 use ak_platform::{
     generated::{
@@ -8,22 +10,20 @@ use ak_platform::{
             agent_auth_server::AgentAuth, current_token_request::Type,
         },
     },
-    http::ReqwestResponseError,
+    http::ReqwestResponseError as _,
     net::server::creds::{ProcCredentials, process_user},
     oauth2_http,
     string::PlatformString,
 };
-use ak_platform_authz::{Operation, grpc::AuthPeer};
-use ak_platform_keyring::cache::Cache;
-use ak_platform_keyring::cache::CacheData;
+use ak_platform_authz::{Operation, grpc::AuthPeer as _};
+use ak_platform_keyring::cache::{Cache, CacheData};
 use chrono::{DateTime, Utc};
 use eyre::OptionExt as _;
 use hex::encode as hex_encode;
-use oauth2::{ClientId, Scope, TokenResponse, TokenUrl, basic::BasicClient};
+use oauth2::{ClientId, Scope, TokenResponse as _, TokenUrl, basic::BasicClient};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::fmt::Debug;
+use sha2::{Digest as _, Sha256};
 use tonic::{Request, Response, Status};
 use url::form_urlencoded;
 
@@ -53,7 +53,7 @@ impl CachedExchangeToken {
 /// token type change what the token grants, so they must be part of the key or one
 /// request could be served another's token.
 fn exchange_cache_key(req: &TokenExchangeRequest) -> Vec<String> {
-    let mut key = vec!["token-cache".to_string(), req.audience.clone()];
+    let mut key = vec!["token-cache".to_owned(), req.audience.clone()];
     if let Some(rtt) = &req.requested_token_type {
         key.push(rtt.clone());
     }
@@ -192,11 +192,11 @@ impl AgentAuth for AgentGRPCServer {
                 &inner_req
                     .header
                     .as_ref()
-                    .ok_or(Status::invalid_argument("missing header"))?
+                    .ok_or_else(|| Status::invalid_argument("missing header"))?
                     .profile,
             )
             .await
-            .ok_or(Status::invalid_argument("profile not found"))?;
+            .ok_or_else(|| Status::invalid_argument("profile not found"))?;
 
         let settings = self.agent.settings().await;
 
@@ -246,7 +246,7 @@ impl AgentAuth for AgentGRPCServer {
                 jti: c.jti.unwrap_or_default(),
             }),
             raw: token.access_token,
-            url: profile.authentik_url.to_string(),
+            url: profile.authentik_url.clone(),
         }))
     }
 
@@ -258,7 +258,7 @@ impl AgentAuth for AgentGRPCServer {
         let profile_name = inner
             .header
             .as_ref()
-            .ok_or(Status::invalid_argument("missing header"))?
+            .ok_or_else(|| Status::invalid_argument("missing header"))?
             .profile
             .clone();
         let profile = self.profile_for_request(inner.clone().header).await?;
@@ -320,9 +320,9 @@ impl AgentAuth for AgentGRPCServer {
         };
         let (access_token, expires_in) = if actor.is_some() || inner.requested_token_type.is_some()
         {
-            self._token_exchange_grant(inner, &profile, actor).await?
+            self.token_exchange_grant(inner, &profile, actor).await?
         } else {
-            self._exchange_client_credentials(inner, &profile).await?
+            self.exchange_client_credentials(inner, &profile).await?
         };
 
         let cached = CachedExchangeToken {
@@ -379,18 +379,18 @@ impl AgentAuth for AgentGRPCServer {
 
 impl AgentGRPCServer {
     /// RFC 8693 token-exchange grant, used when targeting a specific actor or token
-    /// type (e.g. a SAML Response for AWS AssumeRoleWithSAML). The
+    /// type (e.g. a SAML Response for AWS `AssumeRoleWithSAML`). The
     /// `oauth2` crate has no support for this grant type (only the standard
-    /// authorization_code/client_credentials/device_code/password/refresh_token
+    /// `authorization_code/client_credentials/device_code/password/refresh_token`
     /// grants), so it's built and sent by hand.
-    async fn _token_exchange_grant(
+    async fn token_exchange_grant(
         &self,
         request: &TokenExchangeRequest,
         profile: &ConfigV1Profile,
         actor: Option<(&str, &str)>,
     ) -> Result<(String, i64), Status> {
         let scope_string = if request.scopes.is_empty() {
-            "openid email profile".to_string()
+            "openid email profile".to_owned()
         } else {
             request.scopes.join(" ")
         };
@@ -440,9 +440,9 @@ impl AgentGRPCServer {
         Ok((new_token.access_token, new_token.expires_in.unwrap_or(0)))
     }
 
-    /// Plain client_credentials grant, authenticating with a JWT-bearer client
+    /// Plain `client_credentials` grant, authenticating with a JWT-bearer client
     /// assertion instead of a client secret.
-    async fn _exchange_client_credentials(
+    async fn exchange_client_credentials(
         &self,
         request: &TokenExchangeRequest,
         profile: &ConfigV1Profile,
@@ -450,7 +450,7 @@ impl AgentGRPCServer {
         let scopes: Vec<Scope> = if request.scopes.is_empty() {
             ["openid", "email", "profile"]
                 .into_iter()
-                .map(|s| Scope::new(s.to_string()))
+                .map(|s| Scope::new(s.to_owned()))
                 .collect()
         } else {
             request.scopes.iter().cloned().map(Scope::new).collect()
@@ -483,8 +483,7 @@ impl AgentGRPCServer {
             token_response.access_token().secret().clone(),
             token_response
                 .expires_in()
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0),
+                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX)),
         ))
     }
 }

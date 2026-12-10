@@ -1,6 +1,23 @@
 use std::{collections::HashMap, sync::Arc};
 
+use ak_meta::user_agent;
+use ak_platform::generated::{
+    agent::RequestHeader,
+    agent_auth::{CurrentTokenRequest, CurrentTokenResponse, current_token_request::Type},
+};
+use authentik_client::apis::configuration::Configuration;
 use chrono::{DateTime, FixedOffset, Utc};
+use rmcp::{
+    ErrorData as McpError, Peer, RoleServer, ServerHandler,
+    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
+    model::{
+        CallToolResult, GetSkillRequestParams, GetSkillResult, Implementation, ListResourcesResult,
+        ListSkillsResult, PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse,
+        ServerCapabilities, ServerConfig,
+    },
+    service::RequestContext,
+    tool, tool_handler, tool_router,
+};
 use tokio::sync::Mutex;
 
 use crate::{
@@ -14,19 +31,6 @@ use crate::{
             TokenExchangeArgs,
         },
     },
-};
-use ak_meta::user_agent;
-use ak_platform::generated::{
-    agent::RequestHeader,
-    agent_auth::{CurrentTokenRequest, CurrentTokenResponse, current_token_request::Type},
-};
-use authentik_client::apis::configuration::Configuration;
-use rmcp::{
-    ErrorData as McpError, Peer, RoleServer, ServerHandler,
-    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
-    model::*,
-    service::RequestContext,
-    tool, tool_handler, tool_router,
 };
 
 pub mod api;
@@ -54,7 +58,7 @@ pub(crate) struct AgentIdentity {
 #[derive(Clone)]
 pub struct AuthentikMcp {
     app: App,
-    tool_router: ToolRouter<AuthentikMcp>,
+    tool_router: ToolRouter<Self>,
     /// Agent identifier to the identity created for it.
     pub(crate) agents: Arc<Mutex<HashMap<String, AgentIdentity>>>,
     /// Agent identifier to the grants it obtained during this session.
@@ -81,7 +85,7 @@ impl AuthentikMcp {
         profile: Option<String>,
     ) -> Result<CurrentTokenResponse, McpError> {
         let mut app = self.app.clone();
-        let _profile = match profile {
+        let profile = match profile {
             Some(p) => p,
             None => app.profile().await,
         };
@@ -91,8 +95,8 @@ impl AuthentikMcp {
             .map_err(|e| McpError::internal_error(format!("agent connection failed: {e}"), None))?
             .auth()
             .get_current_token(CurrentTokenRequest {
-                header: Some(RequestHeader { profile: _profile }),
-                r#type: Type::Verified as i32,
+                header: Some(RequestHeader { profile }),
+                r#type: i32::from(Type::Verified),
                 caller_pid: 0,
             })
             .await
@@ -122,7 +126,7 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<ListApplicationsArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._list_applications(args).await
+        self.list_applications_impl(args).await
     }
 
     #[tool(
@@ -135,25 +139,25 @@ impl AuthentikMcp {
         peer: Peer<RoleServer>,
         Parameters(args): Parameters<RequestAccessArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._request_access(args, ui::supported(&peer)).await
+        self.request_access_impl(args, ui::supported(&peer)).await
     }
 
     #[tool(
-        description = "Check whether a grant request from request_access was approved, denied \
-                       or is still pending. With wait, blocks until it is decided or about a \
-                       minute has passed.",
+        description = "Check whether a grant request from request_access was approved, denied or \
+                       is still pending. With wait, blocks until it is decided or about a minute \
+                       has passed.",
         annotations(title = "Check access request", read_only_hint = true)
     )]
     async fn grant_status(
         &self,
         Parameters(args): Parameters<GrantStatusArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._grant_status(args).await
+        self.grant_status_impl(args).await
     }
 
     #[tool(
-        description = "Create an expiring agent (delegate identity) owned by the current user. \
-                       It has no access until the user approves a request_access grant.",
+        description = "Create an expiring agent (delegate identity) owned by the current user. It \
+                       has no access until the user approves a request_access grant.",
         annotations(
             title = "Create agent identity",
             read_only_hint = true,
@@ -166,7 +170,7 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<CreateAgentArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._create_agent(args).await
+        self.create_agent_impl(args).await
     }
 
     #[tool(
@@ -177,15 +181,15 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<TokenExchangeArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._token_exchange(args).await
+        self.token_exchange_impl(args).await
     }
 
     #[tool(
         description = "Send a read-only HTTP request (GET/HEAD) as an agent identity. Only hosts \
-                       sharing a registrable domain with an application the agent exchanged a token \
-                       for can be reached; that token is attached automatically. Redirects are not \
-                       followed, 3xx responses are returned as-is. Set insecure only after a \
-                       request has actually failed TLS validation, never up front.",
+                       sharing a registrable domain with an application the agent exchanged a \
+                       token for can be reached; that token is attached automatically. Redirects \
+                       are not followed, 3xx responses are returned as-is. Set insecure only \
+                       after a request has actually failed TLS validation, never up front.",
         annotations(
             title = "HTTP request (read-only)",
             read_only_hint = true,
@@ -196,13 +200,13 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<HttpFetchArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._http_fetch(args).await
+        self.http_fetch_impl(args).await
     }
 
     #[tool(
-        description = "Send a modifying HTTP request (POST/PUT/PATCH/DELETE) as an agent identity. \
-                       Subject to the same origin restrictions as http_fetch, and the same caveat \
-                       about insecure.",
+        description = "Send a modifying HTTP request (POST/PUT/PATCH/DELETE) as an agent \
+                       identity. Subject to the same origin restrictions as http_fetch, and the \
+                       same caveat about insecure.",
         annotations(
             title = "HTTP request (modifying)",
             read_only_hint = false,
@@ -214,19 +218,19 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<HttpSendArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._http_send(args).await
+        self.http_send_impl(args).await
     }
 
     #[tool(
-        description = "Search the authentik API commands (the same ones `ak api` exposes). Returns \
-                       matching command paths with a summary; pass one to api_describe.",
+        description = "Search the authentik API commands (the same ones `ak api` exposes). \
+                       Returns matching command paths with a summary; pass one to api_describe.",
         annotations(title = "Search authentik API", read_only_hint = true)
     )]
     async fn api_search(
         &self,
         Parameters(args): Parameters<ApiSearchArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._api_search(args).await
+        Ok(api::api_search_result(&args))
     }
 
     #[tool(
@@ -238,13 +242,13 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<ApiDescribeArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._api_describe(args).await
+        Ok(api::api_describe_result(&args))
     }
 
     #[tool(
-        description = "Run an authentik API command as an agent identity from create_agent. \
-                       Pass the command path and its arguments as described by api_describe, as a \
-                       map keyed by argument name without the leading `--`. Returns the JSON \
+        description = "Run an authentik API command as an agent identity from create_agent. Pass \
+                       the command path and its arguments as described by api_describe, as a map \
+                       keyed by argument name without the leading `--`. Returns the JSON \
                        response. List commands are paginated; set page-size to keep responses \
                        small.",
         annotations(
@@ -258,13 +262,14 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<ApiCallArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._api_call(args).await
+        self.api_call_impl(args).await
     }
 
     #[tool(
         description = "DANGEROUS: like api_call, but runs as the current user with all of their \
                        permissions instead of as a scoped agent identity. Only use this when the \
-                       user explicitly asked for it, or an agent identity cannot do what is needed.",
+                       user explicitly asked for it, or an agent identity cannot do what is \
+                       needed.",
         annotations(
             title = "Call authentik API as user (dangerous)",
             read_only_hint = false,
@@ -276,11 +281,16 @@ impl AuthentikMcp {
         &self,
         Parameters(args): Parameters<ApiCallDangerousArgs>,
     ) -> Result<CallToolResult, McpError> {
-        self._api_call_dangerous(args).await
+        self.api_call_dangerous_impl(args).await
     }
 }
 
 #[tool_handler(router = self.tool_router)]
+#[expect(
+    clippy::missing_trait_methods,
+    clippy::unused_async_trait_impl,
+    reason = "defaults are fine; trait methods must be async"
+)]
 impl ServerHandler for AuthentikMcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(
@@ -295,20 +305,20 @@ impl ServerHandler for AuthentikMcp {
                 .with_website_url("https://goauthentik.io"),
         )
         .with_instructions(
-            "authentik CLI MCP server. Tools: list_applications (applications available to \
-                 the current user), create_agent (create a delegate agent identity for the \
-                 authenticated user), request_access (ask for access to applications on behalf of \
-                 an agent identity; grant_status reports whether it was approved), token_exchange (exchange an agent identity for an \
-                 on-behalf-of token for one application), http_fetch and http_send (call an \
-                 application as the agent identity). The usual order is create_agent, \
-                 request_access, token_exchange, then http_fetch/http_send; the latter two can \
-                 only reach hosts adjacent to an application the agent exchanged a token for; \
-                 see skill://authentik-app-access/SKILL.md for the full workflow. The rest of the \
-                 authentik API is reachable via api_search, api_describe and \
-                 api_call, which acts as an agent identity. api_call_dangerous, when enabled, acts as \
-                 the current user and should only be used when that is explicitly needed. See the \
-                 skill://authentik-api/SKILL.md resource for how to use them."
-                .to_string(),
+            "authentik CLI MCP server. Tools: list_applications (applications available to the \
+             current user), create_agent (create a delegate agent identity for the authenticated \
+             user), request_access (ask for access to applications on behalf of an agent \
+             identity; grant_status reports whether it was approved), token_exchange (exchange an \
+             agent identity for an on-behalf-of token for one application), http_fetch and \
+             http_send (call an application as the agent identity). The usual order is \
+             create_agent, request_access, token_exchange, then http_fetch/http_send; the latter \
+             two can only reach hosts adjacent to an application the agent exchanged a token for; \
+             see skill://authentik-app-access/SKILL.md for the full workflow. The rest of the \
+             authentik API is reachable via api_search, api_describe and api_call, which acts as \
+             an agent identity. api_call_dangerous, when enabled, acts as the current user and \
+             should only be used when that is explicitly needed. See the \
+             skill://authentik-api/SKILL.md resource for how to use them."
+                .to_owned(),
         )
     }
 

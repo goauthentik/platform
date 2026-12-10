@@ -1,15 +1,12 @@
-use std::collections::HashMap;
-use std::convert::Infallible;
+use std::{collections::HashMap, convert::Infallible};
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
-use tonic::server::NamedService;
-use tonic::{Code, Status};
-use tower::ServiceExt;
-use tower::util::BoxCloneService;
+use eyre::{Result, eyre};
+use http_body_util::{BodyExt as _, Full};
+use tonic::{Code, Status, server::NamedService};
+use tower::{ServiceExt as _, util::BoxCloneService};
 
 use crate::net::server::creds::ProcCredentials;
-use eyre::{Result, bail, eyre};
 
 type BoxedSvc =
     BoxCloneService<http::Request<Full<Bytes>>, http::Response<tonic::body::Body>, Infallible>;
@@ -50,7 +47,7 @@ impl MethodCaller {
         S::Future: Send + 'static,
     {
         self.services
-            .insert(S::NAME.to_string(), BoxCloneService::new(service));
+            .insert(S::NAME.to_owned(), BoxCloneService::new(service));
     }
 
     pub fn service_names(&self) -> impl Iterator<Item = &str> {
@@ -103,14 +100,14 @@ impl MethodCaller {
         if let Some(status) = status.filter(|s| s.code() != Code::Ok) {
             // An error response carries no message frame, so there is nothing to unframe.
             return Ok(MethodResponse {
-                status: status.code() as i32,
-                message: status.message().to_string(),
+                status: i32::from(status.code()),
+                message: status.message().to_owned(),
                 data: Vec::new(),
             });
         }
 
         Ok(MethodResponse {
-            status: Code::Ok as i32,
+            status: i32::from(Code::Ok),
             message: String::new(),
             data: grpc_unframe(&collected.to_bytes())?,
         })
@@ -136,19 +133,25 @@ fn parse_service_name(method: &str) -> Result<&str> {
     Ok(&path[..end])
 }
 
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "gRPC length prefix is u32 by spec; messages never approach 4 GiB"
+)]
 pub fn grpc_frame(data: &[u8]) -> Vec<u8> {
     let mut buf = Vec::with_capacity(5 + data.len());
-    buf.push(0u8);
+    buf.push(0_u8);
     buf.extend_from_slice(&(data.len() as u32).to_be_bytes());
     buf.extend_from_slice(data);
     buf
 }
 
 pub fn grpc_unframe(data: &[u8]) -> Result<Vec<u8>> {
-    if data.len() < 5 {
-        bail!("gRPC response frame too short");
-    }
-    let msg_len = u32::from_be_bytes([data[1], data[2], data[3], data[4]]) as usize;
+    let len_bytes: [u8; 4] = data
+        .get(1..5)
+        .and_then(|b| b.try_into().ok())
+        .ok_or_else(|| eyre!("gRPC response frame too short"))?;
+    let msg_len = usize::try_from(u32::from_be_bytes(len_bytes))?;
     data.get(5..5 + msg_len)
         .map(<[u8]>::to_vec)
         .ok_or_else(|| eyre!("gRPC response truncated"))
@@ -156,12 +159,13 @@ pub fn grpc_unframe(data: &[u8]) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use prost::Message;
+
     use super::*;
     use crate::generated::ping::{
         CapabilitiesResponse, PingResponse,
         ping_server::{Ping, PingServer},
     };
-    use prost::Message;
 
     struct TestPing;
 

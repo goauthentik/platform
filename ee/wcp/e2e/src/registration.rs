@@ -9,8 +9,7 @@
 use std::path::Path;
 
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-use winreg::RegKey;
-use winreg::enums::HKEY_LOCAL_MACHINE;
+use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
 
 const PROVIDER_NAME: &str = "authentik Credential Provider";
 const CLSID_SUBKEY: &str = r"SOFTWARE\Classes\CLSID\{7BCC7941-18BA-4A8E-8E0A-1D0F8E73577A}";
@@ -27,9 +26,9 @@ impl RegisteredProvider {
         let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
         if hklm.open_subkey(CLSID_SUBKEY).is_ok() {
             eyre::bail!(
-                "{CLSID_SUBKEY} already exists — ak_cred_provider.dll appears to be installed \
-                 on this machine; refusing to overwrite its registration. Run this test on a \
-                 clean machine or VM instead."
+                "{CLSID_SUBKEY} already exists — ak_cred_provider.dll appears to be installed on \
+                 this machine; refusing to overwrite its registration. Run this test on a clean \
+                 machine or VM instead."
             );
         }
 

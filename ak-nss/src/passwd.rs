@@ -1,12 +1,15 @@
 use ak_platform::generated::sys_directory::GetRequest;
 use libc::uid_t;
-use libnss::interop::Response;
-use libnss::passwd::{Passwd, PasswdHooks};
+use libnss::{
+    interop::Response,
+    passwd::{Passwd, PasswdHooks},
+};
 
-use crate::AuthentikNSS;
-use crate::backend::ErrMap;
-use crate::backend::{DirectoryBridge, GrpcDirectoryBridge};
-use crate::mapping::user_to_passwd_entry;
+use crate::{
+    AuthentikNSS,
+    backend::{DirectoryBridge, ErrMap as _, GrpcDirectoryBridge},
+    mapping::user_to_passwd_entry,
+};
 
 impl PasswdHooks for AuthentikNSS {
     #[tracing::instrument]
@@ -21,7 +24,7 @@ impl PasswdHooks for AuthentikNSS {
 
     #[tracing::instrument(fields(name))]
     fn get_entry_by_name(name: String) -> Response<Passwd> {
-        get_entry_by_name_with(&GrpcDirectoryBridge, name)
+        get_entry_by_name_with(&GrpcDirectoryBridge, &name)
     }
 }
 
@@ -42,7 +45,7 @@ fn get_entry_by_uid_with(bridge: &impl DirectoryBridge, uid: uid_t) -> Response<
         .to_response(format!("failed to get user by ID '{uid}'"))
 }
 
-fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: String) -> Response<Passwd> {
+fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: &str) -> Response<Passwd> {
     // This is a fake call done by PAM to avoid attacks, so we need to special case it to avoid
     // spamming logs with "Not Found" messages, as this call is done quite frequently.
     if name == "pam_unix_non_existent:" {
@@ -50,7 +53,7 @@ fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: String) -> Respon
     }
     bridge
         .get_user(GetRequest {
-            name: Some(name.clone()),
+            name: Some(name.to_owned()),
             id: None,
         })
         .map(user_to_passwd_entry)
@@ -59,9 +62,12 @@ fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: String) -> Respon
 
 #[cfg(test)]
 mod tests {
+    use ak_platform::{
+        generated::sys_directory::{Group as AKGroup, User},
+        grpc::{GrpcResult, Status},
+    };
+
     use super::*;
-    use ak_platform::generated::sys_directory::{Group as AKGroup, User};
-    use ak_platform::grpc::{GrpcResult, Status};
 
     struct MockBridge {
         users: Vec<User>,
@@ -71,6 +77,7 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             Ok(self.users.clone())
         }
+
         fn get_user(&self, req: GetRequest) -> GrpcResult<User> {
             self.users
                 .iter()
@@ -81,9 +88,11 @@ mod tests {
                 .cloned()
                 .ok_or_else(|| Status::not_found("no such entry").into())
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             unreachable!()
         }
+
         fn get_group(&self, _req: GetRequest) -> GrpcResult<AKGroup> {
             unreachable!()
         }
@@ -94,12 +103,15 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             Err(Status::unavailable("connect failed").into())
         }
+
         fn get_user(&self, _: GetRequest) -> GrpcResult<User> {
             Err(Status::unavailable("connect failed").into())
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             unreachable!()
         }
+
         fn get_group(&self, _: GetRequest) -> GrpcResult<AKGroup> {
             unreachable!()
         }
@@ -111,12 +123,15 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn get_user(&self, _: GetRequest) -> GrpcResult<User> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn get_group(&self, _: GetRequest) -> GrpcResult<AKGroup> {
             Err(Status::not_found("no such entry").into())
         }
@@ -181,7 +196,7 @@ mod tests {
         let bridge = MockBridge {
             users: vec![alice()],
         };
-        match get_entry_by_name_with(&bridge, "alice".to_owned()) {
+        match get_entry_by_name_with(&bridge, "alice") {
             Response::Success(p) => assert_eq!(p.uid, 1000),
             _ => panic!("expected Response::Success"),
         }
@@ -190,7 +205,7 @@ mod tests {
     #[test]
     fn get_entry_by_name_unavail_on_error() {
         assert!(matches!(
-            get_entry_by_name_with(&UnavailBridge, "alice".to_owned()),
+            get_entry_by_name_with(&UnavailBridge, "alice"),
             Response::Unavail
         ));
     }
@@ -202,18 +217,21 @@ mod tests {
             fn list_users(&self) -> GrpcResult<Vec<User>> {
                 panic!("bridge must not be called")
             }
+
             fn get_user(&self, _: GetRequest) -> GrpcResult<User> {
                 panic!("bridge must not be called")
             }
+
             fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
                 panic!("bridge must not be called")
             }
+
             fn get_group(&self, _: GetRequest) -> GrpcResult<AKGroup> {
                 panic!("bridge must not be called")
             }
         }
         assert!(matches!(
-            get_entry_by_name_with(&PanicBridge, "pam_unix_non_existent:".to_owned()),
+            get_entry_by_name_with(&PanicBridge, "pam_unix_non_existent:"),
             Response::NotFound
         ));
     }
@@ -242,11 +260,11 @@ mod tests {
             users: vec![alice()],
         };
         assert!(matches!(
-            get_entry_by_name_with(&bridge, "bob".to_owned()),
+            get_entry_by_name_with(&bridge, "bob"),
             Response::NotFound
         ));
         assert!(matches!(
-            get_entry_by_name_with(&NotFoundBridge, "bob".to_owned()),
+            get_entry_by_name_with(&NotFoundBridge, "bob"),
             Response::NotFound
         ));
     }

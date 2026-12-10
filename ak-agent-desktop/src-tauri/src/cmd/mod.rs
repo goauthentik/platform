@@ -1,7 +1,7 @@
-pub mod authz;
-pub mod page;
-pub mod profile;
-pub mod ssh;
-pub mod version;
+pub(crate) mod authz;
+pub(crate) mod page;
+pub(crate) mod profile;
+pub(crate) mod ssh;
+pub(crate) mod version;
 
-pub type Result<T> = std::result::Result<T, String>;
+pub(crate) type Result<T> = std::result::Result<T, String>;

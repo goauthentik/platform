@@ -1,10 +1,9 @@
-use std::fs::File;
-use std::io::ErrorKind;
+use std::{fs::File, io::ErrorKind};
 
 use eyre::Result;
 use serde_json::Value;
 
-pub fn read(path: &str) -> Result<Option<Value>> {
+pub(crate) fn read(path: &str) -> Result<Option<Value>> {
     let f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),

@@ -1,9 +1,8 @@
-use eyre::{Result, WrapErr};
-
 use ak_platform::generated::{
     agent::RequestHeader,
     agent_auth::{CurrentTokenRequest, current_token_request},
 };
+use eyre::{Result, WrapErr as _};
 
 use crate::{
     models::{Message, Response},
@@ -11,7 +10,7 @@ use crate::{
 };
 
 impl PathHandler {
-    pub async fn handle_get_token(&self, msg: Message) -> Result<Response> {
+    pub(crate) async fn handle_get_token(&self, msg: Message) -> Result<Response> {
         let uc = self
             .user_client
             .as_ref()
@@ -23,13 +22,13 @@ impl PathHandler {
                 header: Some(RequestHeader {
                     profile: msg.profile.clone(),
                 }),
-                r#type: current_token_request::Type::Verified as i32,
+                r#type: current_token_request::Type::Verified.into(),
                 caller_pid: 0,
             })
             .await
             .wrap_err("failed to get current token")?
             .into_inner();
-        let mut res = Response::in_response_to(msg);
+        let mut res = Response::in_response_to(&msg);
         res.data
             .insert("token".to_owned(), serde_json::Value::String(current.raw));
         res.data

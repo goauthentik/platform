@@ -6,12 +6,9 @@
 //! child then opens nothing by name, leaving no DACL for a hardened box's
 //! Object Manager namespace to disagree with. See `BROWSER_PRIVILEGE.md`.
 
-use std::ffi::c_void;
-use std::fs::File;
-use std::mem::size_of;
-use std::os::windows::io::FromRawHandle;
-use std::path::Path;
+use std::{ffi::c_void, fs::File, mem::size_of, os::windows::io::FromRawHandle, path::Path};
 
+use ak_ee_wcp_wire::{HostCommand, HostReport};
 use windows::{
     Win32::{
         Foundation::{
@@ -19,22 +16,27 @@ use windows::{
             WAIT_OBJECT_0,
         },
         Security::{SE_IMPERSONATE_NAME, SECURITY_ATTRIBUTES},
-        System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
-        System::Pipes::CreatePipe,
-        System::Threading::{
-            CREATE_UNICODE_ENVIRONMENT, CreateProcessW, CreateProcessWithTokenW,
-            GetExitCodeProcess, LOGON_WITH_PROFILE, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION,
-            STARTF_USESTDHANDLES, STARTUPINFOW, WaitForSingleObject,
+        System::{
+            Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
+            Pipes::CreatePipe,
+            Threading::{
+                CREATE_UNICODE_ENVIRONMENT, CreateProcessW, CreateProcessWithTokenW,
+                GetExitCodeProcess, LOGON_WITH_PROFILE, PROCESS_CREATION_FLAGS,
+                PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW, WaitForSingleObject,
+            },
         },
-        UI::Shell::{CPUS_CREDUI, CREDENTIAL_PROVIDER_USAGE_SCENARIO},
-        UI::WindowsAndMessaging::AllowSetForegroundWindow,
+        UI::{
+            Shell::{CPUS_CREDUI, CREDENTIAL_PROVIDER_USAGE_SCENARIO},
+            WindowsAndMessaging::AllowSetForegroundWindow,
+        },
     },
     core::{PCWSTR, PWSTR},
 };
 
-use crate::syscalls::{self, ForegroundControl};
-use crate::sysd;
-use ak_ee_wcp_wire::{HostCommand, HostReport};
+use crate::{
+    syscalls::{self, ForegroundControl},
+    sysd,
+};
 
 /// Outcome `credprovider` hands back from the sign-in flow. Never sent over
 /// the wire: it is built from a [`HostReport`] plus, for `Redirected`, an
@@ -249,8 +251,8 @@ impl AuthFlow for BrowserAuthFlow {
             match unwanted {
                 Some(host) => {
                     log::info!(
-                        "the preloaded sign-in window was ready after {}ms but \
-                         no longer wanted; shutting it down",
+                        "the preloaded sign-in window was ready after {}ms but no longer wanted; \
+                         shutting it down",
                         started.elapsed().as_millis()
                     );
                     host.shut_down();
@@ -887,8 +889,8 @@ fn spawn_with_token(
     let has_env = unsafe { CreateEnvironmentBlock(&mut env_block, Some(token), false) }.is_ok();
     if !has_env {
         log::warn!(
-            "could not build an environment block for the service account; \
-             falling back to this process's own"
+            "could not build an environment block for the service account; falling back to this \
+             process's own"
         );
     }
     let (creation_flags, environment) = if has_env {
@@ -951,14 +953,18 @@ fn spawn_in_current_session(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::*;
     use std::cell::{Cell, RefCell};
-    use windows::Win32::System::Threading::TerminateProcess;
-    use windows::Win32::UI::Shell::{CPUS_CHANGE_PASSWORD, CPUS_LOGON, CPUS_UNLOCK_WORKSTATION};
+
+    use windows::Win32::{
+        System::Threading::TerminateProcess,
+        UI::Shell::{CPUS_CHANGE_PASSWORD, CPUS_LOGON, CPUS_UNLOCK_WORKSTATION},
+    };
+
+    use super::*;
 
     const CHILD: u32 = 4242;
     const LOGONUI: u32 = 7;
-    const CHILD_WINDOW: isize = 0xBEEF;
+    const CHILD_WINDOW: isize = 0xbeef;
 
     #[derive(Default)]
     struct FakeForeground {

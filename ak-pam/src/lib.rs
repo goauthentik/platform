@@ -4,26 +4,27 @@ mod logger;
 mod pam_env;
 mod session;
 
-use crate::auth::authenticate_impl;
-use crate::auth::authorize::authenticate_authorize_impl;
-use crate::logger::prelude;
-use crate::session::close_session_impl;
-use crate::session::open_session_impl;
-use ak_platform::log::LogBuilder;
-use ak_platform::log::unix::log_hook;
-use ak_platform::string::PlatformString;
+use std::{ffi::CStr, fmt::Display};
+
+use ak_platform::{
+    log::{LogBuilder, unix::log_hook},
+    string::PlatformString,
+};
 use ctor::ctor;
 use dtor::dtor;
-use eyre::Context;
-use eyre::Report;
-use pam::constants::PAM_TEXT_INFO;
-use pam::constants::{PamFlag, PamResultCode};
-use pam::conv::Conv;
-use pam::items::Service;
-use pam::items::User;
-use pam::module::{PamHandle, PamHooks};
-use std::ffi::CStr;
-use std::fmt::Display;
+use eyre::{Context as _, Report};
+use pam::{
+    constants::{PAM_TEXT_INFO, PamFlag, PamResultCode},
+    conv::Conv,
+    items::{Service, User},
+    module::{PamHandle, PamHooks},
+};
+
+use crate::{
+    auth::{authenticate_impl, authorize::authenticate_authorize_impl},
+    logger::prelude,
+    session::{close_session_impl, open_session_impl},
+};
 
 pub const ENV_SESSION_ID: &str = "AUTHENTIK_SESSION_ID";
 
@@ -44,33 +45,34 @@ fn dtor() {
     log_hook("dtor");
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl PamHooks for PAMAuthentik {
     fn sm_authenticate(pamh: &mut PamHandle, args: Vec<&CStr>, flags: PamFlag) -> PamResultCode {
-        prelude("sm_authenticate", pamh, args.clone(), flags);
+        prelude("sm_authenticate", pamh, &args, flags);
         let svc = match get_service(pamh) {
             Ok(svc) => svc,
             Err(c) => return c.code,
         };
         match svc.as_str() {
-            "sudo" => authenticate_authorize_impl(pamh, "sudo".to_string()),
-            "sudo-i" => authenticate_authorize_impl(pamh, "sudo-i".to_string()),
+            "sudo" => authenticate_authorize_impl(pamh, "sudo"),
+            "sudo-i" => authenticate_authorize_impl(pamh, "sudo-i"),
             _ => authenticate_impl(pamh),
         }
-        .to_pam_code("sm_authenticate".to_string())
+        .to_pam_code("sm_authenticate".to_owned())
     }
 
     fn sm_open_session(pamh: &mut PamHandle, args: Vec<&CStr>, flags: PamFlag) -> PamResultCode {
-        prelude("sm_open_session", pamh, args.clone(), flags);
-        open_session_impl(pamh).to_pam_code("sm_open_session".to_string())
+        prelude("sm_open_session", pamh, &args, flags);
+        open_session_impl(pamh).to_pam_code("sm_open_session".to_owned())
     }
 
     fn sm_close_session(pamh: &mut PamHandle, args: Vec<&CStr>, flags: PamFlag) -> PamResultCode {
-        prelude("sm_close_session", pamh, args.clone(), flags);
-        close_session_impl(pamh).to_pam_code("sm_close_session".to_string())
+        prelude("sm_close_session", pamh, &args, flags);
+        close_session_impl(pamh).to_pam_code("sm_close_session".to_owned())
     }
 
     fn sm_setcred(pamh: &mut PamHandle, args: Vec<&CStr>, flags: PamFlag) -> PamResultCode {
-        prelude("sm_setcred", pamh, args.clone(), flags);
+        prelude("sm_setcred", pamh, &args, flags);
         let svc = match get_service(pamh) {
             Ok(svc) => svc,
             Err(c) => return c.code,
@@ -82,7 +84,7 @@ impl PamHooks for PAMAuthentik {
     }
 
     fn acct_mgmt(pamh: &mut PamHandle, args: Vec<&CStr>, flags: PamFlag) -> PamResultCode {
-        prelude("acct_mgmt", pamh, args.clone(), flags);
+        prelude("acct_mgmt", pamh, &args, flags);
         let svc = match get_service(pamh) {
             Ok(svc) => svc,
             Err(c) => return c.code,
@@ -98,7 +100,7 @@ pub fn get_service(pamh: &mut PamHandle) -> Result<String, PamError> {
     match pamh.get_item::<Service>() {
         Ok(Some(u)) => match String::from_utf8(u.to_bytes().to_vec()) {
             Ok(uu) => {
-                let svc = uu.to_owned();
+                let svc = uu;
                 Ok(svc)
             }
             Err(e) => {
@@ -139,10 +141,11 @@ impl Display for PamError {
 
 impl From<PamResultCode> for PamError {
     fn from(value: PamResultCode) -> Self {
-        PamError { code: value }
+        Self { code: value }
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl std::error::Error for PamError {}
 
 pub fn username(pamh: &mut PamHandle) -> Result<String, PamError> {

@@ -6,19 +6,19 @@ use authentik_client::models::{
     FlowChallengeResponseRequest, IdentificationChallengeResponseRequest,
     PasswordChallengeResponseRequest, UserLoginChallengeResponseRequest,
 };
+use regex::regex;
 
 use crate::{
     builder::FlowExecutorBuilder,
     executor::{FlowError, Solver},
 };
-use regex::regex;
 const CODE_PASSWORD_SEPARATOR: &str = ";";
 
 #[derive(Default)]
 pub struct IdentificationSolver;
 impl Solver for IdentificationSolver {
     fn component(&self) -> String {
-        "ak-stage-identification".to_string()
+        "ak-stage-identification".to_owned()
     }
 
     fn solve(
@@ -37,7 +37,7 @@ impl Solver for IdentificationSolver {
 pub struct PasswordSolver;
 impl Solver for PasswordSolver {
     fn component(&self) -> String {
-        "ak-stage-password".to_string()
+        "ak-stage-password".to_owned()
     }
 
     fn solve(
@@ -57,7 +57,7 @@ impl Solver for PasswordSolver {
 pub struct UserLoginSolver;
 impl Solver for UserLoginSolver {
     fn component(&self) -> String {
-        "ak-stage-user-login".to_string()
+        "ak-stage-user-login".to_owned()
     }
 
     fn solve(
@@ -75,7 +75,7 @@ impl Solver for UserLoginSolver {
 pub struct AuthenticatorValidateSolver;
 impl Solver for AuthenticatorValidateSolver {
     fn component(&self) -> String {
-        "ak-stage-authenticator-validate".to_string()
+        "ak-stage-authenticator-validate".to_owned()
     }
 
     fn solve(
@@ -84,9 +84,8 @@ impl Solver for AuthenticatorValidateSolver {
         answers: HashMap<String, String>,
     ) -> Result<FlowChallengeResponseRequest, FlowError> {
         let mut res = AuthenticatorValidationChallengeResponseRequest::new();
-        let ct = match ct {
-            ChallengeTypes::AkStageAuthenticatorValidate(e) => e,
-            _ => return Err(FlowError::Other(eyre::eyre!("Invalid challenge"))),
+        let ChallengeTypes::AkStageAuthenticatorValidate(ct) = ct else {
+            return Err(FlowError::Other(eyre::eyre!("Invalid challenge")));
         };
         let mut matched = false;
         for dc in ct.device_challenges {
@@ -94,7 +93,6 @@ impl Solver for AuthenticatorValidateSolver {
                 tracing::trace!(class = "duo", "selected device class");
                 res.duo = Some(
                     dc.device_uid
-                        .clone()
                         .parse()
                         .map_err(|e: ParseIntError| FlowError::Other(eyre::eyre!(e)))?,
                 );
@@ -120,7 +118,7 @@ impl Solver for AuthenticatorValidateSolver {
                         last_used: dc.last_used,
                     });
                     res.code = Some(inp.clone());
-                    matched = true
+                    matched = true;
                 }
             }
         }
@@ -147,9 +145,8 @@ impl Solver for ConsentSolver {
         ct: ChallengeTypes,
         answers: HashMap<String, String>,
     ) -> Result<FlowChallengeResponseRequest, FlowError> {
-        let ct = match ct {
-            ChallengeTypes::AkStageConsent(e) => e,
-            _ => return Err(FlowError::Other(eyre::eyre!("Invalid challenge"))),
+        let ChallengeTypes::AkStageConsent(ct) = ct else {
+            return Err(FlowError::Other(eyre::eyre!("Invalid challenge")));
         };
         // By default if no answer is given, the consent stage is consented to
         if let Some(a) = answers.get(&self.component())
@@ -170,6 +167,11 @@ impl Solver for ConsentSolver {
 }
 
 impl FlowExecutorBuilder {
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public builder API accepts any owned ToString"
+    )]
     pub fn set_secrets<T: ToString>(mut self, password: T, mfa_code_based: bool) -> Self {
         let comp_auth = AuthenticatorValidateSolver {}.component();
         let comp_pass = PasswordSolver {}.component();
@@ -182,7 +184,7 @@ impl FlowExecutorBuilder {
         if !mfa_code_based {
             // If code-based MFA is disabled StageAuthenticatorValidate answer is set to password.
             // This allows flows with a mfa stage only.
-            self.answers.insert(comp_auth, pw.clone());
+            self.answers.insert(comp_auth, pw);
             return self;
         }
         // password doesn't contain the separator
@@ -214,7 +216,7 @@ impl FlowExecutorBuilder {
             return self;
         }
         self.answers.insert(comp_pass, pw[..idx].to_string());
-        self.answers.insert(comp_auth, authenticator.to_string());
+        self.answers.insert(comp_auth, authenticator.to_owned());
         self
     }
 }

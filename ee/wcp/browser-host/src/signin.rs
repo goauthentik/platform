@@ -6,9 +6,11 @@
 //! this process cannot reach, so the URL is reported verbatim and
 //! `credprovider` resolves it into an `AuthResult`.
 
-use std::fs::File;
-use std::os::windows::io::FromRawHandle;
-use std::sync::{Arc, Mutex};
+use std::{
+    fs::File,
+    os::windows::io::FromRawHandle,
+    sync::{Arc, Mutex},
+};
 
 use ak_ee_wcp_wire::{HostCommand, HostReport};
 use tauri::{AppHandle, Manager};

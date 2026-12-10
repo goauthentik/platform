@@ -1,9 +1,12 @@
-use ak_platform::generated::sys_auth::{
-    InteractiveAuthContinueRequest, InteractiveAuthInitRequest, InteractiveAuthRequest,
-    InteractiveAuthResult, InteractiveChallenge, interactive_auth_request::InteractiveAuth,
-    interactive_challenge::PromptMeta, system_auth_interactive_client::SystemAuthInteractiveClient,
+use ak_platform::{
+    generated::sys_auth::{
+        InteractiveAuthContinueRequest, InteractiveAuthInitRequest, InteractiveAuthRequest,
+        InteractiveAuthResult, InteractiveChallenge, interactive_auth_request::InteractiveAuth,
+        interactive_challenge::PromptMeta,
+        system_auth_interactive_client::SystemAuthInteractiveClient,
+    },
+    grpc::{SysdBridge, encode_pb},
 };
-use ak_platform::grpc::{SysdBridge, encode_pb};
 use pam::{
     constants::{
         PAM_ERROR_MSG, PAM_PROMPT_ECHO_OFF, PAM_PROMPT_ECHO_ON, PAM_RADIO_TYPE, PAM_TEXT_INFO,
@@ -18,7 +21,7 @@ const MAX_ITER: i8 = 30;
 /// Failed attempts (flow errors shown to the user) before giving up.
 const MAX_AUTH_ATTEMPTS: u8 = 3;
 
-pub fn result_to_pam_result(result: i32) -> PamResultCode {
+pub(crate) fn result_to_pam_result(result: i32) -> PamResultCode {
     match InteractiveAuthResult::try_from(result) {
         Ok(InteractiveAuthResult::PamSuccess) => PamResultCode::PAM_SUCCESS,
         Ok(InteractiveAuthResult::PamPermDenied) => PamResultCode::PAM_PERM_DENIED,
@@ -27,24 +30,24 @@ pub fn result_to_pam_result(result: i32) -> PamResultCode {
     }
 }
 
-pub fn prompt_meta_to_pam_message_style(challenge: &InteractiveChallenge) -> PamMessageStyle {
+pub(crate) fn prompt_meta_to_pam_message_style(
+    challenge: &InteractiveChallenge,
+) -> PamMessageStyle {
     match PromptMeta::try_from(challenge.prompt_meta) {
         Ok(PromptMeta::PamErrorMsg) => PAM_ERROR_MSG,
-        Ok(PromptMeta::PamPromptEchoOff) => PAM_PROMPT_ECHO_OFF,
         Ok(PromptMeta::PamPromptEchoOn) => PAM_PROMPT_ECHO_ON,
         Ok(PromptMeta::PamRadioType) => PAM_RADIO_TYPE,
         Ok(PromptMeta::PamTextInfo) => PAM_TEXT_INFO,
-        Ok(_) => PAM_PROMPT_ECHO_OFF,
-        Err(_) => PAM_PROMPT_ECHO_OFF,
+        _ => PAM_PROMPT_ECHO_OFF,
     }
 }
 
 /// Returns the final challenge and, if one was entered, the password, so it can
 /// be handed to modules stacked after us as `PAM_AUTHTOK`.
-pub fn auth_interactive(
-    username: String,
+pub(crate) fn auth_interactive<B: SysdBridge>(
+    username: &str,
     conv: &Conv<'_>,
-    bridge: impl SysdBridge,
+    bridge: &B,
 ) -> Result<(InteractiveChallenge, Option<String>), PamResultCode> {
     // Init transaction
     let mut challenge = match bridge.grpc_request(async |ch| {
@@ -63,14 +66,14 @@ pub fn auth_interactive(
         }
     };
     let mut prev_challenge = InteractiveChallenge {
-        txid: challenge.txid.to_owned(),
+        txid: challenge.txid.clone(),
         finished: false,
         result: 0,
-        prompt: "".to_owned(),
+        prompt: String::new(),
         prompt_meta: PAM_PROMPT_ECHO_OFF,
-        debug_info: "".to_owned(),
-        session_id: "".to_owned(),
-        component: "".to_owned(),
+        debug_info: String::new(),
+        session_id: String::new(),
+        component: String::new(),
     };
     let mut iter = -1;
     let mut failed_attempts = 0;
@@ -90,7 +93,7 @@ pub fn auth_interactive(
                         tracing::warn!("failed to send prompt");
                         return Err(e);
                     }
-                };
+                }
             } else if result == PamResultCode::PAM_SUCCESS {
                 return Ok((challenge, password));
             } else if result == PamResultCode::PAM_PERM_DENIED {
@@ -99,8 +102,8 @@ pub fn auth_interactive(
             return Err(result);
         }
         let mut req_inner = InteractiveAuthContinueRequest {
-            txid: challenge.txid.to_owned(),
-            value: "".to_owned(),
+            txid: challenge.txid.clone(),
+            value: String::new(),
         };
         // Depending on the prompt, either prompt for data or use what we already know
         match PromptMeta::try_from(challenge.prompt_meta) {
@@ -108,38 +111,36 @@ pub fn auth_interactive(
                 tracing::warn!("Unspecified prompt meta");
                 return Err(PamResultCode::PAM_ABORT);
             }
-            Ok(PromptMeta::PamBinaryPrompt) => {
-                match fido2(challenge.prompt.clone(), conv) {
-                    Ok(r) => {
-                        req_inner.value = match encode_pb(r) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                tracing::warn!("Failed to reply to WebAuthn: {}", e);
-                                return Err(PamResultCode::PAM_ABORT);
-                            }
-                        };
-                    }
-                    Err(e) => {
-                        tracing::warn!("Failed to Fido2 authenticate: {}", e);
-                        continue;
-                    }
-                };
-            }
+            Ok(PromptMeta::PamBinaryPrompt) => match fido2(challenge.prompt.clone(), conv) {
+                Ok(r) => {
+                    req_inner.value = match encode_pb(r) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            tracing::warn!("Failed to reply to WebAuthn: {}", e);
+                            return Err(PamResultCode::PAM_ABORT);
+                        }
+                    };
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to Fido2 authenticate: {}", e);
+                    continue;
+                }
+            },
             Ok(_) => {
                 tracing::debug!("Prompt meta generic, prompt user");
                 let style = prompt_meta_to_pam_message_style(&challenge);
                 let credential = match conv.send(style, &challenge.prompt) {
-                    Ok(c) => match c {
-                        Some(c) => match c.as_str() {
-                            Ok(cc) => cc.to_owned(),
-                            Err(_) => {
+                    Ok(c) => {
+                        if let Some(c) = c {
+                            if let Ok(cc) = c.as_str() {
+                                cc.to_owned()
+                            } else {
                                 tracing::warn!(
                                     "failed to convert PAM Conversation response to string"
                                 );
                                 return Err(PamResultCode::PAM_ABORT);
                             }
-                        },
-                        None => {
+                        } else {
                             if style == PAM_ERROR_MSG {
                                 failed_attempts += 1;
                                 if failed_attempts >= MAX_AUTH_ATTEMPTS {
@@ -155,7 +156,7 @@ pub fn auth_interactive(
                             tracing::warn!("No PAM conversation response");
                             return Err(PamResultCode::PAM_ABORT);
                         }
-                    },
+                    }
                     Err(e) => {
                         return Err(e);
                     }
@@ -178,7 +179,7 @@ pub fn auth_interactive(
         challenge = match bridge.grpc_request(async |ch| {
             return Ok(SystemAuthInteractiveClient::new(ch)
                 .interactive_auth(InteractiveAuthRequest {
-                    interactive_auth: Some(InteractiveAuth::Continue(req_inner.to_owned())),
+                    interactive_auth: Some(InteractiveAuth::Continue(req_inner.clone())),
                 })
                 .await?);
         }) {

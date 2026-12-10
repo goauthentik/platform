@@ -10,9 +10,8 @@ async fn test_auth_identity_agent() {
     join_domain(&tm).await.expect("join domain");
     agent_setup(&tm).await.expect("agent setup");
 
-    let ssh_opts = "-o StrictHostKeyChecking=no \
-                    -o IdentityAgent=~/.local/share/authentik/agent-ssh.sock \
-                    -o ForwardAgent=yes";
+    let ssh_opts = "-o StrictHostKeyChecking=no -o \
+                    IdentityAgent=~/.local/share/authentik/agent-ssh.sock -o ForwardAgent=yes";
 
     cmd_test(
         &tm,
@@ -75,7 +74,8 @@ async fn test_auth_local_only_user() {
     .expect("copy pubkey");
     must_exec(
         &tm,
-        "chown localonly: /home/localonly/.ssh/authorized_keys && chmod 600 /home/localonly/.ssh/authorized_keys",
+        "chown localonly: /home/localonly/.ssh/authorized_keys && chmod 600 \
+         /home/localonly/.ssh/authorized_keys",
         &[],
     )
     .await

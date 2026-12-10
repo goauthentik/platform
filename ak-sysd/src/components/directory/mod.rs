@@ -1,15 +1,17 @@
-use crate::components::{Component, SysdContext};
-use ak_platform::generated::sys_directory::{
-    GetRequest, Group, Groups, User, Users,
-    system_directory_server::{SystemDirectory, SystemDirectoryServer},
+use std::{collections::HashMap, hash::BuildHasher, sync::Arc, time::Duration};
+
+use ak_platform::{
+    generated::sys_directory::{
+        GetRequest, Group, Groups, User, Users,
+        system_directory_server::{SystemDirectory, SystemDirectoryServer},
+    },
+    paths::SysdSocketID,
 };
-use ak_platform::paths::SysdSocketID;
 use eyre::Result;
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::RwLock;
 use tonic::{Request, Response, Status};
+
+use crate::components::{Component, SysdContext};
 pub mod groups;
 pub mod users;
 
@@ -31,8 +33,8 @@ pub struct DirectoryComponent {
 }
 
 impl DirectoryComponent {
-    pub fn new(ctx: SysdContext) -> DirectoryComponent {
-        DirectoryComponent {
+    pub fn new(ctx: SysdContext) -> Self {
+        Self {
             ctx,
             users: Arc::new(RwLock::new(vec![])),
             groups: Arc::new(RwLock::new(vec![])),
@@ -72,7 +74,10 @@ fn drop_ambiguous_users(users: Vec<User>) -> Vec<User> {
         .collect()
 }
 
-pub fn attr_number(attrs: &Option<HashMap<String, serde_json::Value>>, key: &str) -> Option<u32> {
+pub fn attr_number<S: BuildHasher>(
+    attrs: &Option<HashMap<String, serde_json::Value, S>>,
+    key: &str,
+) -> Option<u32> {
     attrs.as_ref()?.get(key)?.as_str()?.parse().ok()
 }
 
@@ -85,15 +90,13 @@ impl DirectoryComponent {
             .read()
             .await
             .as_ref()
-            .map(|r| r.nss_uid_offset)
-            .unwrap_or(10000);
+            .map_or(10_000_i32, |r| r.nss_uid_offset);
         self.nss_gid_offset = domain
             .remote
             .read()
             .await
             .as_ref()
-            .map(|r| r.nss_gid_offset)
-            .unwrap_or(10000);
+            .map_or(10_000_i32, |r| r.nss_gid_offset);
 
         let raw_users = self.fetch_all_users(&domain.api).await?;
         let raw_groups = self.fetch_all_groups(&domain.api).await?;
@@ -138,7 +141,7 @@ impl DirectoryComponent {
             name: u.name.clone(),
             gid: u.gid,
             members: vec![],
-            passwd: "x".to_string(),
+            passwd: "x".to_owned(),
         }));
         groups.sort_by_key(|g| g.gid);
 
@@ -174,13 +177,14 @@ impl DirectoryComponent {
                 .all(|c| c == '-' || c == '_' || c.is_ascii_lowercase() || c.is_ascii_digit())
         }
         if is_already_clean(name) {
-            return name.to_string();
+            return name.to_owned();
         }
         name.to_lowercase().replace(['@', '/', ':'], "-")
     }
 }
 
 #[tonic::async_trait]
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Component for DirectoryComponent {
     fn id() -> &'static str {
         "directory"
@@ -193,7 +197,7 @@ impl Component for DirectoryComponent {
         let nss_uid_offset = self.nss_uid_offset;
         let nss_gid_offset = self.nss_gid_offset;
         tokio::spawn(async move {
-            let mut this = DirectoryComponent {
+            let mut this = Self {
                 ctx: ctx.clone(),
                 users,
                 groups,
@@ -213,8 +217,8 @@ impl Component for DirectoryComponent {
                     + jitter;
                 tracing::info!(delay, "Waiting seconds before next fetch...");
                 tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_secs(delay)) => {}
-                    _ = ctx.cancel.cancelled() => return,
+                    () = tokio::time::sleep(Duration::from_secs(delay)) => {}
+                    () = ctx.cancel.cancelled() => return,
                 }
             }
         });

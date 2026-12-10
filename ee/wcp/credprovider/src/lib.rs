@@ -1,8 +1,10 @@
 use std::{
     ffi::c_void,
     mem, ptr,
-    sync::OnceLock,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use windows::{

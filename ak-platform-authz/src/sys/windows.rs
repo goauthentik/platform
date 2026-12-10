@@ -1,5 +1,4 @@
 use eyre::Result;
-
 use windows::{
     Security::Credentials::UI::{
         UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
@@ -17,7 +16,7 @@ pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
             tracing::debug!("Windows hello: not available: {o:?}");
             return Ok(false);
         }
-    };
+    }
     match UserConsentVerifier::RequestVerificationAsync(&hmsg)?.await? {
         UserConsentVerificationResult::Verified => Ok(true),
         e => {

@@ -1,4 +1,7 @@
-use std::{env, fs, path::Path, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 fn main() -> eyre::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");

@@ -3,16 +3,16 @@
 //! This module owns *how* the agent is hosted for the lifetime of the process,
 //! keeping that concern out of [`Agent`] (which only knows how to `start`/`stop`):
 //!
-//! - **Unix** (systemd / launchd, or a foreground dev run): installs an
-//!   out-of-runtime force-exit backstop so a *second* SIGINT/SIGTERM always
-//!   kills the process even if the tokio runtime is wedged, then shuts down
-//!   gracefully on the first SIGINT/SIGTERM.
-//! - **Windows**: hosts the agent as a proper Windows service under the Service
-//!   Control Manager (SCM) via the `windows-service` crate, reporting status
-//!   and shutting down on the SCM `Stop`/`Shutdown` control.
+//! - **Unix** (systemd / launchd, or a foreground dev run): installs an out-of-runtime force-exit
+//!   backstop so a *second* SIGINT/SIGTERM always kills the process even if the tokio runtime is
+//!   wedged, then shuts down gracefully on the first SIGINT/SIGTERM.
+//! - **Windows**: hosts the agent as a proper Windows service under the Service Control Manager
+//!   (SCM) via the `windows-service` crate, reporting status and shutting down on the SCM
+//!   `Stop`/`Shutdown` control.
+
+use eyre::Result;
 
 use crate::agent::Agent;
-use eyre::Result;
 
 /// Runs the system agent for the current platform, returning once it has shut
 /// down cleanly (or after forcing exit).
@@ -34,10 +34,12 @@ pub async fn run(config: String) -> Result<()> {
 
 #[cfg(unix)]
 mod unix {
-    use super::*;
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
-    use std::time::Duration;
+    use std::{
+        sync::{Arc, atomic::AtomicBool},
+        time::Duration,
+    };
+
+    use super::{Agent, Result};
 
     /// Graceful-shutdown budget before we stop waiting on components and force
     /// the process to exit.
@@ -45,16 +47,16 @@ mod unix {
     /// Exit status used for signal-driven termination (128 + SIGINT).
     const FORCE_EXIT_STATUS: i32 = 130;
 
-    pub async fn run(config: String) -> Result<()> {
+    pub(super) async fn run(config: String) -> Result<()> {
         // Arm the force-exit backstop *before* starting components, so a second
         // signal kills the process even if a component wedges the runtime.
         match install_force_exit_backstop() {
-            Ok(_) => {}
+            Ok(()) => {}
             Err(e) => {
                 eprintln!("Failed to setup shutdown signals: {e:?}");
                 return Ok(());
             }
-        };
+        }
 
         let agent = Agent::new(config).await?;
         agent.start().await?;
@@ -63,14 +65,12 @@ mod unix {
         tracing::info!("shutdown signal received; stopping (send the signal again to force quit)");
 
         // Bound graceful shutdown so a hung component can't wedge exit forever.
-        match tokio::time::timeout(SHUTDOWN_TIMEOUT, agent.stop()).await {
-            Ok(res) => res,
-            Err(_) => {
-                tracing::warn!(
-                    "graceful shutdown timed out after {SHUTDOWN_TIMEOUT:?}, forcing exit"
-                );
-                std::process::exit(FORCE_EXIT_STATUS);
-            }
+        if let Ok(res) = tokio::time::timeout(SHUTDOWN_TIMEOUT, agent.stop()).await {
+            res
+        } else {
+            tracing::warn!("graceful shutdown timed out after {SHUTDOWN_TIMEOUT:?}, forcing exit");
+            #[expect(clippy::exit, reason = "force quit after graceful shutdown timed out")]
+            std::process::exit(FORCE_EXIT_STATUS);
         }
     }
 
@@ -110,22 +110,23 @@ mod unix {
 
 #[cfg(windows)]
 mod windows {
-    use super::*;
-    use crate::components::agent_starter::GuiSessionStarted;
+    use std::{ffi::OsString, sync::OnceLock, time::Duration};
+
     use ak_platform::events::EventBus;
-    use std::ffi::OsString;
-    use std::sync::OnceLock;
-    use std::time::Duration;
     use tokio::runtime::Handle;
     use tokio_util::sync::CancellationToken;
-    use windows_service::define_windows_service;
-    use windows_service::service::SessionChangeReason;
-    use windows_service::service::{
-        ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus,
-        ServiceType,
+    use windows_service::{
+        define_windows_service,
+        service::{
+            ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus,
+            ServiceType, SessionChangeReason,
+        },
+        service_control_handler::{self, ServiceControlHandlerResult},
+        service_dispatcher,
     };
-    use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
-    use windows_service::service_dispatcher;
+
+    use super::{Agent, Result};
+    use crate::components::agent_starter::GuiSessionStarted;
 
     /// Must match the service name registered by the installer
     /// (`vpkg/windows/Package.wxs` → `<ServiceInstall Name="ak_sysd" ...>`).
@@ -179,10 +180,10 @@ mod windows {
 
         // Set once the agent exists; logons before that are covered by
         // the agent starter's initial attempt.
-        let events: std::sync::Arc<OnceLock<EventBus>> = Default::default();
+        let events = std::sync::Arc::new(OnceLock::<EventBus>::new());
 
         let handler_shutdown = shutdown.clone();
-        let handler_events = events.clone();
+        let handler_events = std::sync::Arc::clone(&events);
         let handler_rt = rt.clone();
         let event_handler = move |control| -> ServiceControlHandlerResult {
             match control {

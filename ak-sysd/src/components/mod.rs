@@ -1,6 +1,7 @@
+use std::sync::Arc;
+
 use ak_platform::paths::SysdSocketID;
 use eyre::Result;
-use std::sync::Arc;
 
 pub use crate::context::{ComponentRegistry, SysdContext};
 

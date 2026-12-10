@@ -1,10 +1,13 @@
-use crate::string::PlatformString;
+use std::env;
+
 use dirs_next::{config_dir, data_dir};
 use eyre::{Result, bail};
-use std::env;
+
+use crate::string::PlatformString;
 
 pub const DEFAULT_PROFILE: &str = "default";
 
+#[derive(Clone, Copy)]
 pub enum SysdSocketID {
     Default,
     CTRL,
@@ -46,31 +49,29 @@ pub enum AgentSocketID {
 }
 
 pub fn xdg_data_path(last_seg: &str) -> Result<String> {
-    let mut data = match data_dir() {
-        Some(d) => d,
-        None => bail!("Failed to get XDG data path"),
+    let Some(mut data) = data_dir() else {
+        bail!("Failed to get XDG data path");
     };
     data.push("authentik");
     #[cfg(debug_assertions)]
     data.push("dev");
     data.push(last_seg);
     match data.as_path().to_str() {
-        Some(p) => Ok(p.to_string()),
+        Some(p) => Ok(p.to_owned()),
         None => bail!("Failed to convert path to string"),
     }
 }
 
 pub fn xdg_config_path(last_seg: &str) -> Result<String> {
-    let mut data = match config_dir() {
-        Some(d) => d,
-        None => bail!("Failed to get XDG data path"),
+    let Some(mut data) = config_dir() else {
+        bail!("Failed to get XDG data path");
     };
     data.push("authentik");
     #[cfg(debug_assertions)]
     data.push("dev");
     data.push(last_seg);
     match data.as_path().to_str() {
-        Some(p) => Ok(p.to_string()),
+        Some(p) => Ok(p.to_owned()),
         None => bail!("Failed to convert path to string"),
     }
 }
@@ -78,9 +79,11 @@ pub fn xdg_config_path(last_seg: &str) -> Result<String> {
 /// Agent pipe of the session `pid` runs in. Pipe names are global on Windows, so they
 /// get the session ID to keep agents of concurrent sessions apart.
 #[cfg(windows)]
+#[expect(unsafe_code, reason = "ProcessIdToSessionId FFI")]
 pub fn windows_agent_pipe(pid: u32) -> Result<String> {
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-    let mut session = 0;
+    let mut session = 0_u32;
+    // SAFETY: `session` is a live local the call writes a single u32 into.
     unsafe { ProcessIdToSessionId(pid, &mut session) }
         .map_err(|e| eyre::eyre!("failed to get session ID: {e}"))?;
     Ok(format!(r"\\.\pipe\authentik\socket-{session}"))
@@ -88,7 +91,7 @@ pub fn windows_agent_pipe(pid: u32) -> Result<String> {
 
 #[cfg(not(windows))]
 pub fn windows_agent_pipe(_pid: u32) -> Result<String> {
-    Ok(r"\\.\pipe\authentik\socket".to_string())
+    Ok(r"\\.\pipe\authentik\socket".to_owned())
 }
 
 pub fn agent_socket_path(id: AgentSocketID) -> Result<PlatformString> {

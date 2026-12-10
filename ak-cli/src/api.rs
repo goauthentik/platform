@@ -1,13 +1,13 @@
+pub use ak_api_cli::ApiArgs;
 use ak_meta::user_agent;
 use ak_platform::generated::{
     agent::RequestHeader,
     agent_auth::{CurrentTokenRequest, current_token_request::Type},
 };
 use authentik_client::apis::configuration::Configuration;
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 
-pub use ak_api_cli::ApiArgs;
-
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn exec_api_command(mut app: super::App, cmd: &ApiArgs) -> Result<()> {
     let profile = app.profile().await;
     let res = app
@@ -17,7 +17,7 @@ pub async fn exec_api_command(mut app: super::App, cmd: &ApiArgs) -> Result<()> 
         .auth()
         .get_current_token(CurrentTokenRequest {
             header: Some(RequestHeader { profile }),
-            r#type: Type::Verified as i32,
+            r#type: i32::from(Type::Verified),
             caller_pid: 0,
         })
         .await

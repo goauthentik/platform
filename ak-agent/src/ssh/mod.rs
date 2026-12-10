@@ -1,16 +1,16 @@
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use crate::Agent;
 use ak_platform::{
     net::server::{ConnectedLocalStream, ListenerStream, SocketPermMode, listen},
     paths::{AgentSocketID, agent_socket_path},
 };
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 use ssh_agent_lib::agent::{Session, listen as ssh_listen};
 use ssh_key::{Algorithm, PrivateKey, rand_core::OsRng};
 use tokio::task::JoinHandle;
 use tonic::transport::server::Connected as _;
+
+use crate::Agent;
 
 pub mod agent;
 pub mod ext_ak;
@@ -46,10 +46,10 @@ impl ssh_agent_lib::agent::Agent<ListenerStream> for AgentSSHServer {
 }
 
 impl AgentSSHServer {
-    pub async fn new(agent: Arc<Agent>) -> Result<Self> {
+    pub fn new(agent: Arc<Agent>) -> Result<Self> {
         let priv_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519)
             .wrap_err("failed to generate SSH private key")?;
-        Ok(AgentSSHServer {
+        Ok(Self {
             agent,
             priv_key: Arc::new(priv_key),
             profile: None,
@@ -75,6 +75,10 @@ impl AgentSSHServer {
 
     /// Keeps one socket per configured profile, next to the default socket that
     /// follows the active profile.
+    #[expect(
+        clippy::infinite_loop,
+        reason = "background task for the lifetime of the agent"
+    )]
     async fn watch_profiles(self) {
         let notify = self.agent.cfg.on_reload();
         let mut servers: HashMap<String, JoinHandle<()>> = HashMap::new();
@@ -106,7 +110,7 @@ impl AgentSSHServer {
                 if servers.contains_key(&name) {
                     continue;
                 }
-                let server = AgentSSHServer {
+                let server = Self {
                     profile: Some(name.clone()),
                     ..self.clone()
                 };

@@ -2,33 +2,31 @@ mod fido;
 mod interactive_txn;
 mod redirect_scheme;
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use ak_platform::generated::sys_auth::{
     InteractiveAuthAsyncResponse, InteractiveAuthContinueRequest, InteractiveAuthInitRequest,
     InteractiveAuthRequest, InteractiveChallenge, interactive_auth_request::InteractiveAuth,
 };
-use authentik_client::apis::endpoints_api::endpoints_agents_connectors_auth_ia_create;
-use authentik_client::models::LicenseStatusEnum;
-use base64::{Engine, prelude::BASE64_STANDARD};
-use rand::Rng;
+use authentik_client::{
+    apis::endpoints_api::endpoints_agents_connectors_auth_ia_create, models::LicenseStatusEnum,
+};
+use base64::{Engine as _, prelude::BASE64_STANDARD};
+use interactive_txn::{InteractiveAuthTransaction, device_token_hash};
+use rand::Rng as _;
 use tokio::sync::{Mutex, RwLock};
 use tonic::Status;
 
-use interactive_txn::{InteractiveAuthTransaction, device_token_hash};
+use crate::{components::SysdContext, util::to_status};
 
-use crate::components::SysdContext;
-use crate::util::to_status;
+pub(super) type Txns = Arc<RwLock<HashMap<String, Arc<Mutex<InteractiveAuthTransaction>>>>>;
 
-pub type Txns = Arc<RwLock<HashMap<String, Arc<Mutex<InteractiveAuthTransaction>>>>>;
-
-pub fn new_txns() -> Txns {
+pub(super) fn new_txns() -> Txns {
     Arc::new(RwLock::new(HashMap::new()))
 }
 
 fn random_id(len: usize) -> String {
-    let mut bytes = vec![0u8; len];
+    let mut bytes = vec![0_u8; len];
     rand::rng().fill_bytes(&mut bytes);
     BASE64_STANDARD.encode(bytes)
 }
@@ -44,7 +42,7 @@ async fn interactive_supported(ctx: &SysdContext) -> bool {
     false
 }
 
-pub async fn interactive_auth(
+pub(super) async fn interactive_auth(
     ctx: &SysdContext,
     txns: &Txns,
     req: InteractiveAuthRequest,
@@ -109,7 +107,7 @@ async fn interactive_auth_continue(
         return Ok(InteractiveChallenge {
             txid: cont.txid,
             finished: true,
-            result: result as i32,
+            result: result.into(),
             session_id: txn.session_id.clone().unwrap_or_default(),
             ..Default::default()
         });
@@ -121,7 +119,7 @@ async fn interactive_auth_continue(
     txn.get_next_challenge().await
 }
 
-pub async fn interactive_auth_async(
+pub(super) async fn interactive_auth_async(
     ctx: &SysdContext,
     username: Option<String>,
 ) -> Result<InteractiveAuthAsyncResponse, Status> {

@@ -1,6 +1,7 @@
+use std::sync::{Arc, Mutex};
+
 use eyre::Result;
 use rusqlite::Connection;
-use std::sync::{Arc, Mutex};
 
 pub mod sessions;
 
@@ -16,7 +17,7 @@ pub struct StateStore {
 pub struct TroubleshootNode {
     pub bucket: String,
     pub kv: Vec<(String, String)>,
-    pub children: Vec<TroubleshootNode>,
+    pub children: Vec<Self>,
 }
 
 impl StateStore {
@@ -65,11 +66,12 @@ impl StateStore {
     #[tracing::instrument(skip_all, fields(domain))]
     pub async fn domain_cache_get(&self, domain: &str) -> Result<Option<(String, String, i64)>> {
         let conn = Arc::clone(&self.conn);
-        let domain = domain.to_string();
+        let domain = domain.to_owned();
         tokio::task::spawn_blocking(move || -> Result<_> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             let mut stmt = conn.prepare(
-                "SELECT agent_config_json, brand_json, last_updated FROM domain_cache WHERE domain = ?1",
+                "SELECT agent_config_json, brand_json, last_updated FROM domain_cache WHERE \
+                 domain = ?1",
             )?;
             let mut rows = stmt.query(rusqlite::params![domain])?;
             if let Some(row) = rows.next()? {
@@ -97,9 +99,9 @@ impl StateStore {
         last_updated: i64,
     ) -> Result<()> {
         let conn = Arc::clone(&self.conn);
-        let domain = domain.to_string();
-        let agent_config_json = agent_config_json.to_string();
-        let brand_json = brand_json.to_string();
+        let domain = domain.to_owned();
+        let agent_config_json = agent_config_json.to_owned();
+        let brand_json = brand_json.to_owned();
         tokio::task::spawn_blocking(move || -> Result<()> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
@@ -119,7 +121,7 @@ impl StateStore {
     pub fn component_kv(&self, component: &str) -> ComponentKv {
         ComponentKv {
             conn: Arc::clone(&self.conn),
-            component: component.to_string(),
+            component: component.to_owned(),
         }
     }
 
@@ -139,7 +141,7 @@ impl StateStore {
                 .collect();
 
             let mut root = TroubleshootNode {
-                bucket: "root".to_string(),
+                bucket: "root".to_owned(),
                 kv: vec![],
                 children: vec![],
             };
@@ -153,23 +155,23 @@ impl StateStore {
 
                 let query = format!("SELECT * FROM {table}");
                 let mut stmt = conn.prepare(&query)?;
-                let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
+                let col_names: Vec<String> = stmt.column_names().map(|s| s.to_owned()).collect();
                 let mut rows = stmt.query([])?;
                 while let Some(row) = rows.next()? {
                     let mut kv = vec![];
                     for (i, name) in col_names.iter().enumerate() {
                         let value: String = match row.get_ref(i)? {
-                            rusqlite::types::ValueRef::Null => "NULL".to_string(),
+                            rusqlite::types::ValueRef::Null => "NULL".to_owned(),
                             rusqlite::types::ValueRef::Integer(v) => v.to_string(),
                             rusqlite::types::ValueRef::Real(v) => v.to_string(),
                             rusqlite::types::ValueRef::Text(v) => {
                                 String::from_utf8_lossy(v).to_string()
                             }
-                            rusqlite::types::ValueRef::Blob(_) => "<blob>".to_string(),
+                            rusqlite::types::ValueRef::Blob(_) => "<blob>".to_owned(),
                         };
                         kv.push((name.clone(), value));
                     }
-                    let pk = kv.first().map(|(_, v)| v.clone()).unwrap_or_default();
+                    let pk = kv.first().map_or_default(|(_, v)| v.clone());
                     table_node.children.push(TroubleshootNode {
                         bucket: format!("{table}#{pk}"),
                         kv,
@@ -195,7 +197,7 @@ impl ComponentKv {
     pub async fn get(&self, key: &str) -> Result<Option<String>> {
         let conn = Arc::clone(&self.conn);
         let component = self.component.clone();
-        let key = key.to_string();
+        let key = key.to_owned();
         tokio::task::spawn_blocking(move || -> Result<Option<String>> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             let mut stmt = conn
@@ -214,8 +216,8 @@ impl ComponentKv {
     pub async fn set(&self, key: &str, value: &str) -> Result<()> {
         let conn = Arc::clone(&self.conn);
         let component = self.component.clone();
-        let key = key.to_string();
-        let value = value.to_string();
+        let key = key.to_owned();
+        let value = value.to_owned();
         tokio::task::spawn_blocking(move || -> Result<()> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
@@ -230,7 +232,7 @@ impl ComponentKv {
 }
 
 #[cfg(any(test, debug_assertions))]
-#[allow(clippy::unwrap_used)]
+#[expect(clippy::unwrap_used, reason = "test helpers")]
 pub mod testutils {
     use tempfile::TempDir;
 

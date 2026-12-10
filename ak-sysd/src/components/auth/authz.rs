@@ -1,12 +1,12 @@
-use crate::components::SysdContext;
-use crate::util::to_status;
-use ak_platform::generated::agent_auth::agent_auth_client::AgentAuthClient;
-use ak_platform::generated::sys_auth::{
-    InteractiveAuthResult, SystemAuthorizeRequest, SystemAuthorizeResponse,
+use ak_platform::generated::{
+    agent_auth::agent_auth_client::AgentAuthClient,
+    sys_auth::{InteractiveAuthResult, SystemAuthorizeRequest, SystemAuthorizeResponse},
 };
 use tonic::Status;
 
-pub async fn authorize(
+use crate::{components::SysdContext, util::to_status};
+
+pub(super) async fn authorize(
     ctx: &SysdContext,
     req: SystemAuthorizeRequest,
 ) -> Result<SystemAuthorizeResponse, Status> {
@@ -36,13 +36,13 @@ pub async fn authorize(
         .map_err(|e| Status::internal(format!("agent authorize failed: {e}")))?
         .into_inner();
 
-    let successful = response.header.map(|h| h.successful).unwrap_or(false);
+    let successful = response.header.is_some_and(|h| h.successful);
     Ok(SystemAuthorizeResponse {
         response: Some(response),
         code: if successful {
-            InteractiveAuthResult::PamSuccess as i32
+            i32::from(InteractiveAuthResult::PamSuccess)
         } else {
-            InteractiveAuthResult::PamPermDenied as i32
+            i32::from(InteractiveAuthResult::PamPermDenied)
         },
     })
 }

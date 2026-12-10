@@ -4,22 +4,26 @@
 //! machine. Lets the real `credprovider`/`browser-host` binaries run against a
 //! deterministic backend with no Docker or authentik server.
 
-use ak_platform::generated::ping::{
-    CapabilitiesResponse, PingResponse,
-    capabilities_response::Capability,
-    ping_server::{Ping, PingServer},
-};
 use std::sync::{Arc, Mutex};
 
-use ak_platform::generated::sys_auth::{
-    InteractiveAuthAsyncRequest, InteractiveAuthAsyncResponse, InteractiveAuthRequest,
-    InteractiveChallenge, SshCertAuthRequest, SshCertAuthResponse, TokenAuthRequest,
-    TokenAuthResponse,
-    system_auth_interactive_server::{SystemAuthInteractive, SystemAuthInteractiveServer},
-    system_auth_token_server::{SystemAuthToken, SystemAuthTokenServer},
+use ak_platform::{
+    generated::{
+        ping::{
+            CapabilitiesResponse, PingResponse,
+            capabilities_response::Capability,
+            ping_server::{Ping, PingServer},
+        },
+        sys_auth::{
+            InteractiveAuthAsyncRequest, InteractiveAuthAsyncResponse, InteractiveAuthRequest,
+            InteractiveChallenge, SshCertAuthRequest, SshCertAuthResponse, TokenAuthRequest,
+            TokenAuthResponse,
+            system_auth_interactive_server::{SystemAuthInteractive, SystemAuthInteractiveServer},
+            system_auth_token_server::{SystemAuthToken, SystemAuthTokenServer},
+        },
+    },
+    net::server::{SocketPermMode, listen},
+    paths::{SysdSocketID, sysd_socket_path},
 };
-use ak_platform::net::server::{SocketPermMode, listen};
-use ak_platform::paths::{SysdSocketID, sysd_socket_path};
 use tonic::{Request, Response, Status};
 
 /// What the mock hands back for a completed sign-in: the URL `browser-host`

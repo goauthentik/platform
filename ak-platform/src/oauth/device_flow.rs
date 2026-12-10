@@ -1,6 +1,6 @@
 //! A minimal RFC 8628 OAuth 2.0 Device Authorization Grant client.
 //!
-//! Hand-rolled rather than pulled from a third-party crate because DPoP
+//! Hand-rolled rather than pulled from a third-party crate because `DPoP`
 //! (RFC 9449) needs to inject a `dpop_jkt` form parameter into the initial
 //! device-authorization request and a freshly-signed `DPoP` header into every
 //! token poll — neither of which a generic device-flow crate exposes a hook
@@ -20,7 +20,7 @@ const SLOW_DOWN_INCREMENT: Duration = Duration::from_secs(5);
 /// The result of a successful device authorization request (RFC 8628 section 3.2).
 pub struct DeviceAuthorization {
     /// Never shown to the user; used to poll the token endpoint and, when
-    /// DPoP is enabled, as the input to the proof's `c_s256` claim.
+    /// `DPoP` is enabled, as the input to the proof's `c_s256` claim.
     pub device_code: String,
     pub user_code: String,
     pub verification_uri: Url,
@@ -92,8 +92,7 @@ pub async fn request_device_authorization(
             .transpose()?,
         interval: parsed
             .interval
-            .map(Duration::from_secs)
-            .unwrap_or(DEFAULT_POLL_INTERVAL),
+            .map_or(DEFAULT_POLL_INTERVAL, Duration::from_secs),
         expires_at: Instant::now() + Duration::from_secs(parsed.expires_in),
     })
 }
@@ -109,6 +108,7 @@ impl std::fmt::Display for OAuthError {
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl std::error::Error for OAuthError {}
 
 /// The token response of a completed device authorization grant.
@@ -192,11 +192,8 @@ pub async fn poll_for_device_token(
             .map_err(|_| eyre!("device token poll failed with status {status}: {text}"))?;
 
         match error.error.as_str() {
-            "authorization_pending" => continue,
-            "slow_down" => {
-                interval += SLOW_DOWN_INCREMENT;
-                continue;
-            }
+            "authorization_pending" => {}
+            "slow_down" => interval += SLOW_DOWN_INCREMENT,
             "access_denied" => bail!("authorization was denied"),
             "expired_token" => bail!("device code expired before authorization was completed"),
             other => bail!("device token poll failed: {other}"),
@@ -206,10 +203,13 @@ pub async fn poll_for_device_token(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    use super::*;
 
     fn test_auth(interval: Duration) -> Result<DeviceAuthorization> {
         Ok(DeviceAuthorization {

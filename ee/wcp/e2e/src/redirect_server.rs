@@ -3,11 +3,14 @@
 //! handler watches for. Records the auth header on every request, so a test can
 //! assert `browser-host` injects it rather than only that the flow ended well.
 
-use std::io::{BufRead, BufReader, Write};
-
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::{TcpListener, TcpStream},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 fn page(token: Option<&str>) -> String {
     // A plain top-level navigation, the shape the real flow ends with.
@@ -22,8 +25,8 @@ fn page(token: Option<&str>) -> String {
         })
         .unwrap_or_default();
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>mock sign-in</title></head>\
-         <body>mock sign-in{script}</body></html>"
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>mock \
+         sign-in</title></head><body>mock sign-in{script}</body></html>"
     )
 }
 
@@ -129,11 +132,8 @@ fn serve_one(
 
     write!(
         stream,
-        "HTTP/1.1 200 OK\r\n\
-         Content-Type: text/html; charset=utf-8\r\n\
-         Content-Length: {}\r\n\
-         Connection: close\r\n\
-         \r\n{body}",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \
+         {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )?;
     stream.flush()
@@ -142,8 +142,9 @@ fn serve_one(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::*;
     use std::io::Read;
+
+    use super::*;
 
     #[test]
     fn serves_a_page_that_navigates_to_the_token_redirect() {

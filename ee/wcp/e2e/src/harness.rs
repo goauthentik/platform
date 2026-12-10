@@ -28,9 +28,8 @@ pub const OPT_IN_VAR: &str = "AK_WCP_E2E";
 pub fn opted_in(test_name: &str) -> bool {
     if std::env::var_os(OPT_IN_VAR).is_none_or(|v| v.is_empty()) {
         eprintln!(
-            "skipping {test_name}: set {OPT_IN_VAR}=1 to run the process-level e2e tests \
-             (needs an elevated shell, and a machine with no real ak-sysd running — \
-             see e2e/README.md)"
+            "skipping {test_name}: set {OPT_IN_VAR}=1 to run the process-level e2e tests (needs \
+             an elevated shell, and a machine with no real ak-sysd running — see e2e/README.md)"
         );
         return false;
     }

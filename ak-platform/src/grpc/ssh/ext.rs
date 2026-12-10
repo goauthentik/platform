@@ -1,12 +1,14 @@
 pub const EXT_AUTHENTIK_AGENT_TUNNEL: &str = "agent-tunnel@goauthentik.io";
 
-/// Type tag the agent prepends to its tunnel response, mirroring
-/// `SSH_AGENT_EXTENSION_RESPONSE`. The SSH agent protocol has already consumed its
+/// Type tag the agent prepends to its tunnel response.
+///
+/// Mirrors `SSH_AGENT_EXTENSION_RESPONSE`. The SSH agent protocol has already consumed its
 /// own copy of this byte by the time the extension payload reaches us, so this one
 /// belongs to the payload.
 pub const SSH_AGENT_EXT_RESPONSE_TYPE: u8 = 29;
 
 /// Payload sent to the SSH agent via the tunnel extension.
+///
 /// `method` is the full gRPC path (e.g. `/package.Service/Method`), which is what
 /// `MethodCaller` expects — it goes straight into an HTTP request URI on the agent
 /// side, and a path without the leading slash is not a valid URI.
@@ -62,7 +64,7 @@ impl ExtAuthentikAgentTunnelResponse {
 
     /// A failure with no response body. `method` may be empty when the request could
     /// not be decoded far enough to know it.
-    pub fn error(method: String, status: i32, message: impl Into<String>) -> Self {
+    pub fn error<M: Into<String>>(method: String, status: i32, message: M) -> Self {
         Self {
             method,
             data: Vec::new(),
@@ -77,7 +79,7 @@ impl ExtAuthentikAgentTunnelResponse {
         buf.push(SSH_AGENT_EXT_RESPONSE_TYPE);
         push_field(&mut buf, self.method.as_bytes());
         push_field(&mut buf, &self.data);
-        buf.extend_from_slice(&(self.status as u32).to_be_bytes());
+        buf.extend_from_slice(&self.status.cast_unsigned().to_be_bytes());
         push_field(&mut buf, self.message.as_bytes());
         buf
     }
@@ -93,9 +95,9 @@ impl ExtAuthentikAgentTunnelResponse {
         let data = fields.field()?.to_vec();
 
         let (status, message) = if fields.is_empty() {
-            (0, String::new())
+            (0_i32, String::new())
         } else {
-            (fields.u32()? as i32, fields.string()?)
+            (fields.u32()?.cast_signed(), fields.string()?)
         };
 
         Some(Self {
@@ -107,6 +109,11 @@ impl ExtAuthentikAgentTunnelResponse {
     }
 }
 
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "SSH wire format uses u32 length prefixes; fields never approach 4 GiB"
+)]
 fn push_field(buf: &mut Vec<u8>, data: &[u8]) {
     buf.extend_from_slice(&(data.len() as u32).to_be_bytes());
     buf.extend_from_slice(data);
@@ -135,7 +142,7 @@ impl<'a> Fields<'a> {
     }
 
     fn field(&mut self) -> Option<&'a [u8]> {
-        let len = self.u32()? as usize;
+        let len = usize::try_from(self.u32()?).ok()?;
         let raw = self.buf.get(self.pos..self.pos.checked_add(len)?)?;
         self.pos += len;
         Some(raw)
@@ -148,9 +155,10 @@ impl<'a> Fields<'a> {
 
 #[cfg(test)]
 mod tests {
+    use prost::Message;
+
     use super::*;
     use crate::generated::{agent::RequestHeader, agent_auth::WhoAmIRequest};
-    use prost::Message;
 
     #[test]
     fn serialize() {

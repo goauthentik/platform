@@ -4,15 +4,15 @@ pub mod mapping;
 mod passwd;
 mod shadow;
 
-use ak_platform::log::LevelFilter;
-use ak_platform::log::LogBuilder;
-use ak_platform::log::unix::log_hook;
-use ak_platform::string::PlatformString;
+use ak_platform::{
+    log::{LevelFilter, LogBuilder, unix::log_hook},
+    string::PlatformString,
+};
 use ctor::ctor;
 use dtor::dtor;
 use libnss::{libnss_group_hooks, libnss_passwd_hooks, libnss_shadow_hooks};
 
-pub struct AuthentikNSS {}
+pub struct AuthentikNSS;
 
 libnss_passwd_hooks!(authentik, AuthentikNSS);
 libnss_shadow_hooks!(authentik, AuthentikNSS);

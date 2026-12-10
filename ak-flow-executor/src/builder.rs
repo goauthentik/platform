@@ -17,10 +17,21 @@ pub struct FlowExecutorBuilder {
 }
 
 impl FlowExecutorBuilder {
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public builder API accepts any owned ToString"
+    )]
     pub fn flow<T: ToString>(mut self, slug: T) -> Self {
         self.flow_slug = Some(slug.to_string());
         self
     }
+
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public builder API accepts any owned ToString"
+    )]
     pub fn base_url<T: ToString>(mut self, url: T) -> Self {
         self.ref_config = Some(Configuration {
             base_path: url.to_string(),
@@ -28,21 +39,33 @@ impl FlowExecutorBuilder {
         });
         self
     }
+
+    #[must_use]
     pub fn reference_config(mut self, config: Configuration) -> Self {
         self.ref_config = Some(config);
         self
     }
+
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public builder API accepts any owned ToString"
+    )]
     pub fn with_answer<T: ToString>(mut self, component: T, answer: T) -> Self {
         self.answers
             .insert(component.to_string(), answer.to_string());
         self
     }
+
+    #[must_use]
     pub fn with_solver<S: Solver + Send + Sync + 'static>(mut self, solver: S) -> Self {
         self.solvers.push(Box::new(solver));
         self
     }
-    pub fn with_delegated_client_ip(mut self, ip: String) -> Self {
-        let value = match HeaderValue::from_str(&ip).map_err(|e| FlowError::Other(eyre::eyre!(e))) {
+
+    #[must_use]
+    pub fn with_delegated_client_ip(mut self, ip: &str) -> Self {
+        let value = match HeaderValue::from_str(ip).map_err(|e| FlowError::Other(eyre::eyre!(e))) {
             Ok(v) => v,
             Err(e) => {
                 self.pending_err = Some(e);
@@ -54,6 +77,11 @@ impl FlowExecutorBuilder {
         self
     }
 
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API awaited by callers in other crates"
+    )]
     pub async fn build(self) -> Result<FlowExecutor, FlowError> {
         if let Some(err) = self.pending_err {
             return Err(err);
@@ -64,7 +92,7 @@ impl FlowExecutorBuilder {
         let Some(ref_config) = self.ref_config else {
             return Err(FlowError::Other(eyre::eyre!("Missing reference config")));
         };
-        let mut fe = FlowExecutor::new(flow_slug, ref_config, self.headers).await?;
+        let mut fe = FlowExecutor::new(flow_slug, ref_config, self.headers)?;
         fe.answers = self.answers;
         if !self.solvers.is_empty() {
             fe.solvers = self.solvers;

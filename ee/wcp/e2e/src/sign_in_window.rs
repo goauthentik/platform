@@ -6,8 +6,10 @@
 //! rather than a thread, and under `CPUS_CREDUI` the child is spawned into this
 //! same session, so any thread here can see it.
 
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::{
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 use windows::Win32::{
     Foundation::{HWND, LPARAM, RECT},

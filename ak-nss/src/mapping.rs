@@ -1,7 +1,5 @@
 use ak_platform::generated::sys_directory::{Group as AKGroup, User};
-use libnss::group::Group;
-use libnss::passwd::Passwd;
-use libnss::shadow::Shadow;
+use libnss::{group::Group, passwd::Passwd, shadow::Shadow};
 
 /// libnss marshals these strings with `CString::new(..).expect(..)`
 /// (libnss 0.9.0 `interop.rs`), which panics inside an `extern "C"` NSS entry

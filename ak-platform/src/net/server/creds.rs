@@ -1,29 +1,36 @@
 use std::process;
 
+use interprocess::local_socket::tokio::prelude::*;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, Uid, UpdateKind};
 use tonic::transport::server::Connected;
 
 use crate::net::server::ConnectedLocalStream;
 
-use interprocess::local_socket::tokio::prelude::*;
-
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "getsockopt FFI")]
 fn peer_pid_via_getsockopt(stream: &interprocess::local_socket::tokio::Stream) -> i64 {
-    use std::os::fd::{AsFd, AsRawFd};
+    use std::os::fd::{AsFd as _, AsRawFd as _};
     let interprocess::local_socket::tokio::Stream::UdSocket(inner) = stream;
     let fd = inner.as_fd().as_raw_fd();
     let mut pid: libc::pid_t = 0;
-    let mut len: libc::socklen_t = std::mem::size_of::<libc::pid_t>() as _;
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "size_of a pid_t always fits socklen_t"
+    )]
+    let mut len = size_of::<libc::pid_t>() as libc::socklen_t;
+    // SAFETY: `fd` is a valid socket borrowed from `stream`; `pid`/`len` are live
+    // locals and `len` holds the size of the `pid` buffer.
     let ret = unsafe {
         libc::getsockopt(
             fd,
             0, // SOL_LOCAL
             libc::LOCAL_PEERPID,
-            &mut pid as *mut _ as *mut libc::c_void,
-            &mut len,
+            (&raw mut pid).cast::<libc::c_void>(),
+            &raw mut len,
         )
     };
-    if ret == 0 { pid as i64 } else { -1 }
+    if ret == 0 { i64::from(pid) } else { -1 }
 }
 
 /// User a process runs as. Works for other users' processes too, whose exe
@@ -39,22 +46,30 @@ pub fn process_user(pid: u32) -> Option<Uid> {
 /// The peer's audit token, which pins the exact process (pid plus pid
 /// version) rather than a pid that may be reused.
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "getsockopt FFI")]
 fn peer_audit_token(stream: &interprocess::local_socket::tokio::Stream) -> Option<[u32; 8]> {
     use std::os::fd::{AsFd as _, AsRawFd as _};
     let interprocess::local_socket::tokio::Stream::UdSocket(inner) = stream;
     let fd = inner.as_fd().as_raw_fd();
-    let mut token = [0u32; 8];
-    let mut len: libc::socklen_t = std::mem::size_of_val(&token) as _;
+    let mut token = [0_u32; 8];
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "a 32-byte buffer always fits socklen_t"
+    )]
+    let mut len = size_of_val(&token) as libc::socklen_t;
+    // SAFETY: `fd` is a valid socket borrowed from `stream`; `token` is a live
+    // buffer and `len` holds its size in bytes.
     let ret = unsafe {
         libc::getsockopt(
             fd,
             0, // SOL_LOCAL
             libc::LOCAL_PEERTOKEN,
-            token.as_mut_ptr() as *mut libc::c_void,
-            &mut len,
+            token.as_mut_ptr().cast::<libc::c_void>(),
+            &raw mut len,
         )
     };
-    (ret == 0 && len as usize == std::mem::size_of_val(&token)).then_some(token)
+    (ret == 0 && usize::try_from(len).ok() == Some(size_of_val(&token))).then_some(token)
 }
 
 /// `SO_PEERPIDFD` (Linux 6.5+); not in libc's glibc API yet. 77 on every
@@ -65,6 +80,7 @@ const SO_PEERPIDFD: libc::c_int = 77;
 /// A pidfd of the peer, which keeps referring to that exact process even if
 /// its pid is reused. `None` on kernels before 6.5.
 #[cfg(target_os = "linux")]
+#[expect(unsafe_code, reason = "getsockopt FFI")]
 fn peer_pidfd(
     stream: &interprocess::local_socket::tokio::Stream,
 ) -> Option<std::sync::Arc<std::os::fd::OwnedFd>> {
@@ -72,17 +88,28 @@ fn peer_pidfd(
     let interprocess::local_socket::tokio::Stream::UdSocket(inner) = stream;
     let fd = inner.as_fd().as_raw_fd();
     let mut pidfd: libc::c_int = -1;
-    let mut len: libc::socklen_t = std::mem::size_of::<libc::c_int>() as _;
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "size_of a c_int always fits socklen_t"
+    )]
+    let mut len = size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: `fd` is a valid socket borrowed from `stream`; `pidfd`/`len` are live
+    // locals and `len` holds the size of the `pidfd` buffer.
     let ret = unsafe {
         libc::getsockopt(
             fd,
             libc::SOL_SOCKET,
             SO_PEERPIDFD,
-            &mut pidfd as *mut _ as *mut libc::c_void,
-            &mut len,
+            (&raw mut pidfd).cast::<libc::c_void>(),
+            &raw mut len,
         )
     };
-    (ret == 0 && pidfd >= 0).then(|| std::sync::Arc::new(unsafe { OwnedFd::from_raw_fd(pidfd) }))
+    (ret == 0 && pidfd >= 0).then(|| {
+        // SAFETY: getsockopt succeeded, so `pidfd` is a fresh descriptor that nothing
+        // else owns.
+        std::sync::Arc::new(unsafe { OwnedFd::from_raw_fd(pidfd) })
+    })
 }
 
 impl Connected for ConnectedLocalStream {
@@ -105,7 +132,7 @@ impl Connected for ConnectedLocalStream {
             (pid >= 0).then_some(pid)
         };
         #[cfg(not(target_os = "macos"))]
-        let pid = pc.as_ref().and_then(|pc| pc.pid()).map(|p| p as i64);
+        let pid = pc.as_ref().and_then(|pc| pc.pid()).map(i64::from);
         #[cfg(unix)]
         let uid = pc.and_then(|pc| pc.euid());
         #[cfg(not(unix))]
@@ -141,8 +168,8 @@ pub struct ProcCredentials {
 }
 
 impl ProcCredentials {
-    pub fn new(pid: Option<i64>) -> ProcCredentials {
-        ProcCredentials {
+    pub fn new(pid: Option<i64>) -> Self {
+        Self {
             pid,
             uid: None,
             #[cfg(target_os = "macos")]
@@ -150,17 +177,18 @@ impl ProcCredentials {
             #[cfg(target_os = "linux")]
             pidfd: None,
             #[cfg(windows)]
-            system: Default::default(),
+            system: std::sync::Arc::default(),
         }
     }
 
-    pub fn with_uid(mut self, uid: Option<u32>) -> ProcCredentials {
+    #[must_use]
+    pub fn with_uid(mut self, uid: Option<u32>) -> Self {
         self.uid = uid;
         self
     }
 
-    pub fn current() -> ProcCredentials {
-        Self::new(Some(process::id() as i64))
+    pub fn current() -> Self {
+        Self::new(Some(i64::from(process::id())))
     }
 
     pub fn uid(&self) -> Option<u32> {

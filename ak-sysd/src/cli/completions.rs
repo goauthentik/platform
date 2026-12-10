@@ -1,12 +1,12 @@
-use clap::CommandFactory;
-use clap_complete::{Shell, generate};
 use std::io;
 
+use clap::CommandFactory as _;
+use clap_complete::{Shell, generate};
 use eyre::Result;
 
 use crate::SysdArgs;
 
-pub async fn completions(shell: Shell) -> Result<()> {
+pub fn completions(shell: Shell) -> Result<()> {
     generate(
         shell,
         &mut SysdArgs::command(),

@@ -1,8 +1,7 @@
-use std::{fmt::Debug, future::Future};
-
-use serde::{Serialize, de::DeserializeOwned};
+use std::fmt::Debug;
 
 use eyre::Result;
+use serde::{Serialize, de::DeserializeOwned};
 
 pub trait Config:
     Default + Serialize + DeserializeOwned + Sized + Sync + Send + Debug + Clone

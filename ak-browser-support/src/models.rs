@@ -27,10 +27,11 @@ impl Message {
 }
 
 impl Message {
-    pub fn route_path(&self) -> String {
+    pub(crate) fn route_path(&self) -> String {
         self.path.clone()
     }
-    pub fn message_id(&self) -> String {
+
+    pub(crate) fn message_id(&self) -> String {
         self.id.clone()
     }
 }
@@ -43,18 +44,19 @@ pub(crate) struct Response {
 }
 
 impl Response {
-    pub fn in_response_to(m: Message) -> Response {
-        Response {
+    pub(crate) fn in_response_to(m: &Message) -> Self {
+        Self {
             data: HashMap::new(),
-            response_to: m.message_id().clone(),
+            response_to: m.message_id(),
             successful: true,
         }
     }
-    pub fn error_response(m: Message, e: String) -> Response {
-        Response {
-            data: HashMap::from([("error".to_string(), serde_json::Value::String(e))]),
+
+    pub(crate) fn error_response(m: &Message, e: String) -> Self {
+        Self {
+            data: HashMap::from([("error".to_owned(), Value::String(e))]),
             successful: false,
-            response_to: m.message_id().to_owned(),
+            response_to: m.message_id(),
         }
     }
 }

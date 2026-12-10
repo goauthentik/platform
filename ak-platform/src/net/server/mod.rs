@@ -1,4 +1,3 @@
-use eyre::Result;
 use std::{
     fmt, io,
     path::Path,
@@ -6,6 +5,7 @@ use std::{
     task::{Context, Poll},
 };
 
+use eyre::Result;
 use interprocess::local_socket::{GenericFilePath, ListenerOptions, tokio::prelude::*};
 #[cfg(target_os = "linux")]
 use interprocess::os::unix::local_socket::ListenerOptionsExt as _;
@@ -14,8 +14,10 @@ use interprocess::os::windows::{
     local_socket::ListenerOptionsExt, security_descriptor::SecurityDescriptor,
 };
 use ssh_agent_lib::agent::ListeningSocket;
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::sync::mpsc;
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    sync::mpsc,
+};
 use tokio_stream::Stream as AsyncStream;
 #[cfg(windows)]
 use widestring::{U16CStr, u16cstr};
@@ -82,6 +84,7 @@ impl AsyncRead for ConnectedLocalStream {
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl AsyncWrite for ConnectedLocalStream {
     fn poll_write(
         mut self: Pin<&mut Self>,
@@ -123,6 +126,7 @@ impl ListeningSocket for ListenerStream {
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl AsyncStream for ListenerStream {
     type Item = io::Result<ConnectedLocalStream>;
 
@@ -131,6 +135,7 @@ impl AsyncStream for ListenerStream {
     }
 }
 
+#[expect(clippy::unused_async, reason = "public API, callers await it")]
 pub async fn listen(path: PlatformString, perm: SocketPermMode) -> Result<ListenerStream> {
     let path_str = path.for_current();
 
@@ -167,11 +172,15 @@ pub async fn listen(path: PlatformString, perm: SocketPermMode) -> Result<Listen
     let options = options.mode(mode);
     // fchmod on a socket is EINVAL on macOS, so fall back to the umask there.
     #[cfg(all(unix, not(target_os = "linux")))]
+    #[expect(unsafe_code, reason = "umask FFI")]
+    // SAFETY: umask only swaps the process file mode mask and cannot fail.
     let old_umask = unsafe { libc::umask(0o777 & !mode) };
 
     let create_result = options.create_tokio();
 
     #[cfg(all(unix, not(target_os = "linux")))]
+    #[expect(unsafe_code, reason = "umask FFI")]
+    // SAFETY: restores the mask saved above; umask cannot fail.
     unsafe {
         libc::umask(old_umask)
     };
@@ -183,8 +192,12 @@ pub async fn listen(path: PlatformString, perm: SocketPermMode) -> Result<Listen
     // so we use path-based chmod here instead.
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path_str, std::fs::Permissions::from_mode(mode as u32))?;
+        use std::os::unix::fs::PermissionsExt as _;
+        #[cfg_attr(
+            not(target_os = "macos"),
+            expect(clippy::useless_conversion, reason = "mode_t is only u16 on macOS")
+        )]
+        std::fs::set_permissions(&path_str, std::fs::Permissions::from_mode(u32::from(mode)))?;
     }
 
     tracing::debug!(path = path_str, "Starting socket server");
@@ -202,7 +215,7 @@ pub async fn listen(path: PlatformString, perm: SocketPermMode) -> Result<Listen
                     let stream = ConnectedLocalStream {
                         stream,
                         #[cfg(windows)]
-                        system: Default::default(),
+                        system: std::sync::Arc::default(),
                     };
                     if tx.send(Ok(stream)).await.is_err() {
                         break;

@@ -10,14 +10,18 @@
 //! The retries run on their own thread so a stuck renderer cannot swallow the
 //! schedule; all three calls may target another thread's window.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowThreadProcessId, HWND_TOPMOST, IsWindow, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetForegroundWindow, SetWindowPos, WS_EX_TOPMOST,
+use windows::Win32::{
+    Foundation::HWND,
+    UI::WindowsAndMessaging::{
+        BringWindowToTop, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
+        GetWindowThreadProcessId, HWND_TOPMOST, IsWindow, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetForegroundWindow, SetWindowPos, WS_EX_TOPMOST,
+    },
 };
 
 /// Milliseconds to wait before each re-activation attempt. Front-loaded
@@ -123,7 +127,8 @@ pub fn watch(hwnd: isize, ever_activated: Arc<AtomicBool>) {
         // someone will type into it.
         if !is_closed(hwnd) && !is_active(hwnd) && !ever_activated.load(Ordering::SeqCst) {
             log::warn!(
-                "sign-in window is visible but never took focus — keystrokes are going elsewhere: {}",
+                "sign-in window is visible but never took focus — keystrokes are going elsewhere: \
+                 {}",
                 describe(hwnd)
             );
         }

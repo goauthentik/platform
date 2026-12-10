@@ -1,26 +1,34 @@
 //! Named pipe helpers for telling who is on the other end of a pipe, without letting
 //! the other end act as us.
+#![expect(unsafe_code, reason = "Win32 named pipe and token FFI")]
 
-use std::io;
-use std::os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
-use std::time::Duration;
+use std::{
+    io,
+    os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
+    time::Duration,
+};
 
-use interprocess::local_socket::tokio::Stream;
-use interprocess::os::windows::named_pipe::local_socket::tokio::Stream as PipeStream;
-use windows::Win32::Foundation::{
-    CloseHandle, ERROR_PIPE_BUSY, GENERIC_READ, GENERIC_WRITE, HANDLE,
+use interprocess::{
+    local_socket::tokio::Stream, os::windows::named_pipe::local_socket::tokio::Stream as PipeStream,
 };
-use windows::Win32::Security::{
-    GetTokenInformation, IsWellKnownSid, RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser,
-    WinLocalSystemSid,
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, ERROR_PIPE_BUSY, GENERIC_READ, GENERIC_WRITE, HANDLE},
+        Security::{
+            GetTokenInformation, IsWellKnownSid, RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser,
+            WinLocalSystemSid,
+        },
+        Storage::FileSystem::{
+            CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+            SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
+        },
+        System::{
+            Pipes::ImpersonateNamedPipeClient,
+            Threading::{GetCurrentThread, OpenThreadToken},
+        },
+    },
+    core::HSTRING,
 };
-use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-    SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
-};
-use windows::Win32::System::Pipes::ImpersonateNamedPipeClient;
-use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
-use windows::core::HSTRING;
 
 /// Connects at identification level, so the server can tell who we are but can't act
 /// as us. `interprocess` leaves the default impersonation level.
@@ -40,6 +48,8 @@ pub async fn connect(path: &str) -> io::Result<Stream> {
 /// `None` while the pipe is busy. Kept out of [`connect`] so the raw, non-`Send`
 /// `HANDLE` never lives across an await.
 fn open(path: &HSTRING) -> io::Result<Option<OwnedHandle>> {
+    // SAFETY: `path` is a live, NUL-terminated HSTRING; no security attributes or
+    // template handle are passed.
     let handle = unsafe {
         CreateFileW(
             path,
@@ -56,13 +66,17 @@ fn open(path: &HSTRING) -> io::Result<Option<OwnedHandle>> {
         Ok(h) => Ok(Some(unsafe { OwnedHandle::from_raw_handle(h.0) })),
         Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() => Ok(None),
         // CreateFileW fails with Win32 errors, which live in the HRESULT's low bits.
-        Err(e) => Err(io::Error::from_raw_os_error(e.code().0 & 0xFFFF)),
+        Err(e) => Err(io::Error::from_raw_os_error(e.code().0 & 0xffff)),
     }
 }
 
 /// Whether the client of a server pipe runs as SYSTEM. Windows only lets a server look
 /// at its client once it has read from the pipe, so this fails before the first read.
 pub fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
+    // SAFETY: `pipe` is a valid borrowed server pipe handle; `token`, `buf` and `len`
+    // are live locals sized as passed; the thread reverts to self (or aborts) before
+    // anything else runs; `buf` is only read as TOKEN_USER after GetTokenInformation
+    // succeeded and is u64-aligned for it.
     unsafe {
         if ImpersonateNamedPipeClient(HANDLE(pipe.as_raw_handle())).is_err() {
             return false;
@@ -78,8 +92,13 @@ pub fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
             return false;
         }
         // u64s to satisfy TOKEN_USER's alignment.
-        let mut buf = [0u64; 64];
-        let mut len = 0;
+        let mut buf = [0_u64; 64];
+        let mut len = 0_u32;
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            reason = "512-byte buffer always fits u32"
+        )]
         let info = GetTokenInformation(
             token,
             TokenUser,

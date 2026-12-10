@@ -1,8 +1,11 @@
-use crate::dpop::DpopKeyPair;
-use crate::oauth::device_flow::{OAuthError, poll_for_device_token, request_device_authorization};
-use crate::setup::ak::urls_for_profile;
 use eyre::Result;
 use url::Url;
+
+use crate::{
+    dpop::DpopKeyPair,
+    oauth::device_flow::{OAuthError, poll_for_device_token, request_device_authorization},
+    setup::ak::urls_for_profile,
+};
 
 pub mod ak;
 
@@ -22,13 +25,13 @@ pub struct Profile {
     pub client_id: String,
     pub access_token: Option<String>,
     pub refresh_token: Option<String>,
-    /// PKCS#8 PEM DPoP private key, when the server bound the tokens to it.
+    /// PKCS#8 PEM `DPoP` private key, when the server bound the tokens to it.
     pub dpop_private_key_pem: Option<String>,
 }
 
 impl Profile {
-    pub fn new(authentik_url: Url, app_slug: String, client_id: String) -> Profile {
-        Profile {
+    pub fn new(authentik_url: Url, app_slug: String, client_id: String) -> Self {
+        Self {
             authentik_url,
             app_slug,
             client_id,
@@ -41,8 +44,11 @@ impl Profile {
 
 /// Run the OAuth device flow. `url_callback` receives the verification URL
 /// the user must open to authorize the device.
-pub async fn setup(opts: Options, url_callback: impl FnOnce(Url) -> Result<()>) -> Result<Profile> {
-    let urls = urls_for_profile(Profile::new(
+pub async fn setup<C: FnOnce(Url) -> Result<()>>(
+    opts: Options,
+    url_callback: C,
+) -> Result<Profile> {
+    let urls = urls_for_profile(&Profile::new(
         opts.authentik_url.clone(),
         opts.app_slug.clone(),
         opts.client_id.clone(),

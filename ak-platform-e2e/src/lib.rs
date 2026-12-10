@@ -1,14 +1,18 @@
 use std::{env, path::PathBuf, time::Duration};
 
 use ak_flow_executor::executor::FlowExecutor;
-use ak_platform::http::ReqwestResponseError;
-use ak_platform::log::{LevelFilter, LogBuilder};
-use ak_platform::oauth::device_flow::{poll_for_device_token, request_device_authorization};
-use ak_platform::string::PlatformString;
+use ak_platform::{
+    http::ReqwestResponseError,
+    log::{LevelFilter, LogBuilder},
+    oauth::device_flow::{poll_for_device_token, request_device_authorization},
+    string::PlatformString,
+};
 use authentik_client::apis::{configuration::Configuration as AkConfig, endpoints_api};
 use eyre::{Context, ContextCompat, Result, bail};
-use testcontainers::core::CmdWaitFor;
-use testcontainers::{ContainerAsync, GenericImage, core::ExecCommand};
+use testcontainers::{
+    ContainerAsync, GenericImage,
+    core::{CmdWaitFor, ExecCommand},
+};
 use url::Url;
 
 pub mod test_machine;

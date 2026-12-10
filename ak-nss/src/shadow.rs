@@ -1,11 +1,14 @@
 use ak_platform::generated::sys_directory::GetRequest;
-use libnss::interop::Response;
-use libnss::shadow::{Shadow, ShadowHooks};
+use libnss::{
+    interop::Response,
+    shadow::{Shadow, ShadowHooks},
+};
 
-use crate::AuthentikNSS;
-use crate::backend::ErrMap;
-use crate::backend::{DirectoryBridge, GrpcDirectoryBridge};
-use crate::mapping::shadow_entry;
+use crate::{
+    AuthentikNSS,
+    backend::{DirectoryBridge, ErrMap as _, GrpcDirectoryBridge},
+    mapping::shadow_entry,
+};
 
 impl ShadowHooks for AuthentikNSS {
     #[tracing::instrument]
@@ -15,7 +18,7 @@ impl ShadowHooks for AuthentikNSS {
 
     #[tracing::instrument(fields(name))]
     fn get_entry_by_name(name: String) -> Response<Shadow> {
-        get_entry_by_name_with(&GrpcDirectoryBridge, name)
+        get_entry_by_name_with(&GrpcDirectoryBridge, &name)
     }
 }
 
@@ -26,10 +29,10 @@ fn get_all_entries_with(bridge: &impl DirectoryBridge) -> Response<Vec<Shadow>> 
         .to_response("failed to list users")
 }
 
-fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: String) -> Response<Shadow> {
+fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: &str) -> Response<Shadow> {
     bridge
         .get_user(GetRequest {
-            name: Some(name.clone()),
+            name: Some(name.to_owned()),
             id: None,
         })
         .map(|user| shadow_entry(user.name))
@@ -38,9 +41,12 @@ fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: String) -> Respon
 
 #[cfg(test)]
 mod tests {
+    use ak_platform::{
+        generated::sys_directory::{Group as AKGroup, User},
+        grpc::{GrpcResult, Status},
+    };
+
     use super::*;
-    use ak_platform::generated::sys_directory::{Group as AKGroup, User};
-    use ak_platform::grpc::{GrpcResult, Status};
 
     struct MockBridge {
         users: Vec<User>,
@@ -50,6 +56,7 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             Ok(self.users.clone())
         }
+
         fn get_user(&self, req: GetRequest) -> GrpcResult<User> {
             self.users
                 .iter()
@@ -57,9 +64,11 @@ mod tests {
                 .cloned()
                 .ok_or_else(|| Status::not_found("no such entry").into())
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             unreachable!()
         }
+
         fn get_group(&self, _req: GetRequest) -> GrpcResult<AKGroup> {
             unreachable!()
         }
@@ -70,12 +79,15 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             Err(Status::unavailable("connect failed").into())
         }
+
         fn get_user(&self, _: GetRequest) -> GrpcResult<User> {
             Err(Status::unavailable("connect failed").into())
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             unreachable!()
         }
+
         fn get_group(&self, _: GetRequest) -> GrpcResult<AKGroup> {
             unreachable!()
         }
@@ -87,12 +99,15 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn get_user(&self, _: GetRequest) -> GrpcResult<User> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn get_group(&self, _: GetRequest) -> GrpcResult<AKGroup> {
             Err(Status::not_found("no such entry").into())
         }
@@ -138,7 +153,7 @@ mod tests {
         let bridge = MockBridge {
             users: vec![alice()],
         };
-        match get_entry_by_name_with(&bridge, "alice".to_owned()) {
+        match get_entry_by_name_with(&bridge, "alice") {
             Response::Success(s) => {
                 assert_eq!(s.name, "alice");
                 assert_eq!(s.passwd, "x");
@@ -150,7 +165,7 @@ mod tests {
     #[test]
     fn get_entry_by_name_unavail_on_error() {
         assert!(matches!(
-            get_entry_by_name_with(&UnavailBridge, "alice".to_owned()),
+            get_entry_by_name_with(&UnavailBridge, "alice"),
             Response::Unavail
         ));
     }
@@ -162,11 +177,11 @@ mod tests {
             users: vec![alice()],
         };
         assert!(matches!(
-            get_entry_by_name_with(&bridge, "bob".to_owned()),
+            get_entry_by_name_with(&bridge, "bob"),
             Response::NotFound
         ));
         assert!(matches!(
-            get_entry_by_name_with(&NotFoundBridge, "bob".to_owned()),
+            get_entry_by_name_with(&NotFoundBridge, "bob"),
             Response::NotFound
         ));
     }

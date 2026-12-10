@@ -6,11 +6,11 @@ use pam::constants::PamResultCode;
 
 use crate::PamError;
 
-pub fn check_user_exists(username: String) -> Result<(), PamError> {
+pub(crate) fn check_user_exists(username: &str) -> Result<(), PamError> {
     match grpc_request(async |ch| {
         return Ok(SystemDirectoryClient::new(ch)
             .get_user(GetRequest {
-                name: Some(username.clone()),
+                name: Some(username.to_owned()),
                 id: None,
             })
             .await?);

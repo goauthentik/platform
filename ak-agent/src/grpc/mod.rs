@@ -1,22 +1,21 @@
-use ak_platform::generated::agent::RequestHeader;
-use ak_platform::grpc::log::TraceLayer;
-use ak_platform_authz::PromptAccount;
-use sentry_tower::{NewSentryLayer, SentryHttpLayer};
 use std::sync::Arc;
-use tonic::Status;
 
-use crate::Agent;
-use crate::config::ConfigV1Profile;
-use ak_platform::generated::agent_cache::agent_cache_server::AgentCacheServer;
-use ak_platform::generated::agent_ctrl::agent_ctrl_server::AgentCtrlServer;
-use ak_platform::generated::ping::ping_server::PingServer;
 use ak_platform::{
-    generated::agent_auth::agent_auth_server::AgentAuthServer,
+    generated::{
+        agent::RequestHeader, agent_auth::agent_auth_server::AgentAuthServer,
+        agent_cache::agent_cache_server::AgentCacheServer,
+        agent_ctrl::agent_ctrl_server::AgentCtrlServer, ping::ping_server::PingServer,
+    },
+    grpc::log::TraceLayer,
     net::server::{SocketPermMode, listen},
     paths::{AgentSocketID, agent_socket_path},
 };
+use ak_platform_authz::PromptAccount;
 use eyre::Result;
-use tonic::transport::Server;
+use sentry_tower::{NewSentryLayer, SentryHttpLayer};
+use tonic::{Status, transport::Server};
+
+use crate::{Agent, config::ConfigV1Profile};
 
 pub mod agent_auth;
 pub mod agent_cache;
@@ -28,8 +27,8 @@ pub struct AgentGRPCServer {
 }
 
 impl AgentGRPCServer {
-    pub async fn new(agent: Arc<Agent>) -> Result<AgentGRPCServer> {
-        Ok(AgentGRPCServer { agent })
+    pub const fn new(agent: Arc<Agent>) -> Self {
+        Self { agent }
     }
 
     pub async fn start(self) -> Result<()> {
@@ -68,9 +67,8 @@ impl AgentGRPCServer {
         header: Option<RequestHeader>,
     ) -> std::result::Result<ConfigV1Profile, Status> {
         let read = self.agent.cfg.read().await;
-        let h = match header {
-            Some(h) => h,
-            None => return Err(Status::invalid_argument("no request header")),
+        let Some(h) = header else {
+            return Err(Status::invalid_argument("no request header"));
         };
         let profile = match read.profiles.get(&h.profile) {
             Some(p) => p.clone(),

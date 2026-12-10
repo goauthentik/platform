@@ -1,7 +1,9 @@
 #![cfg(unix)]
 
-use std::io::Read;
-use std::process::{Command, Stdio};
+use std::{
+    io::Read,
+    process::{Command, Stdio},
+};
 
 // `ak completion bash | head -c1` must not panic (PLATFORM-4J, PLATFORM-3Z).
 #[test]

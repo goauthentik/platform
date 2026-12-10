@@ -1,25 +1,6 @@
-#[swift_bridge::bridge]
-mod ffi {
-    #[swift_bridge(swift_repr = "struct")]
-    struct AccessRequestFfi {
-        title: String,
-        message: String,
-        requesting_app: String,
-        app_bundle_path: String,
-        badge_icon_path: String,
-        authentik_host: String,
-        username: String,
-        profile_name: String,
-        reason: String,
-        command: String,
-        caller_json: String,
-    }
+mod bridge;
 
-    extern "Swift" {
-        fn authenticate_with_touchid(req: AccessRequestFfi) -> bool;
-        fn is_touchid_available() -> bool;
-    }
-}
+use bridge::ffi;
 
 #[derive(Default)]
 pub struct AccessRequest {
@@ -47,7 +28,7 @@ pub struct AccessRequest {
 pub fn authenticate_with_touchid(req: AccessRequest) -> bool {
     // Embedded rather than a SwiftPM resource: a statically linked Swift library
     // has no resource bundle to load it from.
-    let badge_temp = TempImageFile::write(&Some(include_bytes!("authentik.icns").to_vec()));
+    let badge_temp = TempImageFile::write(include_bytes!("authentik.icns"));
 
     ffi::authenticate_with_touchid(ffi::AccessRequestFfi {
         title: req.title,
@@ -55,7 +36,7 @@ pub fn authenticate_with_touchid(req: AccessRequest) -> bool {
         requesting_app: req.requesting_app,
         app_bundle_path: req
             .app_bundle
-            .and_then(|p| p.to_str().map(str::to_string))
+            .and_then(|p| p.to_str().map(str::to_owned))
             .unwrap_or_default(),
         badge_icon_path: badge_temp.path(),
         authentik_host: req.authentik_host,
@@ -74,12 +55,11 @@ pub fn is_touchid_available() -> bool {
 struct TempImageFile(Option<std::path::PathBuf>);
 
 impl TempImageFile {
-    fn write(data: &Option<Vec<u8>>) -> Self {
-        let bytes = match data.as_deref() {
-            Some(b) if !b.is_empty() => b,
-            _ => return Self(None),
-        };
+    fn write(bytes: &[u8]) -> Self {
         static ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        if bytes.is_empty() {
+            return Self(None);
+        }
         let id = ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path =
             std::env::temp_dir().join(format!("ak-touchid-{}-{}.png", std::process::id(), id));
@@ -94,7 +74,7 @@ impl TempImageFile {
             .as_ref()
             .and_then(|p| p.to_str())
             .unwrap_or("")
-            .to_string()
+            .to_owned()
     }
 }
 

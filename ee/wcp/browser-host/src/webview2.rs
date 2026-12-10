@@ -155,10 +155,9 @@ pub fn navigate_with_header(
             let n = injected_report.load(std::sync::atomic::Ordering::SeqCst);
             if n == 0 {
                 log::warn!(
-                    "no request matched {reported_filter} after 15s — the \
-                     sign-in page is loading without {}, so authentik will not \
-                     associate it with this session. The filter and the page's \
-                     own URLs disagree.",
+                    "no request matched {reported_filter} after 15s — the sign-in page is loading \
+                     without {}, so authentik will not associate it with this session. The filter \
+                     and the page's own URLs disagree.",
                     ak_ee_wcp_wire::AUTH_HEADER_NAME
                 );
             } else {
@@ -177,7 +176,7 @@ pub fn navigate_with_header(
                     let Some(args) = args else {
                         return Ok(());
                     };
-                    const VK_ESCAPE: u32 = 0x1B;
+                    const VK_ESCAPE: u32 = 0x1b;
                     let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
                     args.KeyEventKind(&mut kind)?;
                     let mut key = 0u32;

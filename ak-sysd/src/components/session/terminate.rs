@@ -1,23 +1,39 @@
-use crate::state::SessionRecord;
 use eyre::Result;
+
+use crate::state::SessionRecord;
 
 /// Terminates the process associated with an expired session. Linux sends
 /// SIGTERM then SIGKILL (ported from `terminate_linux.go`); Windows calls
 /// `TerminateProcess` (Go has no implementation to port). Untested on Windows.
-pub async fn terminate_session(session: &SessionRecord) -> Result<()> {
+#[cfg_attr(
+    target_os = "linux",
+    expect(unsafe_code, reason = "signals the session process via libc::kill")
+)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(clippy::unused_async, reason = "only the Linux path awaits")
+)]
+pub(super) async fn terminate_session(session: &SessionRecord) -> Result<()> {
     if let Some(socket) = &session.local_socket {
-        std::fs::remove_file(socket).ok();
+        let _ = std::fs::remove_file(socket);
     }
 
     #[cfg(target_os = "linux")]
     {
         if let Some(pid) = session.pid {
-            let pid = pid as libc::pid_t;
-            unsafe { libc::kill(pid, libc::SIGTERM) };
+            let pid = libc::pid_t::try_from(pid)?;
+            // SAFETY: kill(2) takes no pointers and has no memory-safety preconditions.
+            unsafe {
+                libc::kill(pid, libc::SIGTERM);
+            }
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let still_alive = unsafe { libc::kill(pid, 0) } == 0;
+            // SAFETY: as above; signal 0 only probes for existence.
+            let still_alive = unsafe { libc::kill(pid, 0) } == 0_i32;
             if still_alive {
-                unsafe { libc::kill(pid, libc::SIGKILL) };
+                // SAFETY: as above.
+                unsafe {
+                    libc::kill(pid, libc::SIGKILL);
+                }
             }
         }
     }
@@ -33,10 +49,14 @@ pub async fn terminate_session(session: &SessionRecord) -> Result<()> {
 }
 
 #[cfg(target_os = "windows")]
+#[expect(unsafe_code, reason = "terminates the session process via Win32")]
 fn terminate_pid(pid: u32) {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    use windows::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess},
+    };
 
+    // SAFETY: `handle` is only used after `OpenProcess` succeeded and is closed exactly once.
     unsafe {
         match OpenProcess(PROCESS_TERMINATE, false, pid) {
             Ok(handle) => {

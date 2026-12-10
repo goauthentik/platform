@@ -1,8 +1,12 @@
-//! Interactive views served over the MCP Apps extension (`io.modelcontextprotocol/ui`). A tool
-//! points at a view with `_meta.ui.resourceUri`; hosts that support the extension render it in a
-//! sandboxed iframe, everyone else just sees the tool's text content.
+//! Interactive views served over the MCP Apps extension (`io.modelcontextprotocol/ui`).
+//!
+//! A tool points at a view with `_meta.ui.resourceUri`; hosts that support the extension render it
+//! in a sandboxed iframe, everyone else just sees the tool's text content.
 
-use rmcp::{ErrorData as McpError, Peer, RoleServer, model::*};
+use rmcp::{
+    ErrorData as McpError, Peer, RoleServer,
+    model::{ClientCapabilities, MetaObject, ReadResourceResult, Resource, ResourceContents},
+};
 use serde_json::json;
 
 const EXTENSION: &str = "io.modelcontextprotocol/ui";
@@ -45,7 +49,7 @@ pub fn resources() -> Vec<Resource> {
         .map(|(uri, html)| {
             Resource::new(*uri, *uri)
                 .with_mime_type(MIME_TYPE)
-                .with_size(html.len() as u64)
+                .with_size(u64::try_from(html.len()).unwrap_or(u64::MAX))
         })
         .collect()
 }

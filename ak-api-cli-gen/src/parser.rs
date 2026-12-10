@@ -1,4 +1,5 @@
-use std::{collections::HashSet, path::Path};
+use std::{collections::HashSet, hash::BuildHasher, path::Path};
+
 use syn::Item;
 
 #[derive(Debug, Clone)]
@@ -88,7 +89,10 @@ const CRUD_VERBS: &[&str] = &["list", "create", "destroy", "retrieve", "update"]
 ///
 /// The operation is additionally normalized to drop a trailing CRUD verb from multi-word
 /// custom action names (`impersonate_create` → `impersonate`, `health_list` → `health`).
-pub fn split_with_context(suffix: &str, module_suffixes: &HashSet<String>) -> (String, String) {
+pub fn split_with_context<S: BuildHasher>(
+    suffix: &str,
+    module_suffixes: &HashSet<String, S>,
+) -> (String, String) {
     let (resource, operation) = raw_context_split(suffix, module_suffixes);
     let normalized = normalize_operation(&operation);
     // Keep the CRUD verb when stripping it would collide with a sibling action
@@ -105,7 +109,10 @@ pub fn split_with_context(suffix: &str, module_suffixes: &HashSet<String>) -> (S
     (resource, normalized)
 }
 
-fn raw_context_split(suffix: &str, module_suffixes: &HashSet<String>) -> (String, String) {
+fn raw_context_split<S: BuildHasher>(
+    suffix: &str,
+    module_suffixes: &HashSet<String, S>,
+) -> (String, String) {
     let words: Vec<&str> = suffix.split('_').collect();
 
     if words.len() == 1 {
@@ -130,12 +137,16 @@ fn raw_context_split(suffix: &str, module_suffixes: &HashSet<String>) -> (String
 /// that `permissions_assigned_by_roles_list` is anchored to the `permissions_assigned_by_roles`
 /// resource rather than falling through to the shorter `permissions` prefix, which would cause a
 /// struct naming collision between the resource wrapper and a function args struct.
-fn is_real_resource(prefix: &str, current_suffix: &str, module_suffixes: &HashSet<String>) -> bool {
+fn is_real_resource<S: BuildHasher>(
+    prefix: &str,
+    current_suffix: &str,
+    module_suffixes: &HashSet<String, S>,
+) -> bool {
     let list_key = format!("{prefix}_list");
     if module_suffixes.contains(&list_key) {
         return true;
     }
-    let mut count = 0usize;
+    let mut count = 0_usize;
     for &op in CANONICAL_OPS {
         let candidate = format!("{prefix}_{op}");
         if candidate != current_suffix && module_suffixes.contains(&candidate) {
@@ -283,7 +294,7 @@ pub fn parse_all_apis(
     // Derive models directory from apis directory (sibling of apis/)
     let models_dir_opt: Option<std::path::PathBuf> = apis_dir.parent().map(|p| p.join("models"));
 
-    if let Some(ref models_dir) = models_dir_opt {
+    if let Some(models_dir) = &models_dir_opt {
         for f in &mut all_fns {
             for param in &mut f.params {
                 match param.ty.clone() {
@@ -316,9 +327,8 @@ fn collect_raw(module: &str, file: &syn::File) -> Vec<RawFn> {
 }
 
 fn raw_from_item(module: &str, item: &Item) -> Option<RawFn> {
-    let f = match item {
-        Item::Fn(f) => f,
-        _ => return None,
+    let Item::Fn(f) = item else {
+        return None;
     };
     if !matches!(f.vis, syn::Visibility::Public(_)) || f.sig.asyncness.is_none() {
         return None;
@@ -378,9 +388,8 @@ fn extract_params(
     inputs
         .iter()
         .filter_map(|arg| {
-            let pat_type = match arg {
-                syn::FnArg::Typed(pt) => pt,
-                _ => return None,
+            let syn::FnArg::Typed(pat_type) = arg else {
+                return None;
             };
             let raw_name = match &*pat_type.pat {
                 syn::Pat::Ident(pi) => pi.ident.to_string(),
@@ -421,13 +430,12 @@ fn classify_compact(s: &str) -> ParamType {
     match s {
         "&str" => ParamType::RequiredStr,
         "i32" | "i64" | "u32" | "u64" | "usize" => ParamType::RequiredInt,
-        "bool" => ParamType::OptionalBool,
+        "bool" | "Option<bool>" => ParamType::OptionalBool,
         "std::path::PathBuf" => ParamType::RequiredFile,
         "Vec<String>" => ParamType::RequiredVecStr,
         "Vec<i32>" | "Vec<i64>" | "Vec<u32>" | "Vec<u64>" => ParamType::RequiredVecInt,
         "Option<&str>" => ParamType::OptionalStr,
         "Option<i32>" | "Option<i64>" | "Option<u32>" | "Option<u64>" => ParamType::OptionalInt,
-        "Option<bool>" => ParamType::OptionalBool,
         "Option<Vec<String>>" => ParamType::OptionalVecStr,
         "Option<Vec<uuid::Uuid>>" => ParamType::OptionalVecUuid,
         "Option<Vec<i32>>" | "Option<Vec<i64>>" | "Option<Vec<u32>>" | "Option<Vec<u64>>" => {
@@ -489,17 +497,15 @@ fn to_cli_flag(name: &str) -> String {
 pub fn parse_model_fields(models_dir: &Path, type_name: &str) -> Vec<ModelField> {
     let filename = format!("{}.rs", pascal_to_snake(type_name));
     let path = models_dir.join(&filename);
-    let content = match std::fs::read_to_string(&path) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
+    let Ok(content) = std::fs::read_to_string(&path) else {
+        return Vec::new();
     };
-    let file = match syn::parse_file(&content) {
-        Ok(f) => f,
-        Err(_) => return Vec::new(),
+    let Ok(file) = syn::parse_file(&content) else {
+        return Vec::new();
     };
     for item in &file.items {
         let s = match item {
-            syn::Item::Struct(s) if s.ident == type_name => s,
+            Item::Struct(s) if s.ident == type_name => s,
             _ => continue,
         };
         let named = match &s.fields {
@@ -554,17 +560,15 @@ pub fn parse_model_fields(models_dir: &Path, type_name: &str) -> Vec<ModelField>
 /// Extract serde-rename strings from every variant of an enum model file.
 pub fn parse_enum_values(models_dir: &Path, type_name: &str) -> Vec<String> {
     let filename = format!("{}.rs", pascal_to_snake(type_name));
-    let content = match std::fs::read_to_string(models_dir.join(&filename)) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
+    let Ok(content) = std::fs::read_to_string(models_dir.join(&filename)) else {
+        return Vec::new();
     };
-    let file = match syn::parse_file(&content) {
-        Ok(f) => f,
-        Err(_) => return Vec::new(),
+    let Ok(file) = syn::parse_file(&content) else {
+        return Vec::new();
     };
     for item in &file.items {
         let e = match item {
-            syn::Item::Enum(e) if e.ident == type_name => e,
+            Item::Enum(e) if e.ident == type_name => e,
             _ => continue,
         };
         return e
@@ -592,7 +596,7 @@ fn enum_type_name(compact: &str) -> Option<&str> {
     }
 }
 
-/// Map a compact type string to a short type hint shown as the Clap value_name.
+/// Map a compact type string to a short type hint shown as the Clap `value_name`.
 fn field_type_hint(compact: &str) -> &'static str {
     match compact {
         "String" | "Option<String>" => "STRING",
@@ -624,7 +628,8 @@ fn get_serde_rename(attrs: &[syn::Attribute]) -> Option<String> {
             .chars()
             .filter(|&c| c != ' ')
             .collect();
-        // compact looks like: `#[serde(rename="open_in_new_tab",skip_serializing_if="Option::is_none")]`
+        // compact looks like:
+        // `#[serde(rename="open_in_new_tab",skip_serializing_if="Option::is_none")]`
         if let Some(idx) = compact.find("rename=\"") {
             let rest = &compact[idx + 8..];
             if let Some(end) = rest.find('"') {
@@ -642,9 +647,9 @@ fn get_doc_comment(attrs: &[syn::Attribute]) -> Option<String> {
         if !attr.path().is_ident("doc") {
             continue;
         }
-        if let syn::Meta::NameValue(ref nv) = attr.meta
-            && let syn::Expr::Lit(ref el) = nv.value
-            && let syn::Lit::Str(ref ls) = el.lit
+        if let syn::Meta::NameValue(nv) = &attr.meta
+            && let syn::Expr::Lit(el) = &nv.value
+            && let syn::Lit::Str(ls) = &el.lit
         {
             let text = ls.value();
             let trimmed = text.trim().to_owned();

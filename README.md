@@ -116,7 +116,7 @@ Four workspace crates live under `ee/wcp/`, all Windows-only except `wire`:
 | `cef-host/` | `ak-ee-wcp-cef-host` | `ak_cef.exe` |
 | `e2e/` | `ak-ee-wcp-e2e` | tests only (see `ee/wcp/e2e/README.md`) |
 
-Because they are Windows-only, `make lint-rs` excludes all but `wire` off Windows; `make ee/wcp/lint` covers them on Windows.
+Because they are Windows-only, `make lint` excludes all but `wire` off Windows; `make ee/wcp/lint` covers them on Windows.
 
 Requirements: Rust toolchain (`x86_64-pc-windows-msvc`), MSVC build tools, CMake and GnuWin32 Make. The CEF runtime is fetched automatically by the `cef-runtime` target via `export-cef-dir`, pinned to the `cef-dll-sys` version in `Cargo.lock` and cached in `cache/cef`. Run `hack/windows/setup.sh` first to configure the required paths.
 

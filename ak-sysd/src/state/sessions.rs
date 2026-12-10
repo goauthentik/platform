@@ -1,10 +1,11 @@
-use eyre::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use std::sync::{Arc, Mutex};
 
+use eyre::Result;
+use rusqlite::{Connection, OptionalExtension as _, params};
+
 /// Mirrors the generated `StateSession` proto message shape (field names
-/// match exactly): id, username, token_hash, expires_at, created_at, pid,
-/// ppid, local_socket, opened.
+/// match exactly): id, username, `token_hash`, `expires_at`, `created_at`, pid,
+/// ppid, `local_socket`, opened.
 #[derive(Debug, Clone, Default)]
 pub struct SessionRecord {
     pub id: String,
@@ -26,8 +27,8 @@ fn row_to_record(row: &rusqlite::Row) -> rusqlite::Result<SessionRecord> {
         token_hash: row.get(2)?,
         expires_at: row.get(3)?,
         created_at: row.get(4)?,
-        pid: row.get::<_, Option<i64>>(5)?.map(|v| v as u32),
-        ppid: row.get::<_, Option<i64>>(6)?.map(|v| v as u32),
+        pid: row.get(5)?,
+        ppid: row.get(6)?,
         local_socket: row.get(7)?,
         opened: row.get::<_, i64>(8)? != 0,
     })
@@ -51,7 +52,8 @@ impl SessionStore {
         tokio::task::spawn_blocking(move || -> Result<()> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
-                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened)
+                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, \
+                 ppid, local_socket, opened)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     s.id,
@@ -59,10 +61,10 @@ impl SessionStore {
                     s.token_hash,
                     s.expires_at,
                     s.created_at,
-                    s.pid.map(|v| v as i64),
-                    s.ppid.map(|v| v as i64),
+                    s.pid.map(i64::from),
+                    s.ppid.map(i64::from),
                     s.local_socket,
-                    s.opened as i64,
+                    i64::from(s.opened),
                 ],
             )?;
             Ok(())
@@ -72,7 +74,7 @@ impl SessionStore {
 
     pub async fn get(&self, id: &str) -> Result<Option<SessionRecord>> {
         let conn = Arc::clone(&self.conn);
-        let id = id.to_string();
+        let id = id.to_owned();
         tokio::task::spawn_blocking(move || -> Result<Option<SessionRecord>> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             let query = format!("SELECT {SELECT_COLS} FROM sessions WHERE id = ?1");
@@ -89,7 +91,8 @@ impl SessionStore {
         tokio::task::spawn_blocking(move || -> Result<()> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
-                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened)
+                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, \
+                 ppid, local_socket, opened)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT(id) DO UPDATE SET
                     username = excluded.username,
@@ -105,10 +108,10 @@ impl SessionStore {
                     s.token_hash,
                     s.expires_at,
                     s.created_at,
-                    s.pid.map(|v| v as i64),
-                    s.ppid.map(|v| v as i64),
+                    s.pid.map(i64::from),
+                    s.ppid.map(i64::from),
                     s.local_socket,
-                    s.opened as i64,
+                    i64::from(s.opened),
                 ],
             )?;
             Ok(())
@@ -118,7 +121,7 @@ impl SessionStore {
 
     pub async fn delete(&self, id: &str) -> Result<()> {
         let conn = Arc::clone(&self.conn);
-        let id = id.to_string();
+        let id = id.to_owned();
         tokio::task::spawn_blocking(move || -> Result<()> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])?;

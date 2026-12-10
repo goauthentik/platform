@@ -1,9 +1,10 @@
-use crate::{App, format};
 use ak_platform::{
     generated::{agent::RequestHeader, agent_auth::WhoAmIRequest},
     grpc::assert_response_valid,
 };
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
+
+use crate::{App, format};
 
 pub async fn whoami(mut app: App) -> Result<()> {
     let res = app

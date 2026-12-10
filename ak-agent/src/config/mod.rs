@@ -1,13 +1,13 @@
 use std::{collections::HashMap, fmt::Debug};
 
 use ak_meta::user_agent;
-use ak_platform::dpop::DpopKeyPair;
-use ak_platform::log::LevelFilter;
-use ak_platform::log::set_log_level;
-use ak_platform::paths::DEFAULT_PROFILE;
-use ak_platform::storage::cfgmgr::schema::Config;
-use ak_platform_keyring;
-use ak_platform_keyring::KeyringStore;
+use ak_platform::{
+    dpop::DpopKeyPair,
+    log::{LevelFilter, set_log_level},
+    paths::DEFAULT_PROFILE,
+    storage::cfgmgr::schema::Config,
+};
+use ak_platform_keyring::{self, KeyringStore as _};
 use authentik_client::apis::configuration::Configuration;
 use eyre::Result;
 use reqwest::Client;
@@ -29,9 +29,9 @@ pub struct ConfigV1 {
 impl Default for ConfigV1 {
     fn default() -> Self {
         Self {
-            active_profile: DEFAULT_PROFILE.to_string(),
-            profiles: Default::default(),
-            settings: Default::default(),
+            active_profile: DEFAULT_PROFILE.to_owned(),
+            profiles: HashMap::default(),
+            settings: Settings::default(),
         }
     }
 }
@@ -53,15 +53,15 @@ pub struct ConfigV1Profile {
 
     // Not saved to JSON, loaded from keychain
     #[serde(skip)]
-    _access_token: String,
+    access_token: String,
     #[serde(skip)]
-    _refresh_token: String,
+    refresh_token: String,
     // PKCS#8 PEM; empty string if this profile is not DPoP key-bound.
     #[serde(skip)]
-    _dpop_private_key: String,
+    dpop_private_key: String,
 
     #[serde(skip)]
-    _http_client: Option<Client>,
+    http_client: Option<Client>,
 }
 
 impl Debug for ConfigV1Profile {
@@ -76,10 +76,10 @@ impl Debug for ConfigV1Profile {
                 "fallback_dpop_private_key",
                 &self.fallback_dpop_private_key.len(),
             )
-            .field("_access_token", &self._access_token.len())
-            .field("_refresh_token", &self._refresh_token.len())
-            .field("_dpop_private_key", &self._dpop_private_key.len())
-            .field("_http_client", &self._http_client)
+            .field("access_token", &self.access_token.len())
+            .field("refresh_token", &self.refresh_token.len())
+            .field("dpop_private_key", &self.dpop_private_key.len())
+            .field("http_client", &self.http_client)
             .finish()
     }
 }
@@ -93,57 +93,56 @@ impl ConfigV1Profile {
         refresh_token: String,
         dpop_private_key: String,
     ) -> Self {
-        ConfigV1Profile {
+        Self {
             authentik_url,
             app_slug,
             client_id,
-            fallback_access_token: "".to_string(),
-            fallback_refresh_token: "".to_string(),
-            fallback_dpop_private_key: "".to_string(),
-            _access_token: access_token,
-            _refresh_token: refresh_token,
-            _dpop_private_key: dpop_private_key,
-            _http_client: None,
+            fallback_access_token: String::new(),
+            fallback_refresh_token: String::new(),
+            fallback_dpop_private_key: String::new(),
+            access_token,
+            refresh_token,
+            dpop_private_key,
+            http_client: None,
         }
     }
 
     pub fn access_token(&self) -> String {
-        self._access_token.clone()
+        self.access_token.clone()
     }
 
     pub fn refresh_token(&self) -> String {
-        self._refresh_token.clone()
+        self.refresh_token.clone()
     }
 
-    pub fn set_access_token<T: ToString>(&mut self, t: T) {
-        self._access_token = t.to_string()
+    pub fn set_access_token(&mut self, t: &str) {
+        t.clone_into(&mut self.access_token);
     }
 
-    pub fn set_refresh_token<T: ToString>(&mut self, t: T) {
-        self._refresh_token = t.to_string()
+    pub fn set_refresh_token(&mut self, t: &str) {
+        t.clone_into(&mut self.refresh_token);
     }
 
-    /// Whether this profile has a DPoP keypair bound to it.
+    /// Whether this profile has a `DPoP` keypair bound to it.
     pub fn dpop_enabled(&self) -> bool {
-        !self._dpop_private_key.is_empty()
+        !self.dpop_private_key.is_empty()
     }
 
-    /// The profile's DPoP keypair, if it has one.
+    /// The profile's `DPoP` keypair, if it has one.
     pub fn dpop_keypair(&self) -> Result<Option<DpopKeyPair>> {
-        if self._dpop_private_key.is_empty() {
+        if self.dpop_private_key.is_empty() {
             return Ok(None);
         }
-        Ok(Some(DpopKeyPair::from_pkcs8_pem(&self._dpop_private_key)?))
+        Ok(Some(DpopKeyPair::from_pkcs8_pem(&self.dpop_private_key)?))
     }
 
     pub fn http_client(mut self) -> Client {
-        match self._http_client {
-            Some(c) => c,
-            None => {
-                let c = Client::new();
-                self._http_client = Some(c.clone());
-                c
-            }
+        if let Some(c) = self.http_client {
+            c
+        } else {
+            let c = Client::new();
+            self.http_client = Some(c.clone());
+            c
         }
     }
 
@@ -152,14 +151,13 @@ impl ConfigV1Profile {
     pub fn authenticated_http_client(self) -> Result<Client> {
         let c = Client::builder()
             .default_headers(
-                [(
+                std::iter::once((
                     reqwest::header::AUTHORIZATION,
                     reqwest::header::HeaderValue::from_str(&format!(
                         "Bearer {}",
                         self.access_token()
                     ))?,
-                )]
-                .into_iter()
+                ))
                 .collect(),
             )
             .build()?;
@@ -168,7 +166,7 @@ impl ConfigV1Profile {
 
     pub fn api_config(self) -> Result<Configuration> {
         Ok(Configuration {
-            base_path: format!("{}/api/v3", self.authentik_url.clone()),
+            base_path: format!("{}/api/v3", self.authentik_url),
             bearer_access_token: Some(self.access_token()),
             user_agent: Some(user_agent()),
             client: reqwest_middleware::ClientBuilder::new(self.authenticated_http_client()?)
@@ -180,12 +178,14 @@ impl ConfigV1Profile {
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Config for ConfigV1 {
     async fn post_load(&mut self) -> Result<()> {
         let settings = self.settings.effective();
-        set_log_level(match settings.debug.unwrap_or(false) {
-            true => LevelFilter::Trace,
-            false => LevelFilter::Info,
+        set_log_level(if settings.debug.unwrap_or(false) {
+            LevelFilter::Trace
+        } else {
+            LevelFilter::Info
         });
         ak_meta::set_error_reporting(settings.telemetry.error_reporting.unwrap_or(true));
         let plaintext = settings
@@ -193,7 +193,7 @@ impl Config for ConfigV1 {
             .allow_plaintext_tokens
             .unwrap_or(true);
         let fallback = |v: &String| if plaintext { v.clone() } else { String::new() };
-        for (key, val) in self.profiles.iter_mut() {
+        for (key, val) in &mut self.profiles {
             tracing::debug!(profile = key, "Getting access token for profile");
             match ak_platform_keyring::store()
                 .get(
@@ -203,10 +203,12 @@ impl Config for ConfigV1 {
                 )
                 .await
             {
-                Ok(v) => val._access_token = v,
-                Err(ak_platform_keyring::KeyringError::NotAvailable())
-                | Err(ak_platform_keyring::KeyringError::NotFound()) => {
-                    val._access_token = fallback(&val.fallback_access_token)
+                Ok(v) => val.access_token = v,
+                Err(
+                    ak_platform_keyring::KeyringError::NotAvailable()
+                    | ak_platform_keyring::KeyringError::NotFound(),
+                ) => {
+                    val.access_token = fallback(&val.fallback_access_token);
                 }
                 Err(e) => return Err(e.into()),
             }
@@ -219,10 +221,12 @@ impl Config for ConfigV1 {
                 )
                 .await
             {
-                Ok(v) => val._refresh_token = v,
-                Err(ak_platform_keyring::KeyringError::NotAvailable())
-                | Err(ak_platform_keyring::KeyringError::NotFound()) => {
-                    val._refresh_token = fallback(&val.fallback_refresh_token)
+                Ok(v) => val.refresh_token = v,
+                Err(
+                    ak_platform_keyring::KeyringError::NotAvailable()
+                    | ak_platform_keyring::KeyringError::NotFound(),
+                ) => {
+                    val.refresh_token = fallback(&val.fallback_refresh_token);
                 }
                 Err(e) => return Err(e.into()),
             }
@@ -235,10 +239,12 @@ impl Config for ConfigV1 {
                 )
                 .await
             {
-                Ok(v) => val._dpop_private_key = v,
-                Err(ak_platform_keyring::KeyringError::NotAvailable())
-                | Err(ak_platform_keyring::KeyringError::NotFound()) => {
-                    val._dpop_private_key = fallback(&val.fallback_dpop_private_key)
+                Ok(v) => val.dpop_private_key = v,
+                Err(
+                    ak_platform_keyring::KeyringError::NotAvailable()
+                    | ak_platform_keyring::KeyringError::NotFound(),
+                ) => {
+                    val.dpop_private_key = fallback(&val.fallback_dpop_private_key);
                 }
                 Err(e) => return Err(e.into()),
             }
@@ -253,7 +259,7 @@ impl Config for ConfigV1 {
             .profile_management
             .allow_plaintext_tokens
             .unwrap_or(true);
-        for (key, val) in self.profiles.iter_mut() {
+        for (key, val) in &mut self.profiles {
             if !plaintext {
                 val.fallback_access_token.clear();
                 val.fallback_refresh_token.clear();
@@ -264,46 +270,47 @@ impl Config for ConfigV1 {
                     &ak_platform_keyring::service("access_token"),
                     key,
                     ak_platform_keyring::Accessibility::User,
-                    val._access_token.clone(),
+                    val.access_token.clone(),
                 )
                 .await
             {
-                Ok(_) => {}
+                Ok(()) => {}
                 Err(ak_platform_keyring::KeyringError::NotAvailable()) if plaintext => {
-                    val.fallback_access_token = val._access_token.clone();
+                    val.fallback_access_token.clone_from(&val.access_token);
                 }
                 Err(e) => return Err(e.into()),
-            };
+            }
             match ak_platform_keyring::store()
                 .set(
                     &ak_platform_keyring::service("refresh_token"),
                     key,
                     ak_platform_keyring::Accessibility::User,
-                    val._refresh_token.clone(),
+                    val.refresh_token.clone(),
                 )
                 .await
             {
-                Ok(_) => {}
+                Ok(()) => {}
                 Err(ak_platform_keyring::KeyringError::NotAvailable()) if plaintext => {
-                    val.fallback_refresh_token = val._refresh_token.clone();
+                    val.fallback_refresh_token.clone_from(&val.refresh_token);
                 }
                 Err(e) => return Err(e.into()),
-            };
+            }
             match ak_platform_keyring::store()
                 .set(
                     &ak_platform_keyring::service("dpop_private_key"),
                     key,
                     ak_platform_keyring::Accessibility::User,
-                    val._dpop_private_key.clone(),
+                    val.dpop_private_key.clone(),
                 )
                 .await
             {
-                Ok(_) => {}
+                Ok(()) => {}
                 Err(ak_platform_keyring::KeyringError::NotAvailable()) if plaintext => {
-                    val.fallback_dpop_private_key = val._dpop_private_key.clone();
+                    val.fallback_dpop_private_key
+                        .clone_from(&val.dpop_private_key);
                 }
                 Err(e) => return Err(e.into()),
-            };
+            }
         }
         Ok(())
     }

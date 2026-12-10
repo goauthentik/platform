@@ -11,13 +11,16 @@ mod identity;
 mod signin;
 mod webview2;
 
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::{
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use ak_ee_wcp_wire::HostReport;
-use tauri::webview::PageLoadEvent;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, webview::PageLoadEvent};
 
 /// Parent of WebView2's on-disk state. Named explicitly because the service
 /// account this runs as cannot write next to the executable, where WebView2
@@ -215,8 +218,8 @@ fn run(
 ) -> HostReport {
     let Some(runtime_version) = webview2::runtime_version() else {
         log::error!(
-            "the Microsoft Edge WebView2 runtime is not installed; there is nothing to render \
-             the sign-in window with"
+            "the Microsoft Edge WebView2 runtime is not installed; there is nothing to render the \
+             sign-in window with"
         );
         return HostReport::Cancelled;
     };

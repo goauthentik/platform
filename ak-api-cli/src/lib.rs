@@ -4,6 +4,16 @@
 //! This lives in its own crate purely for compile time: the generated surface is ~70k lines with
 //! ~2k clap derive expansions, and keeping it out of `ak-cli` means editing the hand-written CLI
 //! doesn't re-expand and re-check all of it.
+#![allow(
+    clippy::all,
+    clippy::cargo,
+    clippy::nursery,
+    clippy::pedantic,
+    clippy::restriction,
+    unreachable_pub,
+    unused_qualifications,
+    reason = "generated code; lint the generator in ak-api-cli-gen instead"
+)]
 
 include!(concat!(env!("OUT_DIR"), "/api_commands.rs"));
 

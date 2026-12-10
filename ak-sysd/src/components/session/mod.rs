@@ -1,17 +1,23 @@
-use crate::components::{Component, SysdContext};
-use crate::state::SessionRecord;
-use ak_platform::generated::session::{
-    CloseSessionRequest, CloseSessionResponse, CreateSessionRequest, CreateSessionResponse,
-    OpenSessionRequest, SessionStatusRequest, SessionStatusResponse,
-    session_manager_server::{SessionManager, SessionManagerServer},
-};
-use ak_platform::paths::SysdSocketID;
-use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
-use eyre::Result;
-use rand::Rng;
-use sha2::{Digest, Sha256};
 use std::sync::Arc;
+
+use ak_platform::{
+    generated::session::{
+        CloseSessionRequest, CloseSessionResponse, CreateSessionRequest, CreateSessionResponse,
+        OpenSessionRequest, SessionStatusRequest, SessionStatusResponse,
+        session_manager_server::{SessionManager, SessionManagerServer},
+    },
+    paths::SysdSocketID,
+};
+use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
+use eyre::Result;
+use rand::Rng as _;
+use sha2::{Digest as _, Sha256};
 use tonic::{Request, Response, Status};
+
+use crate::{
+    components::{Component, SysdContext},
+    state::SessionRecord,
+};
 
 mod terminate;
 
@@ -27,8 +33,8 @@ pub struct SessionComponent {
 }
 
 impl SessionComponent {
-    pub fn new(ctx: SysdContext) -> SessionComponent {
-        SessionComponent { ctx }
+    pub fn new(ctx: SysdContext) -> Self {
+        Self { ctx }
     }
 
     /// Creates a new session record
@@ -42,7 +48,7 @@ impl SessionComponent {
         raw_token: String,
         expires_at: Option<i64>,
     ) -> Result<SessionRecord> {
-        let mut id_bytes = [0u8; 48];
+        let mut id_bytes = [0_u8; 48];
         rand::rng().fill_bytes(&mut id_bytes);
         // URL-safe alphabet: ak-pam embeds this id verbatim into a filesystem
         // path (session_data.rs), so it must never contain '/' or '+'.
@@ -60,8 +66,7 @@ impl SessionComponent {
                 .read()
                 .await
                 .as_ref()
-                .map(|r| r.auth_terminate_session_on_expiry)
-                .unwrap_or(false),
+                .is_some_and(|r| r.auth_terminate_session_on_expiry),
             Err(_) => false,
         };
 
@@ -111,6 +116,7 @@ impl SessionComponent {
 }
 
 #[tonic::async_trait]
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Component for SessionComponent {
     fn id() -> &'static str {
         "session"
@@ -118,13 +124,13 @@ impl Component for SessionComponent {
 
     async fn start(&self) -> Result<()> {
         let ctx = self.ctx.clone();
-        let this = SessionComponent { ctx: ctx.clone() };
+        let this = Self { ctx: ctx.clone() };
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(30));
             loop {
                 tokio::select! {
                     _ = interval.tick() => this.check_expired_sessions().await,
-                    _ = ctx.cancel.cancelled() => return,
+                    () = ctx.cancel.cancelled() => return,
                 }
             }
         });
@@ -163,7 +169,7 @@ impl SessionManager for SessionComponent {
             })),
             None => Ok(Response::new(SessionStatusResponse {
                 success: false,
-                error: "session not found".to_string(),
+                error: "session not found".to_owned(),
                 expiry: None,
             })),
         }
@@ -221,7 +227,7 @@ impl SessionManager for SessionComponent {
 
         let token = match (req.ssh_auth, req.token) {
             (Some(ssh), None) => {
-                let (_, auth) = auth.extract_ssh_cert_token(ssh)?;
+                let (_, auth) = auth.extract_ssh_cert_token(&ssh)?;
                 auth
             }
             (None, Some(token)) => token,

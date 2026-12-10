@@ -1,5 +1,7 @@
-use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, MutexGuard},
+};
 
 use super::{Accessibility, KeyringError, KeyringStore};
 
@@ -21,7 +23,7 @@ pub struct MemoryStore {
 
 impl MemoryStore {
     pub fn new() -> Self {
-        MemoryStore::default()
+        Self::default()
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, HashMap<Key, String>>, KeyringError> {
@@ -32,19 +34,27 @@ impl MemoryStore {
 }
 
 impl KeyringStore for MemoryStore {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "in-memory store has nothing to await"
+    )]
     async fn get(
         &self,
         service: &str,
         user: &str,
         _access: Accessibility,
     ) -> Result<String, KeyringError> {
-        let key = (service.to_string(), user.to_string());
+        let key = (service.to_owned(), user.to_owned());
         match self.lock()?.get(&key) {
             Some(v) => Ok(v.clone()),
             None => Err(KeyringError::NotFound()),
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "in-memory store has nothing to await"
+    )]
     async fn set(
         &self,
         service: &str,
@@ -53,18 +63,21 @@ impl KeyringStore for MemoryStore {
         data: String,
     ) -> Result<(), KeyringError> {
         self.lock()?
-            .insert((service.to_string(), user.to_string()), data);
+            .insert((service.to_owned(), user.to_owned()), data);
         Ok(())
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "in-memory store has nothing to await"
+    )]
     async fn delete(
         &self,
         service: &str,
         user: &str,
         _access: Accessibility,
     ) -> Result<(), KeyringError> {
-        self.lock()?
-            .remove(&(service.to_string(), user.to_string()));
+        self.lock()?.remove(&(service.to_owned(), user.to_owned()));
         Ok(())
     }
 }

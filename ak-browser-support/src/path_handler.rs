@@ -6,7 +6,6 @@ use ak_platform::{
     paths::SysdSocketID,
 };
 use eyre::Result;
-
 use native_messaging::{
     event_loop,
     host::{NmError, Sender},
@@ -21,7 +20,7 @@ pub(crate) struct PathHandler {
 }
 
 impl PathHandler {
-    pub async fn new() -> Result<Self> {
+    pub(crate) async fn new() -> Result<Self> {
         let system_client = sysd::Client::new(SysdSocketID::Default)
             .await
             .map_err(|e| eyre::eyre!("failed to connect to system daemon: {e}"))?;
@@ -39,15 +38,15 @@ impl PathHandler {
         })
     }
 
-    pub async fn start(self) -> std::result::Result<(), NmError> {
+    pub(crate) async fn start(self) -> std::result::Result<(), NmError> {
         event_loop(move |raw: String, send: Sender| {
-            let sself = self.clone();
+            let handler = self.clone();
             async move {
                 let incoming: Message =
                     serde_json::from_str(&raw).map_err(NmError::DeserializeJson)?;
                 tracing::debug!(path = incoming.route_path(), "Handling browser message");
                 if incoming.version == "1" {
-                    let res = sself.handle_v1(incoming).await?;
+                    let res = handler.handle_v1(incoming).await?;
                     return send.send(&res).await;
                 }
                 tracing::warn!(
@@ -64,7 +63,7 @@ impl PathHandler {
     async fn handle_v1(self, msg: Message) -> std::result::Result<Response, NmError> {
         let mm = msg.clone();
         let result = match mm.route_path().trim() {
-            "ping" => self.handle_ping(mm).await,
+            "ping" => Ok(Self::handle_ping(&mm)),
             "get_token" => self.handle_get_token(mm).await,
             "list_profiles" => self.handle_list_profiles(mm).await,
             "platform_sign_endpoint_header" => self.handle_platform_sign_endpoint_header(mm).await,
@@ -74,7 +73,7 @@ impl PathHandler {
             Ok(res) => Ok(res),
             Err(e) => {
                 tracing::warn!("Failed to run handler: {e:?}");
-                Ok(Response::error_response(msg, e.to_string()))
+                Ok(Response::error_response(&msg, e.to_string()))
             }
         }
     }

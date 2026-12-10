@@ -1,19 +1,26 @@
-use crate::components::{Component, SysdContext};
-use ak_platform::generated::sys_auth::{
-    InteractiveAuthAsyncRequest, InteractiveAuthAsyncResponse, InteractiveAuthRequest,
-    InteractiveChallenge, SystemAuthorizeRequest, SystemAuthorizeResponse,
-    system_auth_authorize_server::{SystemAuthAuthorize, SystemAuthAuthorizeServer},
-    system_auth_interactive_server::{SystemAuthInteractive, SystemAuthInteractiveServer},
-    system_auth_token_server::SystemAuthTokenServer,
-};
-use ak_platform::generated::sys_auth_apple::{
-    RegisterDeviceRequest, RegisterDeviceResponse, RegisterUserRequest, RegisterUserResponse,
-    system_auth_apple_server::{SystemAuthApple, SystemAuthAppleServer},
-};
-use ak_platform::paths::SysdSocketID;
-use eyre::Result;
 use std::sync::Arc;
+
+use ak_platform::{
+    generated::{
+        sys_auth::{
+            InteractiveAuthAsyncRequest, InteractiveAuthAsyncResponse, InteractiveAuthRequest,
+            InteractiveChallenge, SystemAuthorizeRequest, SystemAuthorizeResponse,
+            system_auth_authorize_server::{SystemAuthAuthorize, SystemAuthAuthorizeServer},
+            system_auth_interactive_server::{SystemAuthInteractive, SystemAuthInteractiveServer},
+            system_auth_token_server::SystemAuthTokenServer,
+        },
+        sys_auth_apple::{
+            RegisterDeviceRequest, RegisterDeviceResponse, RegisterUserRequest,
+            RegisterUserResponse,
+            system_auth_apple_server::{SystemAuthApple, SystemAuthAppleServer},
+        },
+    },
+    paths::SysdSocketID,
+};
+use eyre::Result;
 use tonic::{Request, Response, Status};
+
+use crate::components::{Component, SysdContext};
 
 mod apple;
 mod authz;
@@ -26,8 +33,8 @@ pub struct AuthComponent {
 }
 
 impl AuthComponent {
-    pub fn new(ctx: SysdContext) -> AuthComponent {
-        AuthComponent {
+    pub fn new(ctx: SysdContext) -> Self {
+        Self {
             ctx,
             txns: interactive::new_txns(),
         }
@@ -35,6 +42,7 @@ impl AuthComponent {
 }
 
 #[tonic::async_trait]
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Component for AuthComponent {
     fn id() -> &'static str {
         "auth"
@@ -54,8 +62,8 @@ impl Component for AuthComponent {
             const FINISHED_GRACE: Duration = Duration::from_secs(60);
             loop {
                 tokio::select! {
-                    _ = cancel.cancelled() => return,
-                    _ = tokio::time::sleep(TICK) => {}
+                    () = cancel.cancelled() => return,
+                    () = tokio::time::sleep(TICK) => {}
                 }
                 let now = tokio::time::Instant::now();
                 let mut map = txns.write().await;

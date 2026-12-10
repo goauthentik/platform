@@ -4,17 +4,12 @@
 use std::ffi::c_void;
 
 use ak_platform_keyring::{KeyringError, windows::WindowsStore};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, EnumWindows, GetForegroundWindow, GetSystemMetrics, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, SM_REMOTESESSION,
-    SetForegroundWindow,
-};
 use windows::{
     Win32::{
         Foundation::{
-            ERROR_LOGON_FAILURE, ERROR_NOT_ALL_ASSIGNED, ERROR_PASSWORD_EXPIRED,
-            ERROR_PASSWORD_MUST_CHANGE, GENERIC_ALL, GetLastError, HLOCAL, LUID, LocalFree,
+            CloseHandle, ERROR_LOGON_FAILURE, ERROR_NOT_ALL_ASSIGNED, ERROR_PASSWORD_EXPIRED,
+            ERROR_PASSWORD_MUST_CHANGE, GENERIC_ALL, GetLastError, HANDLE, HLOCAL, HWND, LPARAM,
+            LUID, LocalFree, RECT,
         },
         NetworkManagement::NetManagement::{NetUserChangePassword, NetUserSetInfo, USER_INFO_1003},
         Security::{
@@ -37,10 +32,15 @@ use windows::{
             TOKEN_QUERY, TOKEN_USER, TokenUser,
         },
         Storage::FileSystem::{READ_CONTROL, WRITE_DAC},
-        System::StationsAndDesktops::{
-            DESKTOP_CONTROL_FLAGS, GetProcessWindowStation, OpenDesktopW,
+        System::{
+            StationsAndDesktops::{DESKTOP_CONTROL_FLAGS, GetProcessWindowStation, OpenDesktopW},
+            Threading::{GetCurrentProcess, OpenProcessToken},
         },
-        System::Threading::{GetCurrentProcess, OpenProcessToken},
+        UI::WindowsAndMessaging::{
+            AllowSetForegroundWindow, EnumWindows, GetForegroundWindow, GetSystemMetrics,
+            GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+            SM_REMOTESESSION, SetForegroundWindow,
+        },
     },
     core::{HRESULT, PCWSTR, PSTR, PWSTR, w},
 };
@@ -629,14 +629,20 @@ pub fn ensure_desktop_access(sid: &[u8]) -> windows::core::Result<()> {
 /// (`chrome/credential_provider/gaiacp/os_process_manager.cc`), including its
 /// narrower-than-`GENERIC_ALL` mask — see `BROWSER_PRIVILEGE.md`.
 pub fn ensure_base_named_objects_access(sid: &[u8]) -> windows::core::Result<()> {
-    use windows::Wdk::Foundation::OBJECT_ATTRIBUTES;
-    use windows::Wdk::Storage::FileSystem::NtOpenDirectoryObject;
-    use windows::Wdk::System::SystemServices::{
-        DIRECTORY_CREATE_OBJECT, DIRECTORY_CREATE_SUBDIRECTORY, DIRECTORY_QUERY, DIRECTORY_TRAVERSE,
+    use windows::{
+        Wdk::{
+            Foundation::OBJECT_ATTRIBUTES,
+            Storage::FileSystem::NtOpenDirectoryObject,
+            System::SystemServices::{
+                DIRECTORY_CREATE_OBJECT, DIRECTORY_CREATE_SUBDIRECTORY, DIRECTORY_QUERY,
+                DIRECTORY_TRAVERSE,
+            },
+        },
+        Win32::{
+            Foundation::UNICODE_STRING,
+            System::{RemoteDesktop::ProcessIdToSessionId, Threading::GetCurrentProcessId},
+        },
     };
-    use windows::Win32::Foundation::UNICODE_STRING;
-    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-    use windows::Win32::System::Threading::GetCurrentProcessId;
 
     let mut session_id = 0u32;
     unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session_id)? };

@@ -1,11 +1,12 @@
-use eyre::Result;
-use std::error::Error;
-use std::future::Future;
-use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::{
+    error::Error,
+    pin::Pin,
+    task::{Context, Poll},
+};
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, combinators::UnsyncBoxBody};
+use eyre::Result;
+use http_body_util::{BodyExt as _, combinators::UnsyncBoxBody};
 use tonic::transport::Channel;
 use tower::Service;
 
@@ -33,18 +34,18 @@ impl Client<Channel> {
 
     pub async fn new_with_path(p: String) -> Result<Self> {
         let c = grpc_endpoint(p).await?;
-        Ok(Client { c })
+        Ok(Self { c })
     }
 }
 
 impl Client<SSHService> {
     pub async fn new_with_ssh() -> Result<Self> {
         let service = SSHTunnel::new().await?.service(());
-        Ok(Client { c: service })
+        Ok(Self { c: service })
     }
 }
 
-type BoxError = Box<dyn std::error::Error + Send + Sync>;
+type BoxError = Box<dyn Error + Send + Sync>;
 
 type AnyBody = UnsyncBoxBody<Bytes, BoxError>;
 
@@ -57,10 +58,10 @@ enum AnyServiceInner {
 pub struct AnyService(AnyServiceInner);
 
 impl Service<http::Request<tonic::body::Body>> for AnyService {
-    type Response = http::Response<AnyBody>;
     type Error = BoxError;
     type Future =
         Pin<Box<dyn Future<Output = std::result::Result<Self::Response, Self::Error>> + Send>>;
+    type Response = http::Response<AnyBody>;
 
     fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<std::result::Result<(), Self::Error>> {
         match &mut self.0 {
@@ -98,7 +99,7 @@ impl Client<AnyService> {
             None => agent_socket_path(AgentSocketID::Default)?.for_current(),
         };
         match grpc_endpoint(socket).await {
-            Ok(t) => Ok(Client {
+            Ok(t) => Ok(Self {
                 c: AnyService(AnyServiceInner::Socket(t)),
             }),
             // There is no socket at the default path, so the agent may still be
@@ -108,7 +109,7 @@ impl Client<AnyService> {
                 if path.is_none() && std::env::var("SSH_AUTH_SOCK").is_ok() =>
             {
                 let service = SSHTunnel::new().await?.service(());
-                Ok(Client {
+                Ok(Self {
                     c: AnyService(AnyServiceInner::Ssh(service)),
                 })
             }
@@ -117,18 +118,20 @@ impl Client<AnyService> {
     }
 
     pub fn new_channel(c: Channel) -> Self {
-        Client {
+        Self {
             c: AnyService(AnyServiceInner::Socket(c)),
         }
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Clone for AnyService {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Clone for Client<AnyService> {
     fn clone(&self) -> Self {
         Self { c: self.c.clone() }

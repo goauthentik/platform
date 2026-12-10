@@ -12,7 +12,11 @@ use reqwest::{
     Method,
     header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue},
 };
-use rmcp::{ErrorData as McpError, model::*, schemars};
+use rmcp::{
+    ErrorData as McpError,
+    model::{CallToolResult, ContentBlock},
+    schemars,
+};
 use serde::Deserialize;
 use url::Url;
 
@@ -109,7 +113,7 @@ pub struct HttpSendArgs {
 }
 
 impl AuthentikMcp {
-    pub async fn _http_fetch(&self, args: HttpFetchArgs) -> Result<CallToolResult, McpError> {
+    pub async fn http_fetch_impl(&self, args: HttpFetchArgs) -> Result<CallToolResult, McpError> {
         self.http(
             &args.agent_identifier,
             &args.url,
@@ -121,7 +125,7 @@ impl AuthentikMcp {
         .await
     }
 
-    pub async fn _http_send(&self, args: HttpSendArgs) -> Result<CallToolResult, McpError> {
+    pub async fn http_send_impl(&self, args: HttpSendArgs) -> Result<CallToolResult, McpError> {
         let content_type = args
             .content_type
             .unwrap_or_else(|| "application/json".to_owned());
@@ -217,7 +221,8 @@ impl AuthentikMcp {
         let Some(grants) = grants.get(agent_identifier) else {
             return Err(McpError::invalid_params(
                 format!(
-                    "no token exchange recorded for agent {agent_identifier}, call token_exchange first"
+                    "no token exchange recorded for agent {agent_identifier}, call token_exchange \
+                     first"
                 ),
                 None,
             ));
@@ -237,8 +242,8 @@ impl AuthentikMcp {
         Err(McpError::invalid_params(
             if allowed.is_empty() {
                 format!(
-                    "agent {agent_identifier} has no unexpired token exchange with a known origin, \
-                     call token_exchange again"
+                    "agent {agent_identifier} has no unexpired token exchange with a known \
+                     origin, call token_exchange again"
                 )
             } else {
                 format!(
@@ -295,7 +300,10 @@ mod tests {
     use clap::Parser as _;
 
     use super::*;
-    use crate::{App, CliArgs, mcp::Grant, mcp::origin::AllowedOrigin};
+    use crate::{
+        App, CliArgs,
+        mcp::{Grant, origin::AllowedOrigin},
+    };
 
     /// Headers carrying the agent's identity cannot be supplied by the caller,
     /// whatever casing they use.

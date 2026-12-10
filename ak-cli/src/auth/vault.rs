@@ -2,10 +2,10 @@ use ak_platform::{
     client::user::{AnyService, Client},
     generated::{agent::RequestHeader, agent_auth::TokenExchangeRequest},
     grpc::assert_response_valid,
-    http::ReqwestResponseError,
+    http::ReqwestResponseError as _,
 };
 use chrono::{TimeDelta, Utc};
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 use pbjson_types::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,16 @@ pub async fn get_credentials(
     c: Client<AnyService>,
     opts: CredentialsOpts,
 ) -> Result<VaultCredentialOutput> {
+    #[derive(Deserialize)]
+    struct VaultAuth {
+        client_token: String,
+        lease_duration: i64,
+    }
+    #[derive(Deserialize)]
+    struct VaultLoginResponse {
+        auth: VaultAuth,
+    }
+
     let cc = ClientCache::new(
         c.clone(),
         RequestHeader {
@@ -48,7 +58,7 @@ pub async fn get_credentials(
         },
         opts.client_id.clone(),
         vec![
-            "auth-vault-cache".to_string(),
+            "auth-vault-cache".to_owned(),
             opts.address.clone(),
             opts.mount.clone(),
             opts.role.clone(),
@@ -76,16 +86,6 @@ pub async fn get_credentials(
     let client = reqwest::Client::builder()
         .user_agent(ak_meta::user_agent())
         .build()?;
-
-    #[derive(Deserialize)]
-    struct VaultAuth {
-        client_token: String,
-        lease_duration: i64,
-    }
-    #[derive(Deserialize)]
-    struct VaultLoginResponse {
-        auth: VaultAuth,
-    }
 
     // Must be a JWT-mode mount: Vault rejects JWT logins on mounts configured with an
     // OIDC client ID/secret ("unsupported config type").

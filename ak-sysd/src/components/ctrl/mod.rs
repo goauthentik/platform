@@ -1,15 +1,21 @@
-use crate::components::{Component, SysdContext};
-use crate::state::TroubleshootNode;
-use crate::util::to_status;
-use ak_platform::generated::sys_ctrl::{
-    Domain, DomainEnrollRequest, DomainEnrollResponse, DomainListResponse,
-    TroubleshootInspectResponse,
-    system_ctrl_server::{SystemCtrl, SystemCtrlServer},
-};
-use ak_platform::paths::SysdSocketID;
-use eyre::Result;
 use std::sync::Arc;
+
+use ak_platform::{
+    generated::sys_ctrl::{
+        Domain, DomainEnrollRequest, DomainEnrollResponse, DomainListResponse,
+        TroubleshootInspectResponse,
+        system_ctrl_server::{SystemCtrl, SystemCtrlServer},
+    },
+    paths::SysdSocketID,
+};
+use eyre::Result;
 use tonic::{Request, Response, Status};
+
+use crate::{
+    components::{Component, SysdContext},
+    state::TroubleshootNode,
+    util::to_status,
+};
 
 /// A domain was added or removed; the agent restarts every component.
 #[derive(Clone, Debug)]
@@ -20,11 +26,11 @@ pub struct CtrlComponent {
 }
 
 impl CtrlComponent {
-    pub fn new(ctx: SysdContext) -> CtrlComponent {
-        CtrlComponent { ctx }
+    pub fn new(ctx: SysdContext) -> Self {
+        Self { ctx }
     }
 
-    fn validate_domain_name(&self, name: &str) -> Result<(), Status> {
+    fn validate_domain_name(name: &str) -> Result<(), Status> {
         let valid = !name.is_empty()
             && name
                 .chars()
@@ -39,20 +45,21 @@ impl CtrlComponent {
         Ok(())
     }
 
-    fn node_to_response(&self, node: TroubleshootNode) -> TroubleshootInspectResponse {
+    fn node_to_response(node: TroubleshootNode) -> TroubleshootInspectResponse {
         TroubleshootInspectResponse {
             bucket: node.bucket,
             kv: node.kv.into_iter().collect(),
             children: node
                 .children
                 .into_iter()
-                .map(|n| self.node_to_response(n))
+                .map(Self::node_to_response)
                 .collect(),
         }
     }
 }
 
 #[tonic::async_trait]
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Component for CtrlComponent {
     fn id() -> &'static str {
         "ctrl"
@@ -79,12 +86,11 @@ impl SystemCtrl for CtrlComponent {
             .into_iter()
             .map(|d| Domain::from(&*d))
             .collect();
-        let active = match self.ctx.domains.active().await {
-            Ok(d) => Some(Domain::from(&*d)),
-            Err(_) => {
-                tracing::info!("No active domain");
-                None
-            }
+        let active = if let Ok(d) = self.ctx.domains.active().await {
+            Some(Domain::from(&*d))
+        } else {
+            tracing::info!("No active domain");
+            None
         };
         Ok(Response::new(DomainListResponse { active, domains }))
     }
@@ -94,7 +100,7 @@ impl SystemCtrl for CtrlComponent {
         request: Request<DomainEnrollRequest>,
     ) -> Result<Response<DomainEnrollResponse>, Status> {
         let req = request.into_inner();
-        self.validate_domain_name(&req.name)?;
+        Self::validate_domain_name(&req.name)?;
 
         let cfg = self
             .ctx
@@ -161,7 +167,7 @@ impl SystemCtrl for CtrlComponent {
         _request: Request<()>,
     ) -> Result<Response<TroubleshootInspectResponse>, Status> {
         let node = self.ctx.state.inspect().await.map_err(to_status)?;
-        Ok(Response::new(self.node_to_response(node)))
+        Ok(Response::new(Self::node_to_response(node)))
     }
 }
 

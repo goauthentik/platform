@@ -1,15 +1,12 @@
-use crate::grpc::method_caller::grpc_frame;
-use crate::grpc::method_caller::grpc_unframe;
-use eyre::Result;
-use std::{future::Future, pin::Pin, sync::Arc, task::Poll};
+use std::{pin::Pin, sync::Arc, task::Poll};
 
 use bytes::Bytes;
-use http::request::Request;
-use http::response::Response;
-use http_body_util::BodyExt;
-use http_body_util::Full;
+use eyre::Result;
+use http::{request::Request, response::Response};
+use http_body_util::{BodyExt as _, Full};
+use interprocess::local_socket::tokio::Stream as LocalSocketStream;
 use ssh_agent_lib::{
-    agent::Session,
+    agent::Session as _,
     client::Client,
     proto::{Extension, Unparsed},
 };
@@ -17,17 +14,22 @@ use tokio::sync::Mutex;
 use tonic::{Code, Status};
 use tower::{Layer, Service};
 
-use interprocess::local_socket::tokio::Stream as LocalSocketStream;
-
-use crate::grpc::ssh::ext::EXT_AUTHENTIK_AGENT_TUNNEL;
-use crate::grpc::ssh::ext::ExtAuthentikAgentTunnelData;
-use crate::grpc::ssh::ext::ExtAuthentikAgentTunnelResponse;
-use crate::net::client::connect;
-use crate::string::PlatformString;
+use crate::{
+    grpc::{
+        method_caller::{grpc_frame, grpc_unframe},
+        ssh::ext::{
+            EXT_AUTHENTIK_AGENT_TUNNEL, ExtAuthentikAgentTunnelData,
+            ExtAuthentikAgentTunnelResponse,
+        },
+    },
+    net::client::connect,
+    string::PlatformString,
+};
 
 pub mod dispatch;
 pub mod ext;
 
+#[derive(Clone)]
 pub struct SSHTunnel {
     client: Arc<Mutex<Client<LocalSocketStream>>>,
 }
@@ -46,7 +48,7 @@ impl SSHTunnel {
             Err(e) => return Err(e.into()),
         };
         let client = Client::new(st.into_inner());
-        Ok(SSHTunnel {
+        Ok(Self {
             client: Arc::new(Mutex::new(client)),
         })
     }
@@ -54,14 +56,6 @@ impl SSHTunnel {
     pub fn service<S>(&self, _inner: S) -> SSHService {
         SSHService {
             layer: self.clone(),
-        }
-    }
-}
-
-impl Clone for SSHTunnel {
-    fn clone(&self) -> Self {
-        Self {
-            client: self.client.clone(),
         }
     }
 }
@@ -88,15 +82,15 @@ where
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<BoxError>,
 {
-    type Response = Response<tonic::body::Body>;
     type Error = BoxError;
     type Future =
         Pin<Box<dyn Future<Output = std::result::Result<Self::Response, Self::Error>> + Send>>;
+    type Response = Response<tonic::body::Body>;
 
     fn poll_ready(
         &mut self,
         _: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<std::result::Result<(), Self::Error>> {
+    ) -> Poll<std::result::Result<(), Self::Error>> {
         Poll::Ready(Ok(()))
     }
 
@@ -104,7 +98,7 @@ where
         let tunnel = self.layer.clone();
 
         Box::pin(async move {
-            let method = req.uri().path().to_string();
+            let method = req.uri().path().to_owned();
             let body_bytes = req
                 .into_body()
                 .collect()
@@ -124,13 +118,13 @@ where
                 .lock()
                 .await
                 .extension(Extension {
-                    name: EXT_AUTHENTIK_AGENT_TUNNEL.to_string(),
+                    name: EXT_AUTHENTIK_AGENT_TUNNEL.to_owned(),
                     details: Unparsed::from(payload.serialize()),
                 })
                 .await
             {
                 Ok(res) => match res {
-                    Some(rres) => rres,
+                    Some(ext) => ext,
                     None => return Err(Box::from("No response")),
                 },
                 Err(e) => {
@@ -146,9 +140,8 @@ where
                 return Err(Box::from("empty tunnel response"));
             }
 
-            let res = match ExtAuthentikAgentTunnelResponse::deserialize(&raw_bytes) {
-                Some(d) => d,
-                None => return Err(Box::from("failed to parse response")),
+            let Some(res) = ExtAuthentikAgentTunnelResponse::deserialize(&raw_bytes) else {
+                return Err(Box::from("failed to parse response"));
             };
 
             let status = Status::new(Code::from_i32(res.status), res.message);
@@ -191,16 +184,23 @@ mod tests {
     use tower::Service;
 
     use super::SSHTunnel;
-    use crate::generated::ping::{
-        CapabilitiesResponse, PingResponse,
-        ping_server::{Ping, PingServer},
+    use crate::{
+        generated::ping::{
+            CapabilitiesResponse, PingResponse,
+            ping_server::{Ping, PingServer},
+        },
+        grpc::{
+            method_caller::{MethodCaller, grpc_frame, grpc_unframe},
+            ssh::{
+                dispatch::dispatch_tunnel_request,
+                ext::{
+                    EXT_AUTHENTIK_AGENT_TUNNEL, ExtAuthentikAgentTunnelData,
+                    ExtAuthentikAgentTunnelResponse,
+                },
+            },
+        },
+        net::server::creds::ProcCredentials,
     };
-    use crate::grpc::method_caller::{MethodCaller, grpc_frame, grpc_unframe};
-    use crate::grpc::ssh::dispatch::dispatch_tunnel_request;
-    use crate::grpc::ssh::ext::{
-        EXT_AUTHENTIK_AGENT_TUNNEL, ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse,
-    };
-    use crate::net::server::creds::ProcCredentials;
 
     // --- Integration test: full gRPC-over-SSH-tunnel flow ---
 
@@ -521,8 +521,9 @@ mod tests {
     #[tokio::test]
     async fn tonic_client_round_trips_over_the_tunnel()
     -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        use crate::generated::ping::ping_client::PingClient;
         use tokio::net::UnixListener;
+
+        use crate::generated::ping::ping_client::PingClient;
 
         let sock_path = "/tmp/ak-test-grpc-ssh-tonic-client.sock";
         let _ = std::fs::remove_file(sock_path);

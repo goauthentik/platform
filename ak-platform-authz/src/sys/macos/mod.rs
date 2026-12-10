@@ -7,7 +7,7 @@ use std::{
 };
 
 use ak_macos_touchid::{AccessRequest, authenticate_with_touchid};
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 
 use crate::{Operation, sys::AuthorizationRequest};
 
@@ -70,10 +70,7 @@ pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
             .unwrap_or(account.authentik_url),
         username: account.username,
         profile_name: account.profile,
-        command: caller
-            .user_command()
-            .map(|p| p.cmdline.clone())
-            .unwrap_or_default(),
+        command: caller.user_command().map_or_default(|p| p.cmdline.clone()),
         caller_json: serde_json::to_string(&caller).unwrap_or_default(),
     };
     // Blocks until the prompt is answered.

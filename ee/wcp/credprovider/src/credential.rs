@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use ak_ee_wcp_wire::{FieldKind, TILE_FIELDS};
 use windows::{
     Win32::{
         Foundation::{E_FAIL, E_INVALIDARG, E_NOTIMPL, FALSE, NTSTATUS},
@@ -25,12 +26,13 @@ use windows::{
     core::{BOOL, PCWSTR, PWSTR, Ref, Result, implement, w},
 };
 
-use crate::helpers;
-use crate::ipc::{AuthFlow, AuthResult};
-use crate::strings::cotask_pwstr;
-use crate::syscalls::{AuthPackageLookup, LocalAccountPassword, PasswordCheck, PasswordStore};
-use crate::tile;
-use ak_ee_wcp_wire::{FieldKind, TILE_FIELDS};
+use crate::{
+    helpers,
+    ipc::{AuthFlow, AuthResult},
+    strings::cotask_pwstr,
+    syscalls::{AuthPackageLookup, LocalAccountPassword, PasswordCheck, PasswordStore},
+    tile,
+};
 
 /// Outcome of `Connect`'s browser flow, consumed by `GetSerialization`:
 /// `Connect` always succeeds and defers the decision to it.
@@ -460,7 +462,8 @@ impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
             AuthResult::Completed { username } => {
                 if !usernames_match(&username, &self.qualified_username, self.is_local_user) {
                     log::warn!(
-                        "Connect: authenticated username '{username}' does not match tile user '{}'",
+                        "Connect: authenticated username '{username}' does not match tile user \
+                         '{}'",
                         self.qualified_username
                     );
                     // Failing `Connect` directly rather than deferring to
@@ -513,17 +516,23 @@ fn usernames_match(authenticated: &str, qualified: &str, is_local_user: bool) ->
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use std::{collections::HashMap, sync::Arc};
+
+    use windows::{
+        Win32::{
+            Security::Authentication::Identity::KERB_INTERACTIVE_UNLOCK_LOGON,
+            System::Com::CoTaskMemFree,
+            UI::Shell::{
+                CPGSR_RETURN_CREDENTIAL_FINISHED, CPUS_LOGON,
+                CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION,
+                CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE, CREDENTIAL_PROVIDER_STATUS_ICON,
+            },
+        },
+        core::Interface,
+    };
+
     use super::*;
     use crate::syscalls::PasswordCheck;
-    use std::collections::HashMap;
-    use std::sync::Arc;
-    use windows::Win32::Security::Authentication::Identity::KERB_INTERACTIVE_UNLOCK_LOGON;
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{
-        CPGSR_RETURN_CREDENTIAL_FINISHED, CPUS_LOGON, CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION,
-        CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE, CREDENTIAL_PROVIDER_STATUS_ICON,
-    };
-    use windows::core::Interface;
 
     const SID: &str = "S-1-5-21-1-2-3-1001";
     const AUTH_PACKAGE: u32 = 7;

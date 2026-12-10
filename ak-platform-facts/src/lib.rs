@@ -9,11 +9,10 @@ pub mod user;
 mod util;
 pub mod vendor;
 
-pub use hardware::serial;
-
 use std::collections::HashMap;
 
 use authentik_client::models::DeviceFactsRequest;
+pub use hardware::serial;
 use util::attempt;
 
 pub fn hostname() -> String {
@@ -27,7 +26,7 @@ pub fn gather() -> DeviceFactsRequest {
     // keys into the same shared map.
     let mut vendor = HashMap::new();
     vendor.insert(
-        "goauthentik.io/platform".to_string(),
+        "goauthentik.io/platform".to_owned(),
         serde_json::to_value(vendor::gather()).unwrap_or_default(),
     );
 

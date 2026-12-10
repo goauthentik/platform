@@ -1,17 +1,21 @@
 use std::sync::Arc;
 
-use ak_platform::events::EventBus;
-use ak_platform::generated::agent_ctrl::{Profile, ProfileStatus};
-use ak_platform::paths::xdg_config_path;
-use ak_platform::storage::cfgmgr::ConfigManager;
+use ak_platform::{
+    events::EventBus,
+    generated::agent_ctrl::{Profile, ProfileStatus},
+    paths::xdg_config_path,
+    storage::cfgmgr::ConfigManager,
+};
 use ak_platform_authz::PromptAccount;
 use eyre::{Result, bail};
 use waitgroup::WaitGroup;
 
-use crate::config::{ConfigV1, ConfigV1Profile, Settings};
-use crate::grpc::AgentGRPCServer;
-use crate::ssh::AgentSSHServer;
-use crate::token::{global::GlobalTokenManager, parse_unverified};
+use crate::{
+    config::{ConfigV1, ConfigV1Profile, Settings},
+    grpc::AgentGRPCServer,
+    ssh::AgentSSHServer,
+    token::{global::GlobalTokenManager, parse_unverified},
+};
 
 #[derive(Clone)]
 pub struct Agent {
@@ -25,7 +29,7 @@ impl Agent {
         Settings::check_policy()?;
         let cfg = ConfigManager::new(xdg_config_path("config.json")?).await?;
         let bus = EventBus::new();
-        Ok(Agent {
+        Ok(Self {
             gtm: Arc::new(GlobalTokenManager::new(Arc::clone(&cfg), bus.clone()).await?),
             cfg,
             bus,
@@ -43,9 +47,7 @@ impl Agent {
         Some(PromptAccount {
             profile: profile.to_owned(),
             // Only shown, so the unverified claims of our own token are fine.
-            username: parse_unverified(&p.access_token())
-                .map(|c| c.preferred_username)
-                .unwrap_or_default(),
+            username: parse_unverified(&p.access_token()).map_or_default(|c| c.preferred_username),
             authentik_url: p.authentik_url.clone(),
         })
     }
@@ -59,7 +61,7 @@ impl Agent {
             rules.check_dpop(profile.dpop_enabled())?;
             cfg.profiles.insert(name.to_owned(), profile);
             if cfg.active_profile.is_empty() {
-                cfg.active_profile = name.to_owned();
+                name.clone_into(&mut cfg.active_profile);
             }
         }
         self.cfg.save().await?;
@@ -83,7 +85,7 @@ impl Agent {
                 name: name.clone(),
                 authentik_url: c_prof.authentik_url.clone(),
                 dpop_bound: c_prof.dpop_enabled(),
-                status: ProfileStatus::Failed as i32,
+                status: ProfileStatus::Failed.into(),
                 ..Default::default()
             };
             let Some(ptm) = self.gtm.for_profile(&name).await else {
@@ -97,7 +99,7 @@ impl Agent {
                 profile.username = claims.preferred_username;
                 profile.last_renewed = Some(claims.iat.into());
                 profile.next_renew = Some(claims.exp.into());
-                profile.status = ProfileStatus::Active as i32;
+                profile.status = ProfileStatus::Active.into();
             }
             if let Some(f) = ptm.failure().await {
                 tracing::warn!(profile = name, "last renewal failed: {}", f.error);
@@ -105,7 +107,8 @@ impl Agent {
                     ProfileStatus::ReauthRequired
                 } else {
                     ProfileStatus::Failed
-                } as i32;
+                }
+                .into();
             }
             profiles.push(profile);
         }
@@ -147,25 +150,18 @@ impl Agent {
         let shared_grpc = Arc::clone(&shared);
 
         tokio::spawn(async move {
-            let grpc = match AgentGRPCServer::new(shared_grpc).await {
-                Ok(grpc) => grpc,
-                Err(e) => {
-                    tracing::error!("Failed to start grpc server: {e:?}");
-                    return;
-                }
-            };
-            match grpc.start().await {
-                Ok(_) => (),
+            match AgentGRPCServer::new(shared_grpc).start().await {
+                Ok(()) => (),
                 Err(e) => {
                     tracing::error!("Failed to start grpc server: {e:?}");
                 }
-            };
+            }
             drop(w_grpc);
         });
         if ssh_enabled {
             let w_ssh = wg.worker();
             tokio::spawn(async move {
-                let ssh = match AgentSSHServer::new(Arc::clone(&shared)).await {
+                let ssh = match AgentSSHServer::new(Arc::clone(&shared)) {
                     Ok(s) => s,
                     Err(e) => {
                         tracing::error!("failed to create ssh agent: {e:?}");

@@ -5,13 +5,17 @@
 
 use std::ffi::c_void;
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows::Win32::Security::{
-    GetTokenInformation, LookupAccountSidW, SID_NAME_USE, TOKEN_QUERY, TOKEN_USER, TokenUser,
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, HANDLE},
+        Security::{
+            Authorization::ConvertSidToStringSidW, GetTokenInformation, LookupAccountSidW,
+            SID_NAME_USE, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        },
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    },
+    core::{PCWSTR, PWSTR},
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows::core::{PCWSTR, PWSTR};
 
 /// `"DOMAIN\name (S-1-5-...)"`, or a placeholder naming the step that failed:
 /// each can fail independently and each says something different about what is

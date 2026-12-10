@@ -7,20 +7,24 @@
 //! Opt-in; see `e2e/harness.rs` and `e2e/README.md` for the preconditions.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use ak_ee_wcp_e2e::query_continue::query_continue;
-use ak_ee_wcp_e2e::user_array::{TestUser, user_array};
 use ak_ee_wcp_e2e::{
     dll::{LoadedProvider, get_serialization},
     harness, mock_sysd,
+    query_continue::query_continue,
     redirect_server::RedirectServer,
+    user_array::{TestUser, user_array},
 };
-
-use windows::Win32::UI::Shell::{
-    CPGSR_NO_CREDENTIAL_FINISHED, CPGSR_RETURN_CREDENTIAL_FINISHED, CPSI_SUCCESS, CPSI_WARNING,
-    CPUS_CREDUI, IConnectableCredentialProviderCredential, ICredentialProviderSetUserArray,
+use windows::{
+    Win32::UI::{
+        Shell::{
+            CPGSR_NO_CREDENTIAL_FINISHED, CPGSR_RETURN_CREDENTIAL_FINISHED, CPSI_SUCCESS,
+            CPSI_WARNING, CPUS_CREDUI, IConnectableCredentialProviderCredential,
+            ICredentialProviderSetUserArray,
+        },
+        WindowsAndMessaging::WS_EX_TOPMOST,
+    },
+    core::Interface,
 };
-use windows::Win32::UI::WindowsAndMessaging::WS_EX_TOPMOST;
-use windows::core::Interface;
 
 const HEADER_TOKEN: &str = "header-token-under-test";
 const VALID_TOKEN: &str = "valid-token-under-test";
@@ -91,11 +95,16 @@ async fn setup(user: TestUser, server: RedirectServer) -> Fixture {
 /// `LsaLookupAuthenticationPackage` hands back an index into lsass's package
 /// table, assigned at load order, and 0 is a legal id.
 fn negotiate_package() -> u32 {
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Security::Authentication::Identity::{
-        LSA_STRING, LsaConnectUntrusted, LsaDeregisterLogonProcess, LsaLookupAuthenticationPackage,
+    use windows::{
+        Win32::{
+            Foundation::HANDLE,
+            Security::Authentication::Identity::{
+                LSA_STRING, LsaConnectUntrusted, LsaDeregisterLogonProcess,
+                LsaLookupAuthenticationPackage,
+            },
+        },
+        core::PSTR,
     };
-    use windows::core::PSTR;
 
     let mut lsa_handle = HANDLE::default();
     unsafe { LsaConnectUntrusted(&mut lsa_handle) }

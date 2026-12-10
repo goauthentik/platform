@@ -2,7 +2,7 @@
 use std::collections::HashMap;
 
 use authentik_client::models::DiskRequest;
-use eyre::{Context, Result};
+use eyre::{Context as _, Result};
 use serde::Deserialize;
 use sysinfo::Disks;
 
@@ -18,14 +18,14 @@ fn disks_base() -> Result<Vec<DiskRequest>> {
             let mountpoint = disk.mount_point().to_string_lossy().to_string();
             let mut name = disk.name().to_string_lossy().to_string();
             if name.is_empty() {
-                name = mountpoint.clone();
+                name.clone_from(&mountpoint);
             }
             DiskRequest {
                 name,
                 mountpoint,
                 label: None,
-                capacity_total_bytes: Some(total as i64),
-                capacity_used_bytes: Some(total.saturating_sub(available) as i64),
+                capacity_total_bytes: i64::try_from(total).ok(),
+                capacity_used_bytes: i64::try_from(total.saturating_sub(available)).ok(),
                 encryption_enabled: None,
             }
         })
@@ -178,9 +178,9 @@ fn parse_zfs_get(out: &str) -> HashMap<(String, String), String> {
     out.lines()
         .filter_map(|line| {
             let mut fields = line.splitn(3, '\t');
-            let name = fields.next()?.to_string();
-            let property = fields.next()?.to_string();
-            Some(((name, property), fields.next()?.to_string()))
+            let name = fields.next()?.to_owned();
+            let property = fields.next()?.to_owned();
+            Some(((name, property), fields.next()?.to_owned()))
         })
         .collect()
 }
@@ -195,7 +195,7 @@ fn apply_zfs_props(
     dataset_by_mount: &HashMap<String, String>,
     props: &HashMap<(String, String), String>,
 ) {
-    let get = |name: &str, property: &str| props.get(&(name.to_string(), property.to_string()));
+    let get = |name: &str, property: &str| props.get(&(name.to_owned(), property.to_owned()));
     let bytes = |name: &str, property: &str| get(name, property)?.parse::<i64>().ok();
     for disk in disks.iter_mut() {
         let Some(dataset) = dataset_by_mount.get(&disk.mountpoint) else {
@@ -305,13 +305,15 @@ mod tests {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn zfs_mounts_report_pool_capacity_and_dataset_encryption() {
-        let out = "rpool\tencryption\taes-256-gcm\n\
-                   rpool\tused\t600\n\
-                   rpool\tavailable\t400\n\
-                   rpool/root\tencryption\taes-256-gcm\n\
-                   rpool/root\tused\t5\n\
-                   rpool/root\tavailable\t400\n\
-                   rpool/scratch\tencryption\toff\n";
+        let out = concat!(
+            "rpool\tencryption\taes-256-gcm\n",
+            "rpool\tused\t600\n",
+            "rpool\tavailable\t400\n",
+            "rpool/root\tencryption\taes-256-gcm\n",
+            "rpool/root\tused\t5\n",
+            "rpool/root\tavailable\t400\n",
+            "rpool/scratch\tencryption\toff\n",
+        );
         let dataset_by_mount = HashMap::from([
             ("/".to_string(), "rpool/root".to_string()),
             ("/scratch".to_string(), "rpool/scratch".to_string()),

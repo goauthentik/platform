@@ -1,10 +1,12 @@
 //! Calling app's name and icon from its freedesktop `.desktop` entry.
 
-use std::collections::HashMap;
-use std::fs;
-use std::os::fd::{AsRawFd as _, OwnedFd};
-use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::{
+    collections::HashMap,
+    fs,
+    os::fd::{AsRawFd as _, OwnedFd},
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex},
+};
 
 use base64::Engine as _;
 
@@ -13,7 +15,7 @@ use super::CallerApp;
 /// Icons bigger than this aren't worth shipping to the UI.
 const MAX_ICON_BYTES: u64 = 512 * 1024;
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 struct DesktopEntry {
     id: String,
     name: Option<String>,
@@ -23,17 +25,20 @@ struct DesktopEntry {
 
 /// Whether `pidfd` still refers to a live process with `pid`. A pidfd never
 /// follows a reused pid, so this pins the peer exactly.
+#[expect(unsafe_code, reason = "pidfd_send_signal syscall")]
 pub(crate) fn pidfd_is_running(pidfd: &OwnedFd, pid: u32) -> bool {
     let fd = pidfd.as_raw_fd();
     // Signal 0 only checks: ESRCH once the process is gone, EPERM if it is
     // alive but another user's.
+    // SAFETY: `fd` is an open pidfd borrowed for the call; signal 0 with no siginfo and no
+    // flags only checks for existence and has no side effects.
     let rc = unsafe {
         libc::syscall(
             libc::SYS_pidfd_send_signal,
             fd,
-            0,
+            0_i32,
             std::ptr::null::<libc::siginfo_t>(),
-            0,
+            0_i32,
         )
     };
     if rc != 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EPERM) {
@@ -221,10 +226,10 @@ fn find_by_exec(exe: &Path) -> Option<DesktopEntry> {
 // hicolor and pixmaps only, not the user's current icon theme;
 // every app must install into hicolor, so this finds nearly all of them.
 fn icon_path(icon: &str) -> Option<PathBuf> {
+    const SIZES: &[&str] = &["128x128", "256x256", "64x64", "96x96", "48x48", "scalable"];
     if icon.starts_with('/') {
         return Some(PathBuf::from(icon)).filter(|p| p.is_file());
     }
-    const SIZES: &[&str] = &["128x128", "256x256", "64x64", "96x96", "48x48", "scalable"];
     let dirs = data_dirs();
     for dir in &dirs {
         for size in SIZES {
@@ -251,7 +256,7 @@ fn icon_data_url(icon: &str) -> Option<String> {
         "svg" => "image/svg+xml",
         _ => return None,
     };
-    let bytes = fs::read(&path).ok()?;
+    let bytes = fs::read(path).ok()?;
     Some(format!(
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
@@ -287,7 +292,8 @@ mod tests {
     fn parses_main_group_only() {
         let e = parse_entry(
             "code",
-            "[Desktop Entry]\nName=Visual Studio Code\nExec=/usr/share/code/code %F\nIcon=vscode\n\n[Desktop Action new-window]\nName=New Window\n",
+            "[Desktop Entry]\nName=Visual Studio Code\nExec=/usr/share/code/code \
+             %F\nIcon=vscode\n\n[Desktop Action new-window]\nName=New Window\n",
         )
         .expect("failed to parse entry");
         assert_eq!(e.name.as_deref(), Some("Visual Studio Code"));

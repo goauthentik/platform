@@ -29,13 +29,13 @@ pub struct WindowsStore {
 
 impl Default for WindowsStore {
     fn default() -> Self {
-        WindowsStore::new()
+        Self::new()
     }
 }
 
 impl WindowsStore {
     pub fn new() -> Self {
-        WindowsStore {
+        Self {
             store: Mutex::new(None),
             persistence: PERSIST_ENTERPRISE,
         }
@@ -45,21 +45,21 @@ impl WindowsStore {
     /// meaningless elsewhere — a machine-local account password, say — roaming
     /// them to a domain is pure exposure with no benefit.
     pub fn new_local_machine() -> Self {
-        WindowsStore {
+        Self {
             store: Mutex::new(None),
             persistence: PERSIST_LOCAL_MACHINE,
         }
     }
 
-    fn storage_dir(&self) -> Result<PathBuf, KeyringError> {
+    fn storage_dir() -> Result<PathBuf, KeyringError> {
         let path = xdg_data_path("tokens").map_err(KeyringError::Other)?;
         let dir = PathBuf::from(path);
         fs::create_dir_all(&dir).map_err(|e| KeyringError::Other(eyre::Report::from(e)))?;
         Ok(dir)
     }
 
-    fn file_path(&self, service: &str, user: &str) -> Result<PathBuf, KeyringError> {
-        let dir = self.storage_dir()?;
+    fn file_path(service: &str, user: &str) -> Result<PathBuf, KeyringError> {
+        let dir = Self::storage_dir()?;
         let filename = format!(
             "{}-{}.bin",
             sanitize_path_component(service),
@@ -68,9 +68,9 @@ impl WindowsStore {
         Ok(dir.join(filename))
     }
 
-    fn read_file(&self, service: &str, user: &str) -> Result<Option<String>, KeyringError> {
-        let path = self.file_path(service, user)?;
-        let bytes = match fs::read(&path) {
+    fn read_file(service: &str, user: &str) -> Result<Option<String>, KeyringError> {
+        let path = Self::file_path(service, user)?;
+        let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
@@ -83,15 +83,15 @@ impl WindowsStore {
             .map(Some)
     }
 
-    fn write_file(&self, service: &str, user: &str, data: &str) -> Result<(), KeyringError> {
-        let path = self.file_path(service, user)?;
+    fn write_file(service: &str, user: &str, data: &str) -> Result<(), KeyringError> {
+        let path = Self::file_path(service, user)?;
         let encrypted = encrypt_bytes(data.as_bytes())?;
-        fs::write(&path, encrypted).map_err(|e| KeyringError::Other(eyre::Report::from(e)))
+        fs::write(path, encrypted).map_err(|e| KeyringError::Other(eyre::Report::from(e)))
     }
 
-    fn delete_file(&self, service: &str, user: &str) -> Result<(), KeyringError> {
-        let path = self.file_path(service, user)?;
-        match fs::remove_file(&path) {
+    fn delete_file(service: &str, user: &str) -> Result<(), KeyringError> {
+        let path = Self::file_path(service, user)?;
+        match fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(KeyringError::Other(eyre::Report::from(e))),
@@ -105,11 +105,11 @@ impl WindowsStore {
             .lock()
             .map_err(|_| KeyringError::Other(eyre::eyre!("windows keyring lock poisoned")))?;
         if let Some(store) = guard.as_ref() {
-            return Ok(store.clone());
+            return Ok(Arc::clone(store));
         }
         let store: Arc<CredentialStore> =
             windows_native_keyring_store::Store::new().map_err(map_kc)?;
-        *guard = Some(store.clone());
+        *guard = Some(Arc::clone(&store));
         Ok(store)
     }
 
@@ -143,8 +143,7 @@ impl WindowsStore {
 
     pub fn delete_blocking(&self, service: &str, user: &str) -> Result<(), KeyringError> {
         match self.entry(service, user)?.delete_credential() {
-            Ok(()) => Ok(()),
-            Err(NoEntry) => Ok(()),
+            Ok(()) | Err(NoEntry) => Ok(()),
             Err(e) => Err(map_kc(e)),
         }
     }
@@ -178,12 +177,15 @@ fn should_fallback_to_file(error: &keyring_core::Error) -> bool {
     matches!(error, keyring_core::Error::TooLong(_, _))
 }
 
+#[expect(unsafe_code, reason = "DPAPI FFI")]
 fn encrypt_bytes(data: &[u8]) -> Result<Vec<u8>, KeyringError> {
     let data_in = CRYPT_INTEGER_BLOB {
         cbData: data.len().try_into().unwrap_or(u32::MAX),
-        pbData: data.as_ptr() as *mut u8,
+        pbData: data.as_ptr().cast_mut(),
     };
     let mut data_out = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: `data_in` points at `data`, which outlives the call and is only read;
+    // `data_out` is a valid out-parameter.
     let result = unsafe {
         CryptProtectData(
             &data_in,
@@ -198,20 +200,29 @@ fn encrypt_bytes(data: &[u8]) -> Result<Vec<u8>, KeyringError> {
     if let Err(e) = result {
         return Err(KeyringError::Other(eyre::Report::from(e)));
     }
+    #[expect(
+        clippy::as_conversions,
+        reason = "u32 always fits in usize on Windows targets"
+    )]
+    // SAFETY: on success, `data_out` describes a buffer of `cbData` bytes allocated by DPAPI.
     let bytes =
         unsafe { std::slice::from_raw_parts(data_out.pbData, data_out.cbData as usize).to_vec() };
+    // SAFETY: DPAPI allocated `pbData` with `LocalAlloc`; it is copied above and not used again.
     unsafe {
-        let _ = LocalFree(Some(HLOCAL(data_out.pbData as *mut c_void)));
+        let _ = LocalFree(Some(HLOCAL(data_out.pbData.cast::<c_void>())));
     }
     Ok(bytes)
 }
 
+#[expect(unsafe_code, reason = "DPAPI FFI")]
 fn decrypt_bytes(data: &[u8]) -> Result<Vec<u8>, KeyringError> {
     let data_in = CRYPT_INTEGER_BLOB {
         cbData: data.len().try_into().unwrap_or(u32::MAX),
-        pbData: data.as_ptr() as *mut u8,
+        pbData: data.as_ptr().cast_mut(),
     };
     let mut data_out = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: `data_in` points at `data`, which outlives the call and is only read;
+    // `data_out` is a valid out-parameter.
     let result = unsafe {
         CryptUnprotectData(
             &data_in,
@@ -226,15 +237,25 @@ fn decrypt_bytes(data: &[u8]) -> Result<Vec<u8>, KeyringError> {
     if let Err(e) = result {
         return Err(KeyringError::Other(eyre::Report::from(e)));
     }
+    #[expect(
+        clippy::as_conversions,
+        reason = "u32 always fits in usize on Windows targets"
+    )]
+    // SAFETY: on success, `data_out` describes a buffer of `cbData` bytes allocated by DPAPI.
     let bytes =
         unsafe { std::slice::from_raw_parts(data_out.pbData, data_out.cbData as usize).to_vec() };
+    // SAFETY: DPAPI allocated `pbData` with `LocalAlloc`; it is copied above and not used again.
     unsafe {
-        let _ = LocalFree(Some(HLOCAL(data_out.pbData as *mut c_void)));
+        let _ = LocalFree(Some(HLOCAL(data_out.pbData.cast::<c_void>())));
     }
     Ok(bytes)
 }
 
 impl KeyringStore for WindowsStore {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "Credential Manager is synchronous"
+    )]
     async fn get(
         &self,
         service: &str,
@@ -243,7 +264,7 @@ impl KeyringStore for WindowsStore {
     ) -> Result<String, KeyringError> {
         match self.entry(service, user)?.get_password() {
             Ok(p) => Ok(p),
-            Err(NoEntry) => match self.read_file(service, user)? {
+            Err(NoEntry) => match Self::read_file(service, user)? {
                 Some(p) => Ok(p),
                 None => Err(KeyringError::NotFound()),
             },
@@ -251,6 +272,10 @@ impl KeyringStore for WindowsStore {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "Credential Manager is synchronous"
+    )]
     async fn set(
         &self,
         service: &str,
@@ -263,7 +288,7 @@ impl KeyringStore for WindowsStore {
             Err(NoEntry) => Err(KeyringError::NotFound()),
             Err(e) => {
                 if should_fallback_to_file(&e) {
-                    self.write_file(service, user, &data)
+                    Self::write_file(service, user, &data)
                 } else {
                     Err(map_kc(e))
                 }
@@ -271,6 +296,10 @@ impl KeyringStore for WindowsStore {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "Credential Manager is synchronous"
+    )]
     async fn delete(
         &self,
         service: &str,
@@ -278,19 +307,19 @@ impl KeyringStore for WindowsStore {
         _access: Accessibility,
     ) -> Result<(), KeyringError> {
         match self.entry(service, user)?.delete_credential() {
-            Ok(()) => {}
-            Err(NoEntry) => {}
+            Ok(()) | Err(NoEntry) => {}
             Err(e) => return Err(map_kc(e)),
         }
-        self.delete_file(service, user)
+        Self::delete_file(service, user)
     }
 }
 
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
+    use std::{env, fs};
+
     use super::*;
     use crate::service;
-    use std::{env, fs};
 
     #[test]
     fn detects_windows_utf16_limit_errors() {

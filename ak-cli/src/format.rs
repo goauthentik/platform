@@ -1,8 +1,7 @@
+pub use ak_platform::tui::render_json;
 use chrono::{DateTime, Utc};
 use pbjson_types::Timestamp;
 use ratatui::style::{Color, Modifier, Style};
-
-pub use ak_platform::tui::render_json;
 
 // Styles — use functions instead of lazy statics for composability
 pub fn key_style() -> Style {
@@ -29,10 +28,10 @@ pub fn render_timestamp(ot: Option<Timestamp>) -> String {
         Some(t) => {
             let dt: DateTime<Utc> = match t.try_into() {
                 Ok(date) => date,
-                Err(e) => return e.to_string(),
+                Err(e) => return e.to_owned(),
             };
             dt.to_rfc2822()
         }
-        None => "-".to_string(),
+        None => "-".to_owned(),
     }
 }

@@ -17,11 +17,13 @@ use windows::{
     core::{BOOL, Ref, Result, implement},
 };
 
-use crate::credential::{Credential, CredentialDeps};
-use crate::ipc::BrowserAuthFlow;
-use crate::strings::take_pwstr;
-use crate::syscalls::{KeyringPasswordStore, RealSyscalls};
-use crate::tile;
+use crate::{
+    credential::{Credential, CredentialDeps},
+    ipc::BrowserAuthFlow,
+    strings::take_pwstr,
+    syscalls::{KeyringPasswordStore, RealSyscalls},
+    tile,
+};
 
 #[implement(ICredentialProvider, ICredentialProviderSetUserArray)]
 pub struct CredentialProvider {

@@ -4,26 +4,31 @@
 
 use std::ffi::c_void;
 
-use ak_platform::net::server::SocketPermMode;
-use ak_platform::net::{client, server};
-use ak_platform::string::PlatformString;
-use windows::Win32::Foundation::{CloseHandle, HLOCAL, LocalFree};
-use windows::Win32::Security::Authorization::{
-    ConvertSecurityDescriptorToStringSecurityDescriptorW,
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+use ak_platform::{
+    net::{client, server, server::SocketPermMode},
+    string::PlatformString,
 };
-use windows::Win32::Security::{
-    CheckTokenMembership, CreateWellKnownSid, DACL_SECURITY_INFORMATION, GetKernelObjectSecurity,
-    PSECURITY_DESCRIPTOR, PSID, SECURITY_MAX_SID_SIZE, WinBuiltinAdministratorsSid,
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, HLOCAL, LocalFree},
+        Security::{
+            Authorization::{
+                ConvertSecurityDescriptorToStringSecurityDescriptorW,
+                ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+            },
+            CheckTokenMembership, CreateWellKnownSid, DACL_SECURITY_INFORMATION,
+            GetKernelObjectSecurity, PSECURITY_DESCRIPTOR, PSID, SECURITY_MAX_SID_SIZE,
+            WinBuiltinAdministratorsSid,
+        },
+        Storage::FileSystem::{
+            CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            OPEN_EXISTING, READ_CONTROL,
+        },
+    },
+    core::{BOOL, HSTRING, PWSTR},
 };
-use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-    READ_CONTROL,
-};
-use windows::core::{BOOL, HSTRING, PWSTR};
 
 /// A DACL, always held in the spelling Windows itself produces.
-///
 #[derive(Debug, PartialEq, Eq)]
 struct Dacl(String);
 

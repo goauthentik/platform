@@ -4,16 +4,20 @@
 //! `ak_browser.exe`, whose service account cannot reach `ak-sysd`'s pipe
 //! (`BROWSER_PRIVILEGE.md`).
 
+use ak_platform::{
+    generated::{
+        ping::{capabilities_response::Capability, ping_client::PingClient},
+        sys_auth::{
+            InteractiveAuthAsyncRequest, TokenAuthRequest,
+            system_auth_interactive_client::SystemAuthInteractiveClient,
+            system_auth_token_client::SystemAuthTokenClient,
+        },
+    },
+    grpc::grpc_request,
+};
 use eyre::Result;
 use serde::{Deserialize, Serialize};
 use winreg::enums::HKEY_LOCAL_MACHINE;
-
-use ak_platform::generated::ping::capabilities_response::Capability;
-use ak_platform::generated::ping::ping_client::PingClient;
-use ak_platform::generated::sys_auth::system_auth_interactive_client::SystemAuthInteractiveClient;
-use ak_platform::generated::sys_auth::system_auth_token_client::SystemAuthTokenClient;
-use ak_platform::generated::sys_auth::{InteractiveAuthAsyncRequest, TokenAuthRequest};
-use ak_platform::grpc::grpc_request;
 
 /// `ak_ee_wcp_e2e::harness` seeds this same key to turn on `debug`; keep the
 /// name and the `Capabilities` fields in step with it.

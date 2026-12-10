@@ -8,30 +8,30 @@ use ak_platform::{
     },
     grpc::grpc_request_tunnel,
 };
-use eyre::{Context, Result};
+use eyre::{Context as _, Result};
 use pam::constants::PamResultCode;
 
 use crate::auth::interactive::result_to_pam_result;
 
-pub const SSH_AUTH_SOCK: &str = "SSH_AUTH_SOCK";
+pub(crate) const SSH_AUTH_SOCK: &str = "SSH_AUTH_SOCK";
 
-pub fn authenticate_authorize_ssh(
+pub(crate) fn authenticate_authorize_ssh(
     sock_path: String,
-    service: String,
-    host: String,
-    user: String,
-    session_id: String,
+    service: &str,
+    host: &str,
+    user: &str,
+    session_id: &str,
 ) -> Result<PamResultCode> {
     let res = grpc_request_tunnel(sock_path, async |ch| {
         return Ok(SystemAuthAuthorizeClient::new(ch)
             .authorize(SystemAuthorizeRequest {
-                session_id: session_id.clone(),
+                session_id: session_id.to_owned(),
                 authz: Some(AuthorizeRequest {
                     header: Some(RequestHeader {
-                        profile: "".to_string(),
+                        profile: String::new(),
                     }),
                     uid: format!("pam-{host}-{user}-{service}-"),
-                    service: service.to_string(),
+                    service: service.to_owned(),
                 }),
             })
             .await?);

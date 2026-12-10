@@ -1,5 +1,8 @@
+.PHONY: all clean gen help lint lint-fix test-integration test-e2e bump
+
 include common.mk
 
+CARGO := cargo
 TEST_COUNT = 1
 GO_TEST_FLAGS =
 TEST_OUTPUT = ${PWD}/.test-output
@@ -12,17 +15,28 @@ API_PY_PKG := ${PWD}/api/python/authentik_agent_api
 
 TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-sysd
 
-.PHONY: all
-all: clean gen
+all: clean gen  ## Clean build outputs and regenerate code
 
-.PHONY: clean
-clean:
+HELP_WIDTH := $(shell grep -h '^[a-z][^ ]*:.*\#\#' $(MAKEFILE_LIST) 2>/dev/null | \
+	cut -d':' -f1 | awk '{printf "%d\n", length}' | sort -rn | head -1)
+
+help:  ## Show this help
+	@printf "\nSpecify a command. The choices are:\n\n"
+	@grep -Eh '^[0-9a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[0;36m%-$(HELP_WIDTH)s  \033[m %s\n", $$1, $$2}' | \
+		sort
+	@echo ""
+
+clean:  ## Remove build outputs from bin/
 	rm -rf ${PWD}/bin/*
 
-.PHONY: gen
-gen: rs-gen-proto api-gen-proto ee/psso/gen
+#########################
+## Code generation
+#########################
 
-rs-gen-proto:
+gen: rs-gen-proto api-gen-proto ee/psso/gen  ## Generate protobuf bindings and PSSO sources
+
+rs-gen-proto:  ## Generate Rust protobuf bindings into ak-platform
 	cargo install protoc-gen-prost
 	cargo install protoc-gen-tonic
 	cargo install protoc-gen-prost-crate
@@ -38,10 +52,9 @@ rs-gen-proto:
 		--prost-serde_out=$(PROTO_OUT) \
 		-I $(PROTO_DIR) \
 		${PROTO_DIR}/*
-	cargo fmt --all
-	cargo clippy --fix --allow-dirty -p ak-platform
+	"$(MAKE)" lint-fix-rust
 
-api-gen-proto:
+api-gen-proto:  ## Generate Go and Python bindings for the public agent API
 	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
 	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 	protoc \
@@ -62,18 +75,13 @@ api-gen-proto:
 	# protoc emits top-level imports; make them package-relative.
 	$(SED_INPLACE) -E 's/^import ([a-z_]+_pb2)/from . import \1/' $(API_PY_PKG)/*_pb2.py $(API_PY_PKG)/*_pb2.pyi $(API_PY_PKG)/*_grpc.py
 
-api-test:
+api-test:  ## Run the public agent API binding tests
 	cd ${PWD}/api/python && uv run --locked pytest -q tests
 	cd ${PWD}/api/go && go test ./...
 
-ci-install-deps:
-ifeq ($(PLATFORM),gnu/linux)
-ifeq ($(CI),true)
-	sudo apt-get update
-	sudo apt-get install -y \
-		build-essential pkg-config libpam0g-dev libudev-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-endif
-endif
+#########################
+## Lint
+#########################
 
 # credprovider and browser-host are Windows-only workspace members: the first
 # is written against Win32 APIs that don't exist off Windows, the second
@@ -95,45 +103,26 @@ RS_LINT_EXCLUDE += --exclude ak-macos-touchid
 endif
 endif
 
-format:
-	cargo fmt
-	cargo clippy \
-		--fix \
-		--allow-dirty \
-		--workspace \
-		$(RS_LINT_EXCLUDE)
+lint-fix-rust:  ## Format Rust sources (rustfmt) and apply clippy fixes
+	$(CARGO) +nightly fmt --all -- --config-path "${PWD}/.cargo/rustfmt.toml"
+	$(CARGO) clippy --fix --allow-dirty --workspace $(RS_LINT_EXCLUDE)
 
-lint-rs:
-	cargo fmt --all
-	cargo clippy --workspace \
-		${RS_LINT_EXCLUDE} \
-		${RS_TEST_FLAGS}
-	cargo clippy --fix \
-		--allow-dirty \
-		--workspace \
-		${RS_LINT_EXCLUDE} \
-		${RS_TEST_FLAGS}
+lint-fix: lint-fix-rust  ## Format and automatically fix Rust sources
 
-lint-rs-ci:
-	cargo fmt --all --check
-	cargo clippy --workspace \
-		${RS_LINT_EXCLUDE} \
-		${RS_TEST_FLAGS} \
-		-- -D warnings
-	cargo deny --config "${PWD}/.cargo/deny.toml" --locked --workspace check
-
-lint-spellcheck:
+lint-spellcheck:  ## Reports spelling errors
 	pnpm install
 	pnpm run lint:spellcheck
 
-.PHONY: lint
-lint:$(foreach target,$(TARGETS),${target}/lint)
-	"$(MAKE)" lint-rs
+lint: $(foreach target,$(TARGETS),${target}/lint) ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny  ## Lint all targets and the Rust workspace
 
-test-integration:
+#########################
+## Test
+#########################
+
+test-integration:  ## Run integration tests
 	"$(MAKE)" test GO_TEST_FLAGS=-tags=integration
 
-test-e2e: containers/e2e/local-build
+test-e2e: containers/e2e/local-build  ## Build the e2e container and run the e2e tests
 	$(call cargo_test,ak-platform-e2e)
 
 test-e2e-ci:
@@ -142,27 +131,34 @@ test-e2e-ci:
 test-e2e-convert:
 	$(call rs_e2e_coverage_convert)
 
-test-setup:
+test-setup:  ## Configure ak-cli against the local authentik instance
 	cargo run -p ak-cli -- -v config setup --authentik-url http://authentik:9000
 
-test-ssh:
+test-ssh:  ## SSH into the test machine
 	ssh -i akadmin@ak-platform-test-machine
 
-test-shell:
+test-shell:  ## Open a shell in the test machine container
 	docker exec -it authentik-platform_devcontainer-test-machine-1 bash
 
-test-join:
+test-join:  ## Join the test machine to the local authentik domain
 	docker exec \
 		-it \
 		--env AK_SYS_INSECURE_ENV_TOKEN=test-enroll-key \
 		authentik-platform_devcontainer-test-machine-1 \
 		ak-sysd domains join ak -a http://authentik:9000
 
-test-full: clean ak-agent/test-deploy ak-sysd/test-deploy ak-cli/test-deploy ak-nss/test-deploy ak-pam/test-deploy test-ssh
+test-full: clean ak-agent/test-deploy ak-sysd/test-deploy ak-cli/test-deploy ak-nss/test-deploy ak-pam/test-deploy test-ssh  ## Deploy all components to the test machine and SSH into it
 
 dev--initialize: containers/test/local-build
 
-bump:
+#########################
+## Release
+#########################
+
+bump:  ## Bump the platform version. Usage: make bump version=x.y.z
+ifndef version
+	$(error Usage: make bump version=x.y.z )
+endif
 	$(SED_INPLACE) 's/VERSION = .*/VERSION = ${version}/g' common.mk
 	$(SED_INPLACE) 's/^version = "${VERSION}"/version = "${version}"/g' ${TOP}/Cargo.toml ${TOP}/Cargo.lock
 	$(SED_INPLACE) 's/Settings Schema (${VERSION})/Settings Schema (${version})/' ${TOP}/ak-agent/settings.schema.json
@@ -170,7 +166,7 @@ bump:
 	"$(MAKE)" vpkg/macos/bump
 	"$(MAKE)" ee/psso/bump || true
 
-print-version:
+print-version:  ## Print the current version
 	@echo ${VERSION}
 
 # Must match the release the apps report (`ak_meta::sentry_options`, browser-ext `sentry.ts`).
@@ -178,10 +174,42 @@ SENTRY_RELEASE := ak-platform@${VERSION}
 SENTRY_RELEASES_CLI := npx @sentry/cli releases --org authentik-security-inc --project platform
 
 # Associates commits with the release so `Fixes PLATFORM-123` resolves issues on release.
-sentry-release:
+sentry-release:  ## Create and finalize the Sentry release for this version
 	${SENTRY_RELEASES_CLI} new ${SENTRY_RELEASE}
 	${SENTRY_RELEASES_CLI} set-commits --auto --ignore-missing ${SENTRY_RELEASE}
 	${SENTRY_RELEASES_CLI} finalize ${SENTRY_RELEASE}
+
+#########################
+## CI
+#########################
+# These targets are used by GitHub actions to allow usage of matrix
+# which makes the YAML File a lot smaller
+
+ci--meta-debug:
+	$(CARGO) --version || echo "No rust installed"
+	$(CARGO) +nightly fmt --version || echo "No nightly rustfmt installed"
+
+ci-install-deps:
+ifeq ($(PLATFORM),gnu/linux)
+ifeq ($(CI),true)
+	sudo apt-get update
+	sudo apt-get install -y \
+		build-essential pkg-config libpam0g-dev libudev-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+endif
+endif
+
+ci-lint-rustfmt: ci--meta-debug
+	$(CARGO) +nightly fmt --all --check -- --config-path "${PWD}/.cargo/rustfmt.toml"
+
+ci-lint-clippy: ci--meta-debug
+	$(CARGO) clippy --workspace $(RS_LINT_EXCLUDE) -- -D warnings
+
+ci-lint-cargo-deny: ci--meta-debug
+	$(CARGO) deny --config "${PWD}/.cargo/deny.toml" --locked --workspace check
+
+#########################
+## Subprojects
+#########################
 
 ak-pam/%:
 	"$(MAKE)" -C "${TOP}/ak-pam" $*
