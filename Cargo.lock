@@ -415,6 +415,8 @@ dependencies = [
 name = "ak-macos-touchid"
 version = "0.75.0"
 dependencies = [
+ "objc2-app-kit",
+ "objc2-foundation",
  "swift-bridge",
  "swift-bridge-build",
 ]

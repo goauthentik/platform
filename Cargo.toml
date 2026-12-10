@@ -189,6 +189,8 @@ jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 libc = "0.2.186"
 log = { version = "0.4.32", features = ["kv"] }
 oauth2 = { version = "5.0.0", default-features = false }
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
 pbjson = "0.9.0"
 pbjson-types = "0.9.0"
 proc-macro2 = "1"
