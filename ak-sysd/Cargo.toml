@@ -63,7 +63,7 @@ signal-hook = "0.4"
 # `malloc` is unsupported (macOS) the feature is inert and jemalloc stays
 # prefixed, which is a graceful downgrade rather than a build failure.
 [target.'cfg(not(target_os = "windows"))'.dependencies]
-tikv-jemallocator = { version = "0.7.0", features = [
+tikv-jemallocator = { version = "0.8.0", features = [
     "unprefixed_malloc_on_supported_platforms",
 ] }
 
