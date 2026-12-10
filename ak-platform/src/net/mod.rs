@@ -1,4 +1,5 @@
 pub mod client;
+pub mod elevate;
 pub mod server;
 #[cfg(windows)]
 mod win_pipe;

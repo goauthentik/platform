@@ -33,6 +33,7 @@ jobs:
           - ak-nss
           - ak-pam
           - ak-sysd
+          - ak-sysd-ctrl-relay
           - ee/wcp
         platform: ${{ fromJSON(inputs.platforms) }}
         exclude:
@@ -45,6 +46,9 @@ jobs:
             platform: macos-26
           - target: ak-nss
             platform: windows-2025
+          # macOS gates sysd's CTRL socket on the peer's code signature instead
+          - target: ak-sysd-ctrl-relay
+            platform: macos-26
           # wcp is a windows-only credential provider
           - target: ee/wcp
             platform: macos-26

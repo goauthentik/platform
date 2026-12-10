@@ -475,6 +475,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "chrono",
+ "core-foundation",
  "dirs-next",
  "env_filter",
  "eventlog",
@@ -482,6 +483,7 @@ dependencies = [
  "http 1.6.0",
  "http-body",
  "http-body-util",
+ "hyper",
  "hyper-util",
  "interprocess",
  "jsonwebtoken",
@@ -495,6 +497,7 @@ dependencies = [
  "pbjson-types",
  "prost",
  "reqwest",
+ "security-framework",
  "serde",
  "serde_json",
  "serde_with",
@@ -674,6 +677,18 @@ dependencies = [
  "windows-service",
  "windows_exe_info",
  "zbus",
+]
+
+[[package]]
+name = "ak-sysd-ctrl-relay"
+version = "0.75.0"
+dependencies = [
+ "ak-meta",
+ "ak-platform",
+ "eyre",
+ "sentry",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -22,6 +22,7 @@ sha2 = { workspace = true }
 uuid = { workspace = true }
 reqwest = { workspace = true }
 url = { workspace = true }
+hyper = "1"
 hyper-util = { workspace = true }
 log = { workspace = true }
 pbjson = { workspace = true }
@@ -29,7 +30,7 @@ pbjson-types = { workspace = true }
 prost = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "io-util"] }
 tonic = { workspace = true }
 tonic-prost = { workspace = true }
 tower = { workspace = true }
@@ -54,19 +55,27 @@ serde_with = "3.21.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 oslog = "0.2.0"
+# `net::server::admin` checks CTRL peers' code signatures.
+core-foundation = { workspace = true }
+security-framework = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 syslog = "7.0.0"
+# `net::elevate::linux` spawns the CTRL relay helper through `pkexec`.
+tokio = { workspace = true, features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
 eventlog = "0.4.0"
-windows = { workspace = true }
-# SDDL literals for the named-pipe DACLs in `net::server`; must stay on the same
-# major as the `widestring` re-exported through `interprocess`.
+# SDDL literals for the named-pipe DACLs in `net::server`; must stay on the
+# same major as the `widestring` re-exported through `interprocess`.
 widestring = "1"
+# `net::elevate::windows` builds a locked-down rendezvous pipe and launches
+# the CTRL relay helper elevated.
+tokio = { workspace = true, features = ["net"] }
+windows = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "io-util", "time"] }

@@ -40,6 +40,19 @@ pub fn sysd_socket_path(id: SysdSocketID) -> PlatformString {
     }
 }
 
+/// Where packaging installs the elevated CTRL relay helper.
+///
+/// `vpkg/linux/agent-desktop/nfpm.yaml` and `vpkg/windows/Package.wxs` must
+/// agree with this. macOS has no relay;
+/// sysd checks the caller's code signature instead, see `net::server::admin`.
+/// On Linux the value is also the `org.freedesktop.policykit.exec.path` in
+/// `io.goauthentik.platform.policy`, which pkexec matches on exactly.
+pub fn sysd_ctrl_relay_path() -> PlatformString {
+    PlatformString::new()
+        .with_linux("/usr/bin/ak-sysd-ctrl-relay")
+        .with_windows(r"C:\Program Files\Authentik Security Inc\sysd\ak-sysd-ctrl-relay.exe")
+}
+
 pub enum AgentSocketID {
     Default,
     /// SSH agent that follows the active profile.
