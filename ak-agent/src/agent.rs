@@ -11,7 +11,7 @@ use waitgroup::WaitGroup;
 use crate::config::{ConfigV1, ConfigV1Profile, Settings};
 use crate::grpc::AgentGRPCServer;
 use crate::ssh::AgentSSHServer;
-use crate::token::{global::GlobalTokenManager, parse_unverified};
+use crate::token::global::GlobalTokenManager;
 
 #[derive(Clone)]
 pub struct Agent {
@@ -42,10 +42,7 @@ impl Agent {
         let p = cfg.profiles.get(profile)?;
         Some(PromptAccount {
             profile: profile.to_owned(),
-            // Only shown, so the unverified claims of our own token are fine.
-            username: parse_unverified(&p.access_token())
-                .map(|c| c.preferred_username)
-                .unwrap_or_default(),
+            username: p.username.clone(),
             authentik_url: p.authentik_url.clone(),
         })
     }
@@ -81,6 +78,7 @@ impl Agent {
         for (name, c_prof) in snapshot {
             let mut profile = Profile {
                 name: name.clone(),
+                username: c_prof.username.clone(),
                 authentik_url: c_prof.authentik_url.clone(),
                 dpop_bound: c_prof.dpop_enabled(),
                 status: ProfileStatus::Failed as i32,

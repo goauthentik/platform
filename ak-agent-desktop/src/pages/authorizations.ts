@@ -312,8 +312,8 @@ export class Authorizations extends LitElement {
 
         return html`<div class="card summary">
             ${
-                this.user?.user.avatar
-                    ? html`<img class="avatar" src=${this.user.user.avatar} alt="" />`
+                this.user?.user.avatar || p.avatar
+                    ? html`<img class="avatar" src=${this.user?.user.avatar || p.avatar} alt="" />`
                     : nothing
             }
             <div class="who">

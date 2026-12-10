@@ -1,4 +1,3 @@
-import { SessionUser } from "@goauthentik/api";
 import logoSvg from "@goauthentik/brand-assets/icon_left_brand_white.svg?raw";
 
 import { platform } from "@tauri-apps/plugin-os";
@@ -9,8 +8,8 @@ import { unsafeHTML } from "lit/directives/unsafe-html.js";
 
 @customElement("ak-platform-header")
 export class Header extends LitElement {
-    @property({ type: Object })
-    user?: SessionUser;
+    @property()
+    avatar?: string;
 
     static styles = css`
         :host {
@@ -78,9 +77,9 @@ export class Header extends LitElement {
             <div class="header" @mousedown=${this._startDrag}>
                 <div class="logo" data-platform="${platform()}">${unsafeHTML(logoSvg)}</div>
                 ${
-                    this.user
+                    this.avatar
                         ? html`<div class="actions">
-                              <img class="avatar" src="${this.user?.user.avatar || ""}" />
+                              <img class="avatar" src="${this.avatar}" />
                           </div>`
                         : nothing
                 }
