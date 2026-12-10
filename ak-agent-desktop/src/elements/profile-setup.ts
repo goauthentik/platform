@@ -168,8 +168,8 @@ export class ProfileSetup extends LitElement {
     renderFields() {
         if (this.reauth) {
             return html`<p>
-                The session for profile <strong>${this.reauth}</strong> has expired. Sign in again
-                in your browser to continue.
+                The session for profile <strong>${this.reauth}</strong> can't be renewed. Sign in
+                again in your browser to continue.
             </p>`;
         }
 

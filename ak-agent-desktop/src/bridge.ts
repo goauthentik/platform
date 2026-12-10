@@ -12,6 +12,8 @@ export interface profile {
     nextRenew?: Date;
     status?: ProfileStatus;
     dpopBound?: boolean;
+    /** Cached from the last user info lookup. */
+    avatar?: string;
 }
 
 export async function userInfo(profile: string): Promise<SessionUser> {
@@ -33,6 +35,7 @@ export async function listProfiles(): Promise<profile[]> {
         nextRenew?: string;
         status?: ProfileStatus;
         dpopBound?: boolean;
+        avatar?: string;
     }
 
     return await invoke<r_profile[]>("list_profiles").then((p) => {

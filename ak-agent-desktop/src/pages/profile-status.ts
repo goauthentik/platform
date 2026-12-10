@@ -226,8 +226,11 @@ export class ProfileStatus extends LitElement {
                                                             ></ak-profile-setup>`
                                                       : p.status === "FAILED"
                                                         ? html`<span class="status-badge failed"
-                                                              >Renewal Failed</span
-                                                          >`
+                                                                  >Renewal Failed</span
+                                                              >
+                                                              <ak-profile-setup
+                                                                  reauth=${p.name}
+                                                              ></ak-profile-setup>`
                                                         : html`<span class="status-badge ${status}"
                                                               >${STATUS_LABELS[status]}</span
                                                           >`
@@ -243,7 +246,13 @@ export class ProfileStatus extends LitElement {
                                               }
                                           </div>
                                       </div>
-                                      <div class="profile-username">Username: ${p.username}</div>
+                                      ${
+                                          p.username
+                                              ? html`<div class="profile-username">
+                                                    Username: ${p.username}
+                                                </div>`
+                                              : nothing
+                                      }
                                       <div class="profile-url">
                                           <button
                                               @click=${() => {

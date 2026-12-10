@@ -243,4 +243,19 @@ mod tests {
         assert!(!c.profiles.contains_key("a"));
         assert_eq!(c.active_profile, "b");
     }
+
+    #[test]
+    fn username_survives_unreadable_token() {
+        let mut p = ConfigV1Profile::from_tokens(
+            "https://authentik.example".into(),
+            "app".into(),
+            "client".into(),
+            fake_access_token("alice"),
+            "rt".into(),
+            String::new(),
+        );
+        assert_eq!(p.username, "alice");
+        p.set_access_token("");
+        assert_eq!(p.username, "alice");
+    }
 }

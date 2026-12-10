@@ -218,7 +218,10 @@ export class AppShell extends LitElement {
     render() {
         return html`
             <ak-platform-header
-                .user=${this.user}
+                .avatar=${
+                    this.user?.user.avatar ||
+                    this.profiles?.find((p) => p.name === this.activeProfile)?.avatar
+                }
                 @mousedown=${(ev: MouseEvent) => {
                     const appWindow = getCurrentWindow();
 
