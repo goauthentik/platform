@@ -167,8 +167,8 @@ importers:
   .:
     devDependencies:
       '@cspell/cspell-json-reporter':
-        specifier: ^10.6.0
-        version: 10.6.0
+        specifier: ^10.7.0
+        version: 10.7.0
       cspell:
         specifier: ^10.7.0
         version: 10.7.0
@@ -322,10 +322,6 @@ packages:
     resolution: {integrity: sha512-pPFGNo2Ok03ZZcesNU+hC3aoz8h4bYq0gSMpbMRkrhfxsc+bV3fs1ZEferZ0pJyE3xWroSfn1AyUDT6NBpR08g==}
     engines: {node: '>=22.18.0'}
 
-  '@cspell/cspell-json-reporter@10.6.0':
-    resolution: {integrity: sha512-C+AeJVvKw9eHjgSCIpNeZqFwhfWjAFsh/Pii7aUE0D5D5Z3Wsp3PVVpE+FuVqXifolovvUD9/WAdnF9pXpTVhw==}
-    engines: {node: '>=22.18.0'}
-
   '@cspell/cspell-json-reporter@10.7.0':
     resolution: {integrity: sha512-37NaaMRDKgRK8C9AQkeULW7grKeOJaaminPfp76JNRygqqHtGXu6AWC2BismIkesBS3MudjSIT+/DTl8M3Bg5w==}
     engines: {node: '>=22.18.0'}
@@ -344,10 +340,6 @@ packages:
 
   '@cspell/cspell-service-bus@10.7.0':
     resolution: {integrity: sha512-kmRYpOTjqDi83ne6v7SQBUhFYgKNYikS06hyWikBTo5uaGLo8VRKbFjy1g97SfNpuXVZYhC1mDQKkpheEeVtNA==}
-    engines: {node: '>=22.18.0'}
-
-  '@cspell/cspell-types@10.6.0':
-    resolution: {integrity: sha512-QVEVG+PIN9I+vT7XlNGxYGMXcqUahxE6w3gFMI0OPxzh5uOa9OGHKO9B60P55H86YZwg4BeloaU+JSnNd/npew==}
     engines: {node: '>=22.18.0'}
 
   '@cspell/cspell-types@10.7.0':
@@ -2603,10 +2595,6 @@ snapshots:
       '@cspell/dict-vue': 3.0.5
       '@cspell/dict-zig': 1.0.0
 
-  '@cspell/cspell-json-reporter@10.6.0':
-    dependencies:
-      '@cspell/cspell-types': 10.6.0
-
   '@cspell/cspell-json-reporter@10.7.0':
     dependencies:
       '@cspell/cspell-types': 10.7.0
@@ -2620,8 +2608,6 @@ snapshots:
       global-directory: 5.0.0
 
   '@cspell/cspell-service-bus@10.7.0': {}
-
-  '@cspell/cspell-types@10.6.0': {}
 
   '@cspell/cspell-types@10.7.0': {}
 

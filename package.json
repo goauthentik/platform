@@ -6,7 +6,7 @@
         "lint:spellcheck": "cspell . --config cspell.config.jsonc"
     },
     "devDependencies": {
-        "@cspell/cspell-json-reporter": "^10.6.0",
+        "@cspell/cspell-json-reporter": "^10.7.0",
         "cspell": "^10.7.0"
     },
     "engines": {
