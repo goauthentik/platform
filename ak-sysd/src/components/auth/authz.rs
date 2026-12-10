@@ -140,7 +140,8 @@ pub(crate) async fn authorize_via_tunnel(
     Ok(verified)
 }
 
-#[cfg(test)]
+// The tunnel path is only taken on Linux, and these tests need unix sockets.
+#[cfg(all(test, unix))]
 mod tests {
     use std::error::Error;
     use std::sync::{Arc, Mutex};

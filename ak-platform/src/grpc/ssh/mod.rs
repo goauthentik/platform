@@ -73,6 +73,12 @@ impl SSHTunnel {
         })
     }
 
+    /// Windows pipes carry no server uid to check, and only ak-pam on Linux needs this.
+    #[cfg(not(unix))]
+    pub async fn connect_to_served_by(_sock_path: &str, _uid: u32) -> Result<Self> {
+        eyre::bail!("agent socket ownership can't be checked on this platform")
+    }
+
     pub fn service<S>(&self, _inner: S) -> SSHService {
         SSHService {
             layer: self.clone(),
