@@ -82,8 +82,15 @@ endif
 
 .PHONY: package
 package: build-app
+# Non-relocatable, otherwise Installer installs over any app with the same bundle ID (e.g. a local build)
+	rm -rf "${TOP}/bin/${TARGET}/root"
+	mkdir -p "${TOP}/bin/${TARGET}/root"
+	mv "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}" "${TOP}/bin/${TARGET}/root/"
+	pkgbuild --analyze --root "${TOP}/bin/${TARGET}/root" "${TOP}/bin/${TARGET}/component.plist"
+	plutil -replace 0.BundleIsRelocatable -bool NO "${TOP}/bin/${TARGET}/component.plist"
 	pkgbuild \
-		--component "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}" \
+		--root "${TOP}/bin/${TARGET}/root" \
+		--component-plist "${TOP}/bin/${TARGET}/component.plist" \
 		--identifier "io.goauthentik.agent" \
 		--version "${VERSION}" \
 		--scripts "${PWD}/scripts" \
@@ -95,7 +102,7 @@ package: build-app
 		--package-path "${TOP}/bin/${TARGET}" \
 		--resources "${PWD}/resources" \
 		"${TOP}/bin/${TARGET}/authentik Agent Installer.pkg"
-	cd "${TOP}/bin/${TARGET}" && rm "agent.pkg" && rm -rf "${MACOS_APP_NAME}"
+	cd "${TOP}/bin/${TARGET}" && rm -rf "agent.pkg" "component.plist" "root"
 ifneq (${MACOS_NOTARY_KEY_PATH},)
 	result=$$(xcrun notarytool submit \
 		--key "${MACOS_NOTARY_KEY_PATH}" \
