@@ -61,12 +61,12 @@ fn rdp_cert_fingerprint() -> String {
 pub fn gather() -> HashMap<String, Value> {
     let mut vendor = HashMap::new();
     vendor.insert(
-        "agent_version".to_string(),
+        "agent_version".to_owned(),
         Value::String(ak_meta::full_version()),
     );
-    vendor.insert("ssh_host_keys".to_string(), Value::from(ssh_host_keys()));
+    vendor.insert("ssh_host_keys".to_owned(), Value::from(ssh_host_keys()));
     vendor.insert(
-        "rdp_cert_fingerprint".to_string(),
+        "rdp_cert_fingerprint".to_owned(),
         Value::String(rdp_cert_fingerprint()),
     );
     vendor

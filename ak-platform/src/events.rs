@@ -1,13 +1,15 @@
-use std::any::{Any, TypeId};
-use std::collections::HashMap;
-use std::fmt;
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::{Arc, RwLock};
+use std::{
+    any::{Any, TypeId},
+    collections::HashMap,
+    fmt,
+    pin::Pin,
+    sync::{Arc, RwLock},
+};
 
-/// Anything dispatchable on the [`EventBus`]. Topics are plain types declared
-/// next to the component that owns them — the bus keys on `TypeId`, so
-/// there's no central enum to extend when a component grows an event.
+/// Anything dispatchable on the [`EventBus`].
+///
+/// Topics are plain types declared next to the component that owns them — the bus keys on `TypeId`,
+/// so there's no central enum to extend when a component grows an event.
 pub trait Event: Any + Clone + fmt::Debug + Send + Sync + 'static {}
 impl<T: Any + Clone + fmt::Debug + Send + Sync + 'static> Event for T {}
 
@@ -86,8 +88,9 @@ impl fmt::Debug for EventBus {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use tokio::sync::mpsc;
+
+    use super::*;
 
     #[derive(Clone, Debug)]
     struct Ping(u32);

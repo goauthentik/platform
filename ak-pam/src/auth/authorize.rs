@@ -1,35 +1,41 @@
-use ak_platform::generated::agent::RequestHeader;
-use ak_platform::generated::agent_auth::{AuthorizeContext, AuthorizeRequest};
-use ak_platform::generated::sys_auth::SystemAuthorizeRequest;
-use ak_platform::generated::sys_auth::system_auth_authorize_client::SystemAuthAuthorizeClient;
-use ak_platform::grpc::grpc_request;
-use eyre::{Context, Result};
+use ak_platform::{
+    generated::{
+        agent::RequestHeader,
+        agent_auth::{AuthorizeContext, AuthorizeRequest},
+        sys_auth::{
+            SystemAuthorizeRequest, system_auth_authorize_client::SystemAuthAuthorizeClient,
+        },
+    },
+    grpc::grpc_request,
+};
+use eyre::{Context as _, Result};
 use gethostname::gethostname;
-use pam::constants::PamResultCode;
-use pam::module::PamHandle;
+use pam::{constants::PamResultCode, module::PamHandle};
 
-use crate::auth::interactive::result_to_pam_result;
-use crate::dir::check_user_exists;
-use crate::pam_env::pam_get_env;
-use crate::{ENV_SESSION_ID, username};
+use crate::{
+    ENV_SESSION_ID, auth::interactive::result_to_pam_result, dir::check_user_exists,
+    pam_env::pam_get_env, username,
+};
 
 const SSH_AUTH_SOCK: &str = "SSH_AUTH_SOCK";
 
-pub fn authenticate_authorize_impl(pamh: &mut PamHandle, service: String) -> Result<PamResultCode> {
+pub(crate) fn authenticate_authorize_impl(
+    pamh: &mut PamHandle,
+    service: String,
+) -> Result<PamResultCode> {
     let binding = gethostname();
-    let host = match binding.to_str() {
-        Some(t) => t.to_string(),
-        None => {
-            tracing::warn!("failed to get hostname");
-            return Ok(PamResultCode::PAM_IGNORE);
-        }
+    let host = if let Some(t) = binding.to_str() {
+        t.to_owned()
+    } else {
+        tracing::warn!("failed to get hostname");
+        return Ok(PamResultCode::PAM_IGNORE);
     };
     let user = username(pamh).context("Couldn't get username")?;
     // Check if user actually exists in authentik
-    check_user_exists(user.clone())?;
+    check_user_exists(&user)?;
     let authz = AuthorizeRequest {
         header: Some(RequestHeader {
-            profile: "".to_string(),
+            profile: String::new(),
         }),
         uid: format!("pam-{host}-{user}-{service}-"),
         service,
@@ -75,9 +81,7 @@ fn lookup_env(pamh: &mut PamHandle, key: &str) -> Option<String> {
 
 /// The command line of the process PAM runs in, i.e. `sudo <command>` for sudo.
 fn own_cmdline() -> String {
-    std::fs::read("/proc/self/cmdline")
-        .map(|raw| cmdline_from_proc(&raw))
-        .unwrap_or_default()
+    std::fs::read("/proc/self/cmdline").map_or_default(|raw| cmdline_from_proc(&raw))
 }
 
 /// `/proc/<pid>/cmdline` is NUL-separated argv with a trailing NUL.

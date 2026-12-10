@@ -1,22 +1,31 @@
-use crate::mcp::{AgentIdentity, AuthentikMcp, Grant, origin::AllowedOrigin};
-use ak_platform::generated::agent::RequestHeader;
-use ak_platform::generated::agent_auth::TokenExchangeRequest;
-use ak_platform::grpc::assert_response_valid;
-use authentik_client::models::AgentCreateRequest;
+use std::time::Duration;
+
+use ak_platform::{
+    generated::{agent::RequestHeader, agent_auth::TokenExchangeRequest},
+    grpc::assert_response_valid,
+};
 use authentik_client::{
     apis::{
         agents_api::agents_agents_create,
         core_api::{core_applications_list, core_users_me_retrieve},
         requests_api::{requests_grant_requests_agent_create, requests_grant_requests_retrieve},
     },
-    models::{AgentGrantRequestCreateRequest, Application, GrantRequest, RequestStatus},
+    models::{
+        AgentCreateRequest, AgentGrantRequestCreateRequest, Application, GrantRequest,
+        RequestStatus,
+    },
 };
 use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
-use rmcp::{ErrorData as McpError, model::*, schemars};
+use rmcp::{
+    ErrorData as McpError,
+    model::{CallToolResult, ContentBlock, Resource},
+    schemars,
+};
 use serde::Deserialize;
-use std::time::Duration;
 use tokio::time::Instant;
 use uuid::Uuid;
+
+use crate::mcp::{AgentIdentity, AuthentikMcp, Grant, origin::AllowedOrigin};
 
 /// How often and for how long `grant_status` polls when asked to wait.
 const WAIT_INTERVAL: Duration = Duration::from_secs(3);
@@ -84,7 +93,7 @@ pub struct TokenExchangeArgs {
 }
 
 impl AuthentikMcp {
-    pub async fn _list_applications(
+    pub async fn list_applications_impl(
         &self,
         args: ListApplicationsArgs,
     ) -> Result<CallToolResult, McpError> {
@@ -111,7 +120,7 @@ impl AuthentikMcp {
         Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
     }
 
-    pub async fn _request_access(
+    pub async fn request_access_impl(
         &self,
         args: RequestAccessArgs,
         ui: bool,
@@ -144,11 +153,7 @@ impl AuthentikMcp {
                 .map_err(|e| {
                     McpError::internal_error(format!("request access failed: {e}"), None)
                 })?;
-        let uuid = res
-            .grant_request
-            .uuid
-            .map(|u| u.to_string())
-            .unwrap_or_default();
+        let uuid = res.grant_request.uuid.map_or_default(|u| u.to_string());
         // A client rendering the grant request view shows the link and reports the outcome itself.
         let mut result = CallToolResult::success(if ui {
             vec![ContentBlock::text(format!(
@@ -186,7 +191,10 @@ impl AuthentikMcp {
         Ok(result)
     }
 
-    pub async fn _grant_status(&self, args: GrantStatusArgs) -> Result<CallToolResult, McpError> {
+    pub async fn grant_status_impl(
+        &self,
+        args: GrantStatusArgs,
+    ) -> Result<CallToolResult, McpError> {
         // Checked as the agent's owner, who can view the request, rather than as the agent:
         // agent tokens only live as long as this process, and the view outlives it when the
         // host restarts the server.
@@ -226,7 +234,10 @@ impl AuthentikMcp {
         self.agents.lock().await.get(identifier)?.expires
     }
 
-    pub async fn _create_agent(&self, args: CreateAgentArgs) -> Result<CallToolResult, McpError> {
+    pub async fn create_agent_impl(
+        &self,
+        args: CreateAgentArgs,
+    ) -> Result<CallToolResult, McpError> {
         let config = self.configuration(args.profile).await?;
         // Without a parent the server provisions a parentless system agent (an admin-only action)
         // instead of a self-service one owned by, and approved through, the current user.
@@ -249,24 +260,25 @@ impl AuthentikMcp {
             },
         );
         let mut cb = vec![ContentBlock::text(format!(
-            "The agent identity was successfully created. Use {} in future tool calls to use its identity.",
+            "The agent identity was successfully created. Use {} in future tool calls to use its \
+             identity.",
             result.agent.username
         ))];
         if let Some(Some(exp)) = result.agent.expires {
             cb.push(ContentBlock::text(format!(
-                "The agent identity will auto-expire at {}. After this time has passed, re-request a new identity.",
-                    exp
+                "The agent identity will auto-expire at {exp}. After this time has passed, \
+                 re-request a new identity."
             )));
         }
         Ok(CallToolResult::success(cb))
     }
 
-    pub async fn _token_exchange(
+    pub async fn token_exchange_impl(
         &self,
         args: TokenExchangeArgs,
     ) -> Result<CallToolResult, McpError> {
         let mut app = self.app.clone();
-        let _profile = match args.profile.clone() {
+        let profile = match args.profile.clone() {
             Some(p) => p,
             None => app.profile().await,
         };
@@ -279,7 +291,7 @@ impl AuthentikMcp {
             .map_err(|e| McpError::internal_error(format!("agent connection failed: {e}"), None))?
             .auth()
             .cached_token_exchange(TokenExchangeRequest {
-                header: Some(RequestHeader { profile: _profile }),
+                header: Some(RequestHeader { profile }),
                 scopes: args.scopes.unwrap_or_default(),
                 audience: args.target_id.clone(),
                 actor_token: Some(agent_token.clone()),
@@ -296,10 +308,7 @@ impl AuthentikMcp {
 
         let application = self.application_for(&args.target_id, args.profile).await?;
         tracing::debug!("Application for target: {:?}", application);
-        let origins = application
-            .as_ref()
-            .map(origins_for_application)
-            .unwrap_or_default();
+        let origins = application.as_ref().map_or_default(origins_for_application);
         let expires_at = Utc::now() + TimeDelta::seconds(res.expires_in);
 
         let mut cb = vec![ContentBlock::text(format!(
@@ -358,7 +367,7 @@ impl AuthentikMcp {
             None,
             None,
             None,
-            Some(100),
+            Some(100_i32),
             None,
             None,
         )

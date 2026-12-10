@@ -1,7 +1,8 @@
-use crate::agent::Agent;
 use ak_meta::full_version;
 use ak_platform::string::PlatformString;
 use eyre::Result;
+
+use crate::agent::Agent;
 
 pub mod agent;
 pub mod config;

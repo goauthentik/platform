@@ -1,8 +1,19 @@
-//! Stand-in for the `IQueryContinueWithStatus` LogonUI passes to `Connect`,
+//! Stand-in for the `IQueryContinueWithStatus` `LogonUI` passes to `Connect`,
 //! covering both "let it finish" and "user backed out of the tile".
+#![expect(
+    unsafe_code,
+    clippy::missing_trait_methods,
+    clippy::ref_as_ptr,
+    trivial_casts,
+    clippy::as_pointer_underscore,
+    clippy::inline_always,
+    reason = "fired inside `windows::core::implement`'s expansion, not code written here"
+)]
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicU32, Ordering},
+};
 
 use windows::{
     Win32::{
@@ -55,7 +66,7 @@ pub fn query_continue(cancel_after: Option<u32>) -> (IQueryContinueWithStatus, Q
     let state = Arc::new(State::default());
     let com = FakeQueryContinue {
         cancel_after,
-        state: state.clone(),
+        state: Arc::clone(&state),
     }
     .into();
     (com, QueryContinueProbe(state))
@@ -79,6 +90,8 @@ impl IQueryContinueWithStatus_Impl for FakeQueryContinue_Impl {
         let message = if psz.is_null() {
             String::new()
         } else {
+            // SAFETY: non-null, and the caller passes a NUL-terminated string
+            // that lives for the duration of this call.
             unsafe { psz.to_string() }.unwrap_or_default()
         };
         self.state

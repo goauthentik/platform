@@ -1,5 +1,5 @@
 use authentik_client::models::{NetworkInterfaceRequest, NetworkRequest};
-use eyre::{Context, Result};
+use eyre::{Context as _, Result};
 use serde::Deserialize;
 use sysinfo::{InterfaceOperationalState, Networks};
 
@@ -60,14 +60,13 @@ struct DnsResolverRow {
 /// limitation Linux already had via `/etc/resolv.conf`.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn apply_dns_servers(interfaces: &mut [NetworkInterfaceRequest]) {
-    let nameservers: Vec<String> = query_named::<DnsResolverRow>("dns_resolvers")
-        .map(|rows| {
+    let nameservers: Vec<String> =
+        query_named::<DnsResolverRow>("dns_resolvers").map_or_default(|rows| {
             rows.into_iter()
                 .map(|row| row.address)
                 .filter(|s| !s.is_empty())
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     for iface in interfaces.iter_mut() {
         iface.dns_servers = Some(nameservers.clone());
     }
@@ -130,6 +129,10 @@ fn apply_dns_servers(interfaces: &mut [NetworkInterfaceRequest]) {
 /// netfilter rules and silently under-reports "no firewall" on
 /// nftables-native systems (common modern Debian/Ubuntu/RHEL defaults).
 #[cfg(target_os = "linux")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "signature shared with the other platforms"
+)]
 fn firewall_enabled() -> Result<bool> {
     use crate::util::run;
 

@@ -1,10 +1,14 @@
-use ak_platform::generated::ic_pam_fido::{FidoRequest, FidoResponse};
-use ak_platform::generated::sys_auth::{InteractiveChallenge, interactive_challenge::PromptMeta};
-use ak_platform::grpc::{decode_pb, encode_pb};
+use ak_platform::{
+    generated::{
+        ic_pam_fido::{FidoRequest, FidoResponse},
+        sys_auth::{InteractiveChallenge, interactive_challenge::PromptMeta},
+    },
+    grpc::{decode_pb, encode_pb},
+};
 use authentik_client::models::{
     AuthenticatorValidationChallengeResponseRequest, DeviceChallenge, FlowChallengeResponseRequest,
 };
-use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use serde_json::json;
 use tonic::Status;
@@ -45,7 +49,7 @@ fn parse_challenge(dc: &DeviceChallenge) -> Result<WebauthnChallenge, Status> {
 }
 
 /// webauthn device challenge -> binary PAM prompt carrying a `FidoRequest`.
-pub fn parse_webauthn_request(
+pub(super) fn parse_webauthn_request(
     txid: &str,
     dc: &DeviceChallenge,
     origin: &str,
@@ -70,21 +74,21 @@ pub fn parse_webauthn_request(
     };
 
     Ok(InteractiveChallenge {
-        txid: txid.to_string(),
+        txid: txid.to_owned(),
         prompt: encode_pb(req).map_err(|e| Status::internal(e.to_string()))?,
-        prompt_meta: PromptMeta::PamBinaryPrompt as i32,
-        component: COMPONENT.to_string(),
+        prompt_meta: i32::from(PromptMeta::PamBinaryPrompt),
+        component: COMPONENT.to_owned(),
         ..Default::default()
     })
 }
 
 /// client's `FidoResponse` -> flow challenge response.
-pub fn parse_webauthn_response(
+pub(super) fn parse_webauthn_response(
     raw: &str,
     dc: &DeviceChallenge,
     origin: &str,
 ) -> Result<FlowChallengeResponseRequest, Status> {
-    let resp = decode_pb::<FidoResponse>(raw.to_string())
+    let resp = decode_pb::<FidoResponse>(raw.to_owned())
         .map_err(|e| Status::internal(format!("invalid fido response: {e}")))?;
     let ch = parse_challenge(dc)?;
     let client_data = build_client_data_json(&ch.challenge, origin)?;
@@ -109,7 +113,7 @@ pub fn parse_webauthn_response(
 
     Ok(FlowChallengeResponseRequest::AkStageAuthenticatorValidate(
         AuthenticatorValidationChallengeResponseRequest {
-            component: Some(COMPONENT.to_string()),
+            component: Some(COMPONENT.to_owned()),
             webauthn: Some(webauthn),
             ..AuthenticatorValidationChallengeResponseRequest::new()
         },

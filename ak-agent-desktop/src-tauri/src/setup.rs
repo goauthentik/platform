@@ -1,14 +1,14 @@
 use ak_agent::{Agent, token::global::ProfilesReconciled};
-use eyre::{ContextCompat, Result};
+use eyre::{ContextCompat as _, Result};
 use tauri::{
-    App, Emitter, Manager,
+    App, Emitter as _, Manager as _,
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
 };
-use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_deep_link::DeepLinkExt as _;
 
 use crate::{deep_link, ui};
 
-pub fn setup_deeplink(app: &mut App) -> Result<()> {
+pub(crate) fn setup_deeplink(app: &App) -> Result<()> {
     // The scheme is registered by the installers, not at runtime.
     for url in app.deep_link().get_current()?.unwrap_or_default() {
         deep_link::handle(app.handle(), &url)?;
@@ -24,7 +24,7 @@ pub fn setup_deeplink(app: &mut App) -> Result<()> {
     Ok(())
 }
 
-pub fn setup_tray(app: &mut App) -> Result<()> {
+pub(crate) fn setup_tray(app: &App) -> Result<()> {
     let tray = TrayIconBuilder::new()
         .icon(
             app.default_window_icon()
@@ -71,7 +71,7 @@ pub fn setup_tray(app: &mut App) -> Result<()> {
     Ok(())
 }
 
-pub fn setup_agent(app: &mut App, agent: Agent) {
+pub(crate) fn setup_agent(app: &App, agent: Agent) {
     let handle = app.handle().clone();
     // Reconciled, not config reload: the UI must not refresh before new profiles' managers exist.
     agent.bus.on(move |_: ProfilesReconciled| {

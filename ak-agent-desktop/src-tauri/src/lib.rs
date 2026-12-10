@@ -22,20 +22,24 @@ pub fn run() {
     .enable();
     tracing::trace!("authentik Agent Desktop v{}", full_version());
 
-    match start_tauri(guard) {
-        Ok(_) => {}
+    match start_tauri(&guard) {
+        Ok(()) => {}
         Err(e) => {
             tracing::error!("Failed to start tauri: {e:?}");
         }
     }
 }
 
-pub fn start_tauri(guard: ClientInitGuard) -> Result<()> {
-    #[allow(unused_mut)]
+pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
+    #[cfg_attr(
+        not(debug_assertions),
+        expect(unused_mut, reason = "only mutated in debug builds")
+    )]
     let mut context = tauri::generate_context!();
     #[cfg(debug_assertions)]
     {
-        context.config_mut().identifier = "io.goauthentik.platform.dev.agent.desktop".to_string();
+        "io.goauthentik.platform.dev.agent.desktop"
+            .clone_into(&mut context.config_mut().identifier);
     }
 
     // Own runtime instead of tauri's default so its threads get a recognisable name.
@@ -51,7 +55,7 @@ pub fn start_tauri(guard: ClientInitGuard) -> Result<()> {
     tauri::Builder::default()
         .manage(agent.clone())
         .manage(cmd::page::PendingPage::default())
-        .plugin(tauri_plugin_sentry::init(&guard))
+        .plugin(tauri_plugin_sentry::init(guard))
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // Deep links are forwarded to `on_open_url` and routed there.

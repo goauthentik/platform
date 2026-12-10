@@ -7,8 +7,7 @@ use ak_platform::generated::{
 };
 use tonic::{Request, Response, Status};
 
-use crate::config::ConfigV1Profile;
-use crate::grpc::AgentGRPCServer;
+use crate::{config::ConfigV1Profile, grpc::AgentGRPCServer};
 
 #[tonic::async_trait]
 impl AgentCtrl for AgentGRPCServer {
@@ -29,7 +28,7 @@ impl AgentCtrl for AgentGRPCServer {
         let req = request.into_inner();
         let profile_name = req
             .header
-            .ok_or(Status::invalid_argument("missing header"))?
+            .ok_or_else(|| Status::invalid_argument("missing header"))?
             .profile;
         if let Err(e) = self
             .agent
@@ -61,7 +60,7 @@ impl AgentCtrl for AgentGRPCServer {
         let new_profile = request.into_inner().profile;
         {
             let mut cfg = self.agent.cfg.write().await;
-            cfg.active_profile = new_profile.clone();
+            cfg.active_profile.clone_from(&new_profile);
         }
         if let Err(e) = self.agent.cfg.save().await {
             tracing::warn!("failed to save config: {e:?}");
@@ -99,19 +98,24 @@ impl AgentCtrl for AgentGRPCServer {
 mod tests {
     use std::sync::Arc;
 
-    use ak_platform::shared::AuthentikClaims;
-    use ak_platform::storage::cfgmgr::ConfigManager;
-    use ak_platform::storage::cfgmgr::testutils::test_config_manager;
+    use ak_platform::{
+        events::EventBus,
+        generated::agent_ctrl::ProfileStatus,
+        shared::AuthentikClaims,
+        storage::cfgmgr::{ConfigManager, testutils::test_config_manager},
+    };
     use chrono::{TimeDelta, Utc};
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 
     use super::*;
-    use crate::Agent;
-    use crate::config::ConfigV1;
-    use crate::token::global::GlobalTokenManager;
-    use crate::token::testutils::{gtm_test_lock, spawn_http_once};
-    use ak_platform::events::EventBus;
-    use ak_platform::generated::agent_ctrl::ProfileStatus;
+    use crate::{
+        Agent,
+        config::ConfigV1,
+        token::{
+            global::GlobalTokenManager,
+            testutils::{gtm_test_lock, spawn_http_once},
+        },
+    };
 
     fn fake_access_token(username: &str) -> String {
         let claims = AuthentikClaims {
@@ -175,7 +179,7 @@ mod tests {
             gtm: Arc::new(gtm),
             bus: EventBus::new(),
         });
-        let server = AgentGRPCServer::new(agent).await.unwrap();
+        let server = AgentGRPCServer::new(agent);
 
         let resp = server
             .list_profiles(Request::new(()))
@@ -227,9 +231,7 @@ mod tests {
             cfg: Arc::clone(&cfg),
             gtm: Arc::new(gtm),
             bus: EventBus::new(),
-        }))
-        .await
-        .unwrap();
+        }));
 
         let header = |p: &str| {
             Request::new(RequestHeader {

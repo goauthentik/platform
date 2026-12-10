@@ -1,21 +1,20 @@
 use std::{env, ffi::CStr};
 
-use ak_platform::log::unix::log_hook;
-use ak_platform::log::{LevelFilter, set_log_level};
+use ak_platform::log::{LevelFilter, set_log_level, unix::log_hook};
 use pam::{constants::PamFlag, module::PamHandle};
 
-use crate::pam_env::pam_list_env;
-use crate::username;
+use crate::{pam_env::pam_list_env, username};
 
-pub fn prelude(name: &str, pamh: &mut PamHandle, args: Vec<&CStr>, _flags: PamFlag) {
+pub(crate) fn prelude(name: &str, pamh: &mut PamHandle, args: &[&CStr], _flags: PamFlag) {
     let args: Vec<_> = args
         .iter()
         .map(|s| s.to_string_lossy().into_owned())
         .collect();
-    let mut level = LevelFilter::Info;
-    if args.contains(&"debug".to_string()) {
-        level = LevelFilter::Debug;
-    }
+    let level = if args.iter().any(|a| a == "debug") {
+        LevelFilter::Debug
+    } else {
+        LevelFilter::Info
+    };
     set_log_level(level);
 
     log_hook(name);
@@ -25,7 +24,7 @@ pub fn prelude(name: &str, pamh: &mut PamHandle, args: Vec<&CStr>, _flags: PamFl
     );
     tracing::debug!(
         "\tPAM env: {}",
-        Vec::from_iter(pam_list_env(pamh).iter().map(|i| i.to_string())).join(", ")
+        Vec::from_iter(pam_list_env(pamh).iter().cloned()).join(", ")
     );
     if let Ok(user) = username(pamh) {
         tracing::debug!("\tPAM user: {user}");

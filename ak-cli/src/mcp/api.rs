@@ -7,8 +7,12 @@
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use ak_api_cli::ApiArgs;
-use clap::{CommandFactory, Parser};
-use rmcp::{ErrorData as McpError, model::*, schemars};
+use clap::{CommandFactory as _, Parser as _};
+use rmcp::{
+    ErrorData as McpError,
+    model::{CallToolResult, ContentBlock},
+    schemars,
+};
 use serde::Deserialize;
 
 use crate::mcp::AuthentikMcp;
@@ -23,7 +27,7 @@ static COMMANDS: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
             if sub.has_subcommands() {
                 walk(sub, &format!("{path} "), out);
             } else {
-                let about = sub.get_about().map(ToString::to_string).unwrap_or_default();
+                let about = sub.get_about().map_or_default(ToString::to_string);
                 out.push((path, about));
             }
         }
@@ -42,15 +46,15 @@ pub struct ApiSearchArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ApiDescribeArgs {
-    /// Command path as returned by api_search, e.g. "core applications list"
+    /// Command path as returned by `api_search`, e.g. "core applications list"
     pub command: String,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ApiCallArgs {
-    /// Command path as returned by api_search, e.g. "core applications list"
+    /// Command path as returned by `api_search`, e.g. "core applications list"
     pub command: String,
-    /// Arguments as shown by api_describe, keyed by name without the leading `--`, e.g.
+    /// Arguments as shown by `api_describe`, keyed by name without the leading `--`, e.g.
     /// {"search": "foo", "page-size": 20}. Positional arguments use their name from the usage
     /// line in lower case, e.g. {"slug": "my-app"}. Lists repeat the argument once per element.
     #[serde(default)]
@@ -64,9 +68,9 @@ pub struct ApiCallArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ApiCallDangerousArgs {
-    /// Command path as returned by api_search, e.g. "core applications list"
+    /// Command path as returned by `api_search`, e.g. "core applications list"
     pub command: String,
-    /// Arguments as shown by api_describe, keyed by name without the leading `--`, e.g.
+    /// Arguments as shown by `api_describe`, keyed by name without the leading `--`, e.g.
     /// {"search": "foo", "page-size": 20}. Positional arguments use their name from the usage
     /// line in lower case, e.g. {"slug": "my-app"}. Lists repeat the argument once per element.
     #[serde(default)]
@@ -96,10 +100,8 @@ fn search(query: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     if hits.len() > MAX_SEARCH_RESULTS {
-        out.push_str(&format!(
-            "\n… {} more, refine the query.",
-            hits.len() - MAX_SEARCH_RESULTS
-        ));
+        let more = hits.len() - MAX_SEARCH_RESULTS;
+        out = format!("{out}\n… {more} more, refine the query.");
     }
     out
 }
@@ -122,10 +124,10 @@ fn to_argv(
     let unknown_command = || format!("Unknown command \"{command}\", use api_search to find one.");
     let root = ApiArgs::command();
     let mut cmd = &root;
-    let mut argv = vec!["api".to_owned()];
+    let mut cmdline = vec!["api".to_owned()];
     for part in command.split_whitespace() {
         cmd = cmd.find_subcommand(part).ok_or_else(unknown_command)?;
-        argv.push(part.to_owned());
+        cmdline.push(part.to_owned());
     }
     if cmd.has_subcommands() {
         return Err(unknown_command());
@@ -146,7 +148,7 @@ fn to_argv(
             v => vec![arg_value(v)],
         };
         match (arg.get_long(), arg.get_index()) {
-            (Some(long), _) => argv.extend(values.iter().map(|v| format!("--{long}={v}"))),
+            (Some(long), _) => cmdline.extend(values.iter().map(|v| format!("--{long}={v}"))),
             (None, Some(index)) => {
                 positionals.insert(index, values);
             }
@@ -155,10 +157,10 @@ fn to_argv(
     }
     // After `--` so values starting with `-` are not mistaken for flags.
     if !positionals.is_empty() {
-        argv.push("--".to_owned());
-        argv.extend(positionals.into_values().flatten());
+        cmdline.push("--".to_owned());
+        cmdline.extend(positionals.into_values().flatten());
     }
-    Ok(argv)
+    Ok(cmdline)
 }
 
 /// Strings are passed through as-is, everything else (numbers, bools, JSON bodies) as JSON.
@@ -169,30 +171,25 @@ fn arg_value(value: &serde_json::Value) -> String {
     }
 }
 
+pub(crate) fn api_search_result(args: &ApiSearchArgs) -> CallToolResult {
+    CallToolResult::success(vec![ContentBlock::text(search(&args.query))])
+}
+
+pub(crate) fn api_describe_result(args: &ApiDescribeArgs) -> CallToolResult {
+    match describe(&args.command) {
+        Some(help) => CallToolResult::success(vec![ContentBlock::text(help)]),
+        None => CallToolResult::error(vec![ContentBlock::text(format!(
+            "Unknown command \"{}\", use api_search to find one.",
+            args.command
+        ))]),
+    }
+}
+
 impl AuthentikMcp {
-    pub(crate) async fn _api_search(
+    pub(crate) async fn api_call_impl(
         &self,
-        args: ApiSearchArgs,
+        args: ApiCallArgs,
     ) -> Result<CallToolResult, McpError> {
-        Ok(CallToolResult::success(vec![ContentBlock::text(search(
-            &args.query,
-        ))]))
-    }
-
-    pub(crate) async fn _api_describe(
-        &self,
-        args: ApiDescribeArgs,
-    ) -> Result<CallToolResult, McpError> {
-        Ok(match describe(&args.command) {
-            Some(help) => CallToolResult::success(vec![ContentBlock::text(help)]),
-            None => CallToolResult::error(vec![ContentBlock::text(format!(
-                "Unknown command \"{}\", use api_search to find one.",
-                args.command
-            ))]),
-        })
-    }
-
-    pub(crate) async fn _api_call(&self, args: ApiCallArgs) -> Result<CallToolResult, McpError> {
         let Some(token) = self.agent_token(&args.agent_identifier).await else {
             return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
                 "Unknown agent \"{}\", create one with create_agent first.",
@@ -203,7 +200,7 @@ impl AuthentikMcp {
             .await
     }
 
-    pub(crate) async fn _api_call_dangerous(
+    pub(crate) async fn api_call_dangerous_impl(
         &self,
         args: ApiCallDangerousArgs,
     ) -> Result<CallToolResult, McpError> {
@@ -222,17 +219,17 @@ impl AuthentikMcp {
         // Errors the model can fix (bad arguments, API rejections) are returned as tool errors
         // rather than protocol errors so it sees them and can retry.
         let parsed = to_argv(command, args)
-            .and_then(|argv| ApiArgs::try_parse_from(argv).map_err(|e| e.to_string()));
-        let mut argv = match parsed {
-            Ok(argv) => argv,
+            .and_then(|cmdline| ApiArgs::try_parse_from(cmdline).map_err(|e| e.to_string()));
+        let mut api_args = match parsed {
+            Ok(api) => api,
             Err(e) => return Ok(CallToolResult::error(vec![ContentBlock::text(e)])),
         };
         // Set after parsing so the agent's token always wins over an --api-token in args.
         if token.is_some() {
-            argv.api_token = token;
+            api_args.api_token = token;
         }
         let config = self.configuration(profile).await?;
-        let out = argv
+        let out = api_args
             .execute(&config)
             .await
             .and_then(|out| Ok(serde_json::to_string(&out)?));

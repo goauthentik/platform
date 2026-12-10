@@ -1,5 +1,5 @@
 #[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::{
     fs::{File, OpenOptions, create_dir_all},
     io::ErrorKind,
@@ -7,12 +7,15 @@ use std::{
     path::Path,
     sync::Arc,
 };
-use tokio::sync::{Notify, RwLock, RwLockReadGuard, RwLockWriteGuard};
-use tokio::task::JoinHandle;
+
+use eyre::Result;
+use tokio::{
+    sync::{Notify, RwLock, RwLockReadGuard, RwLockWriteGuard},
+    task::JoinHandle,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::storage::cfgmgr::schema::Config;
-use eyre::Result;
 
 pub mod schema;
 pub mod watch;
@@ -31,7 +34,7 @@ where
     T: Config + 'static,
 {
     pub async fn new(path: String) -> Result<Arc<Self>> {
-        let cm = ConfigManager {
+        let cm = Self {
             path,
             loaded: RwLock::new(T::default()),
             reload_notify: Arc::new(Notify::new()),
@@ -123,7 +126,6 @@ where
 }
 
 #[cfg(any(test, debug_assertions))]
-#[allow(clippy::unwrap_used)]
 pub mod testutils {
     use std::sync::Arc;
 
@@ -146,11 +148,13 @@ pub mod testutils {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+        time::Duration,
     };
-    use std::time::Duration;
 
     use serde::{Deserialize, Serialize};
     use tempfile::TempDir;
@@ -182,6 +186,7 @@ mod tests {
             self.post_load_called.store(true, Ordering::SeqCst);
             Ok(())
         }
+
         async fn pre_save(&mut self) -> eyre::Result<()> {
             self.pre_save_called.store(true, Ordering::SeqCst);
             Ok(())

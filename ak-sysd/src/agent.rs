@@ -1,30 +1,37 @@
-use crate::cfg::domain::DomainManager;
-use crate::components::Component;
-use crate::components::agent_starter::AgentStarterComponent;
-use crate::components::auth::AuthComponent;
-use crate::components::ctrl::ConfigChanged;
-use crate::components::ctrl::CtrlComponent;
-use crate::components::device::DeviceComponent;
-use crate::components::ping::PingComponent;
-use crate::context::SysdContext;
-use crate::state::StateStore;
-use ak_platform::grpc::log::TraceLayer;
-use ak_platform::net::server::{SocketPermMode, listen};
-use ak_platform::paths::{SysdSocketID, sysd_socket_path, sysd_state_file};
-use ak_platform::storage::cfgmgr::ConfigManager;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+
+use ak_platform::{
+    grpc::log::TraceLayer,
+    net::server::{SocketPermMode, listen},
+    paths::{SysdSocketID, sysd_socket_path, sysd_state_file},
+    storage::cfgmgr::ConfigManager,
+};
 use eyre::Result;
 use sentry_tower::{NewSentryLayer, SentryHttpLayer};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use tonic::service::RoutesBuilder;
-use tonic::transport::Server;
+use tonic::{service::RoutesBuilder, transport::Server};
 
 #[cfg(target_os = "linux")]
 use crate::components::directory::DirectoryComponent;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::components::session::SessionComponent;
+use crate::{
+    cfg::domain::DomainManager,
+    components::{
+        Component,
+        agent_starter::AgentStarterComponent,
+        auth::AuthComponent,
+        ctrl::{ConfigChanged, CtrlComponent},
+        device::DeviceComponent,
+        ping::PingComponent,
+    },
+    context::SysdContext,
+    state::StateStore,
+};
 
 pub struct Agent {
     ctx: SysdContext,
@@ -54,7 +61,7 @@ impl Agent {
         let components =
             Self::register_platform_components(&ctx, &mut default_routes, &mut ctrl_routes);
 
-        let ag = Agent {
+        let ag = Self {
             ctx,
             components,
             default_routes,
@@ -82,7 +89,7 @@ impl Agent {
                 Arc::clone(&comp).register(SysdSocketID::Default, default_routes);
                 Arc::clone(&comp).register(SysdSocketID::CTRL, ctrl_routes);
 
-                components.insert(<$ty>::id().to_string(), comp as Arc<dyn Component>);
+                components.insert(<$ty>::id().to_string(), comp);
             }};
         }
 

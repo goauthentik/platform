@@ -1,10 +1,10 @@
-use chrono::{DateTime, TimeDelta, Utc};
-use eyre::{Result, WrapErr};
-use serde::{Serialize, de::DeserializeOwned};
-use std::fmt::Debug;
-use std::marker::PhantomData;
+use std::{fmt::Debug, marker::PhantomData};
 
-use crate::{KeyringError, KeyringStore};
+use chrono::{DateTime, TimeDelta, Utc};
+use eyre::{Result, WrapErr as _};
+use serde::{Serialize, de::DeserializeOwned};
+
+use crate::{KeyringError, KeyringStore as _};
 
 /// How long before its expiry an entry already counts as expired
 pub const EXPIRY_MARGIN: TimeDelta = TimeDelta::seconds(5);
@@ -35,9 +35,13 @@ impl<T> Cache<T>
 where
     T: CacheData + Clone + Serialize + DeserializeOwned + Debug,
 {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API used by other crates"
+    )]
     pub fn new(profile_name: String, uid_parts: Vec<String>) -> Self {
-        Cache {
-            uid: uid_parts.join("-").replace("/", "_"),
+        Self {
+            uid: uid_parts.join("-").replace('/', "_"),
             profile_name,
             _phantom: PhantomData,
         }
@@ -70,9 +74,11 @@ where
             .await
         {
             Ok(c) => c.clone(),
-            Err(KeyringError::NotFound()) => return Err(CacheError::NotFound()),
-            Err(KeyringError::NotAvailable()) => return Err(CacheError::NotFound()),
-            Err(KeyringError::NotAccessible()) => return Err(CacheError::NotFound()),
+            Err(
+                KeyringError::NotFound()
+                | KeyringError::NotAvailable()
+                | KeyringError::NotAccessible(),
+            ) => return Err(CacheError::NotFound()),
             Err(KeyringError::Other(e)) => return Err(CacheError::Other(e)),
         };
         let v: T =

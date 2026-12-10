@@ -21,11 +21,11 @@ pub struct Client {
 impl Client {
     pub async fn new(id: SysdSocketID) -> Result<Self> {
         let c = grpc_endpoint(sysd_socket_path(id).for_current()).await?;
-        Ok(Client { c })
+        Ok(Self { c })
     }
 
     pub fn new_channel(c: Channel) -> Self {
-        Client { c }
+        Self { c }
     }
 
     pub fn auth_token(self) -> SystemAuthTokenClient<Channel> {

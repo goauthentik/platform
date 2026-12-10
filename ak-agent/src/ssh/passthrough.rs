@@ -26,8 +26,9 @@ fn parse_known_hosts_line(line: &str) -> Option<KeyData> {
         .map(|k| k.key_data().clone())
 }
 
-/// Whether `host_key` belongs to a host that should always bypass authentik,
-/// either because it's a well-known git host (when `builtin` is set) or because
+/// Whether `host_key` belongs to a host that should always bypass authentik.
+///
+/// Either because it's a well-known git host (when `builtin` is set) or because
 /// it was listed in `extra_hosts` (both given as `known_hosts`-format lines).
 pub fn is_passthrough_host(host_key: &KeyData, builtin: bool, extra_hosts: &[String]) -> bool {
     let builtin_hosts = if builtin { WELL_KNOWN_HOSTS } else { &[] };

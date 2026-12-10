@@ -8,13 +8,13 @@ use ak_platform_authz::{
 use super::Result;
 
 #[tauri::command]
-pub fn recent_authorizations() -> Vec<AuthRecord> {
+pub(crate) fn recent_authorizations() -> Vec<AuthRecord> {
     ak_platform_authz::history()
 }
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PromptSettings {
+pub(crate) struct PromptSettings {
     /// authentik's own prompt instead of the system dialog (macOS only).
     pub custom_prompt: bool,
     /// Set by the administrator's policy.
@@ -22,7 +22,7 @@ pub struct PromptSettings {
 }
 
 #[tauri::command]
-pub async fn get_prompt_settings(state: tauri::State<'_, Agent>) -> Result<PromptSettings> {
+pub(crate) async fn get_prompt_settings(state: tauri::State<'_, Agent>) -> Result<PromptSettings> {
     let settings = state.cfg.read().await.settings.effective();
     Ok(PromptSettings {
         custom_prompt: settings.experimental.custom_prompt.unwrap_or(false),
@@ -31,7 +31,7 @@ pub async fn get_prompt_settings(state: tauri::State<'_, Agent>) -> Result<Promp
 }
 
 #[tauri::command]
-pub async fn set_custom_prompt(enabled: bool, state: tauri::State<'_, Agent>) -> Result<()> {
+pub(crate) async fn set_custom_prompt(enabled: bool, state: tauri::State<'_, Agent>) -> Result<()> {
     if Settings::policy().experimental.custom_prompt.is_some() {
         return Err("the prompt style is managed by your administrator".to_owned());
     }
@@ -42,7 +42,7 @@ pub async fn set_custom_prompt(enabled: bool, state: tauri::State<'_, Agent>) ->
 
 /// Shows the authorization prompt as configured, without granting anything. True if approved.
 #[tauri::command]
-pub async fn test_prompt(state: tauri::State<'_, Agent>) -> Result<bool> {
+pub(crate) async fn test_prompt(state: tauri::State<'_, Agent>) -> Result<bool> {
     let custom_prompt = state
         .cfg
         .read()

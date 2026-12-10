@@ -1,17 +1,19 @@
-//! RFC 9449 DPoP (Demonstrating Proof-of-Possession) proof generation, as
-//! required by authentik's OpenID Key Binding feature.
+//! RFC 9449 `DPoP` (Demonstrating Proof-of-Possession) proof generation, as
+//! required by authentik's `OpenID` Key Binding feature.
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::Utc;
 use eyre::{Result, eyre};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, jwk::Jwk};
-use p256::SecretKey;
-use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
+use p256::{
+    SecretKey,
+    pkcs8::{DecodePrivateKey as _, EncodePrivateKey as _, LineEnding},
+};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
+use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
-/// JOSE `typ` header value for DPoP proof JWTs (RFC 9449 section 4.2).
+/// JOSE `typ` header value for `DPoP` proof JWTs (RFC 9449 section 4.2).
 pub const DPOP_JWT_TYP: &str = "dpop+jwt";
 
 /// An EC (P-256) keypair used to prove possession of a DPoP-bound token.
@@ -40,7 +42,7 @@ impl DpopKeyPair {
         Ok(Self(SecretKey::from_pkcs8_pem(pem)?))
     }
 
-    /// The public key as a JOSE JWK, suitable for the DPoP proof header.
+    /// The public key as a JOSE JWK, suitable for the `DPoP` proof header.
     pub fn public_jwk(&self) -> Result<Jwk> {
         let jwk_ec = self.0.public_key().to_jwk();
         let value = serde_json::to_value(&jwk_ec)?;
@@ -84,11 +86,11 @@ struct DpopClaims<'a> {
     c_s256: Option<String>,
 }
 
-/// Build a signed DPoP proof JWT (RFC 9449 section 4.2) for a single request.
+/// Build a signed `DPoP` proof JWT (RFC 9449 section 4.2) for a single request.
 ///
 /// `code_for_c_s256` must be `Some(raw authorization code or device code)` when
-/// proving possession during the authorization_code/device_code token
-/// exchange, and `None` for a refresh_token grant, which carries no `c_s256`
+/// proving possession during the `authorization_code/device_code` token
+/// exchange, and `None` for a `refresh_token` grant, which carries no `c_s256`
 /// claim. `iat` and `jti` are generated fresh on every call; callers cannot
 /// (and must not be able to) reuse them, since that would defeat the replay
 /// protection the claims exist for.
@@ -99,7 +101,7 @@ pub fn build_proof(
     code_for_c_s256: Option<&str>,
 ) -> Result<String> {
     let mut header = Header::new(Algorithm::ES256);
-    header.typ = Some(DPOP_JWT_TYP.to_string());
+    header.typ = Some(DPOP_JWT_TYP.to_owned());
     header.jwk = Some(key.public_jwk()?);
 
     let claims = DpopClaims {

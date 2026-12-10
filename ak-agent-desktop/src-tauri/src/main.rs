@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    ak_agent_desktop_lib::run()
+    ak_agent_desktop_lib::run();
 }

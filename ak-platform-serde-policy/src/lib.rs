@@ -5,12 +5,23 @@
 //! The registry has no booleans, so numbers deserialize as booleans. On macOS only the
 //! target's top-level fields are looked up, so it can't use `#[serde(flatten)]`.
 use eyre::Result;
-use serde::de::value::{MapDeserializer, SeqDeserializer};
-use serde::de::{self, DeserializeOwned, IntoDeserializer, Visitor};
-use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
+use serde::{
+    Deserialize, Deserializer,
+    de::{
+        self, DeserializeOwned, IntoDeserializer, Visitor,
+        value::{MapDeserializer, SeqDeserializer},
+    },
+    forward_to_deserialize_any,
+};
 use serde_json::Value;
 
-#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "macos", windows),
+    expect(
+        dead_code,
+        reason = "only used on platforms without a native policy store"
+    )
+)]
 mod file;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -37,12 +48,22 @@ pub fn load<T: DeserializeOwned>(source: &PolicySource) -> Result<Option<T>> {
 }
 
 /// Field names of struct `T`, empty if `T` isn't a plain struct.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(dead_code, reason = "only macOS looks up fields individually")
+)]
 fn struct_fields<'de, T: Deserialize<'de>>() -> &'static [&'static str] {
     struct Fields<'a>(&'a mut &'static [&'static str]);
 
+    #[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
     impl<'de> Deserializer<'de> for Fields<'_> {
         type Error = de::value::Error;
+
+        forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes
+            byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct map enum
+            identifier ignored_any
+        }
 
         fn deserialize_struct<V: Visitor<'de>>(
             self,
@@ -57,12 +78,6 @@ fn struct_fields<'de, T: Deserialize<'de>>() -> &'static [&'static str] {
         fn deserialize_any<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, Self::Error> {
             Err(de::Error::custom("not a struct"))
         }
-
-        forward_to_deserialize_any! {
-            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes
-            byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct map enum
-            identifier ignored_any
-        }
     }
 
     let mut fields: &'static [&'static str] = &[];
@@ -73,7 +88,7 @@ fn struct_fields<'de, T: Deserialize<'de>>() -> &'static [&'static str] {
 /// A [`Value`] deserializer that also accepts numbers for booleans.
 struct Lenient(Value);
 
-impl<'de> IntoDeserializer<'de, serde_json::Error> for Lenient {
+impl IntoDeserializer<'_, serde_json::Error> for Lenient {
     type Deserializer = Self;
 
     fn into_deserializer(self) -> Self {
@@ -81,14 +96,20 @@ impl<'de> IntoDeserializer<'de, serde_json::Error> for Lenient {
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl<'de> Deserializer<'de> for Lenient {
     type Error = serde_json::Error;
+
+    forward_to_deserialize_any! {
+        i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit
+        unit_struct newtype_struct seq tuple tuple_struct map struct identifier ignored_any
+    }
 
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         match self.0 {
             Value::Array(a) => visitor.visit_seq(SeqDeserializer::new(a.into_iter().map(Lenient))),
             Value::Object(m) => visitor.visit_map(MapDeserializer::new(
-                m.into_iter().map(|(k, v)| (k, Lenient(v))),
+                m.into_iter().map(|(k, v)| (k, Self(v))),
             )),
             other => other.deserialize_any(visitor),
         }
@@ -104,7 +125,7 @@ impl<'de> Deserializer<'de> for Lenient {
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         match self.0 {
             Value::Null => visitor.visit_none(),
-            other => visitor.visit_some(Lenient(other)),
+            other => visitor.visit_some(Self(other)),
         }
     }
 
@@ -116,18 +137,14 @@ impl<'de> Deserializer<'de> for Lenient {
     ) -> Result<V::Value, Self::Error> {
         self.0.deserialize_enum(name, variants, visitor)
     }
-
-    forward_to_deserialize_any! {
-        i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit
-        unit_struct newtype_struct seq tuple tuple_struct map struct identifier ignored_any
-    }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(crate) mod tests {
-    use super::*;
     use serde_json::json;
+
+    use super::*;
 
     #[derive(Debug, Default, PartialEq, Deserialize)]
     #[serde(default)]

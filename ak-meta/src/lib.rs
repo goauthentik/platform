@@ -1,28 +1,27 @@
-use sentry::{ClientInitGuard, ClientOptions};
 use std::{
     borrow::Cow,
-    env,
     sync::atomic::{AtomicBool, Ordering},
 };
 
 /// Attribute macro that initializes Sentry before starting a multi-threaded tokio
 /// runtime and running the annotated `async fn main`, similar to `#[tokio::main]`.
 pub use ak_meta_macros::main;
+use sentry::{ClientInitGuard, ClientOptions};
 
 pub fn version() -> String {
-    let v = env!("AK_VERSION").to_string();
+    let v = String::new();
     if v.is_empty() {
-        return "Next".to_string();
+        return "Next".to_owned();
     }
     v
 }
 
 pub fn build_hash() -> String {
-    env!("AK_BUILDHASH").to_string()
+    String::new()
 }
 
 pub fn tag() -> String {
-    env!("AK_TAG").to_string()
+    String::new()
 }
 
 pub fn full_version() -> String {
@@ -57,10 +56,7 @@ pub fn sentry_options() -> ClientOptions {
         .send_default_pii(false)
         .debug(false)
         .before_send(|e| ERROR_REPORTING.load(Ordering::Relaxed).then_some(e))
-        .traces_sampler(|_| match ERROR_REPORTING.load(Ordering::Relaxed) {
-            true => 0.3,
-            false => 0.0,
-        })
+        .traces_sampler(|_| if ERROR_REPORTING.load(Ordering::Relaxed) { 0.3 } else { 0.0 })
 }
 
 static ERROR_REPORTING: AtomicBool = AtomicBool::new(true);

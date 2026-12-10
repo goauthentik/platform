@@ -1,7 +1,8 @@
-use eyre::{Result, WrapErr};
-
-use ak_platform::generated::sys_platform::PlatformEndpointRequest;
-use ak_platform::paths::{AgentSocketID, agent_socket_path};
+use ak_platform::{
+    generated::sys_platform::PlatformEndpointRequest,
+    paths::{AgentSocketID, agent_socket_path},
+};
+use eyre::{Result, WrapErr as _};
 use serde_json::Value;
 
 use crate::{
@@ -10,7 +11,10 @@ use crate::{
 };
 
 impl PathHandler {
-    pub async fn handle_platform_sign_endpoint_header(&self, msg: Message) -> Result<Response> {
+    pub(crate) async fn handle_platform_sign_endpoint_header(
+        &self,
+        msg: Message,
+    ) -> Result<Response> {
         let challenge = msg
             .data
             .get("challenge")
@@ -21,14 +25,14 @@ impl PathHandler {
             .clone()
             .platform()
             .signed_endpoint_header(PlatformEndpointRequest {
-                challenge: challenge.to_string(),
+                challenge: challenge.to_owned(),
                 profile: msg.profile.clone(),
                 agent_socket: agent_socket_path(AgentSocketID::Default)?.for_current(),
             })
             .await
             .wrap_err("failed to sign endpoint header")?
             .into_inner();
-        let mut res = Response::in_response_to(msg);
+        let mut res = Response::in_response_to(&msg);
         res.data.insert(
             "response".to_owned(),
             Value::String(signed_response.message),

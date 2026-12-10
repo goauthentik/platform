@@ -4,7 +4,7 @@ use ak_platform::{
     grpc::assert_response_valid,
 };
 use chrono::{DateTime, TimeDelta, Utc};
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone)]
@@ -16,7 +16,7 @@ pub struct CredentialsOpts {
 // Models extracted from kube-rs as they are private in that crate and we only need
 // the data structures
 
-/// ExecCredentials is used by exec-based plugins to communicate credentials to
+/// `ExecCredentials` is used by exec-based plugins to communicate credentials to
 /// HTTP transports.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExecCredential {
@@ -27,7 +27,7 @@ pub struct ExecCredential {
     pub status: Option<ExecCredentialStatus>,
 }
 
-/// ExecCredentialStatus holds credentials for the transport to use.
+/// `ExecCredentialStatus` holds credentials for the transport to use.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExecCredentialStatus {
     #[serde(rename = "expirationTimestamp")]
@@ -61,8 +61,8 @@ pub async fn get_credentials(
     let expiry: DateTime<Utc> = Utc::now() + TimeDelta::seconds(res.expires_in);
 
     Ok(ExecCredential {
-        api_version: Some("client.authentication.k8s.io/v1".to_string()),
-        kind: Some("ExecCredential".to_string()),
+        api_version: Some("client.authentication.k8s.io/v1".to_owned()),
+        kind: Some("ExecCredential".to_owned()),
         status: Some(ExecCredentialStatus {
             client_certificate_data: None,
             client_key_data: None,

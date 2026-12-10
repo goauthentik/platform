@@ -1,9 +1,9 @@
-use ak_platform::client::sysd::Client;
-use ak_platform::generated::sys_ctrl::DomainEnrollRequest;
-use ak_platform::paths::SysdSocketID;
-use ak_platform::tui;
+use std::io::IsTerminal as _;
+
+use ak_platform::{
+    client::sysd::Client, generated::sys_ctrl::DomainEnrollRequest, paths::SysdSocketID, tui,
+};
 use eyre::Result;
-use std::io::IsTerminal;
 
 /// Reads an enrollment token: `AK_SYS_INSECURE_ENV_TOKEN` first, otherwise an
 /// interactive password-style prompt (or a plain stdin line if not a TTY)
@@ -21,7 +21,7 @@ fn read_token() -> Result<String> {
     } else {
         let mut line = String::new();
         std::io::stdin().read_line(&mut line)?;
-        Ok(line.trim_end_matches(['\n', '\r']).to_string())
+        Ok(line.trim_end_matches(['\n', '\r']).to_owned())
     }
 }
 

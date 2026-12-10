@@ -2,7 +2,7 @@ use eyre::Error;
 use reqwest::Response;
 
 pub trait ReqwestResponseError {
-    fn error_with_response(self) -> impl std::future::Future<Output = Result<Self, Error>> + Send
+    fn error_with_response(self) -> impl Future<Output = Result<Self, Error>> + Send
     where
         Self: Sized;
 }

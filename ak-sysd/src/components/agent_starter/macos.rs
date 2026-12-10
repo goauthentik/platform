@@ -1,9 +1,11 @@
-use super::command_stdout;
-use eyre::{Result, bail};
 use std::process::Command;
 
+use eyre::{Result, bail};
+
+use super::command_stdout;
+
 /// Console user as reported by `scutil`, skipping the setup assistant user.
-pub fn logged_in_via_gui() -> Result<Option<String>> {
+pub(super) fn logged_in_via_gui() -> Result<Option<String>> {
     let out = command_stdout(
         Command::new("/bin/sh").args(["-c", r#"scutil <<< "show State:/Users/ConsoleUser""#]),
     )?;
@@ -15,11 +17,11 @@ fn parse_scutil_console_user(out: &str) -> Option<String> {
         .filter_map(|l| l.trim_start().strip_prefix("Name : "))
         .filter_map(|v| v.split_whitespace().next())
         .find(|name| *name != "_mbsetupuser")
-        .map(str::to_string)
+        .map(str::to_owned)
 }
 
-/// Launches the bundle via LaunchServices as `user`, waiting for `open`.
-pub fn run(path: &str, user: &str, env: &[(&str, &str)]) -> Result<()> {
+/// Launches the bundle via `LaunchServices` as `user`, waiting for `open`.
+pub(super) fn run(path: &str, user: &str, env: &[(&str, &str)]) -> Result<()> {
     if !std::fs::metadata(path)?.is_dir() {
         bail!("path is not an .app directory: {path}");
     }

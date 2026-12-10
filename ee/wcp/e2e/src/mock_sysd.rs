@@ -1,25 +1,31 @@
 //! A minimal stand-in for `ak-sysd`'s gRPC endpoints, on the same named pipe
-//! the real daemon uses — `ak-platform`'s `Config` falls back to that fixed
+//! the real daemon uses.
+//!
+//! `ak-platform`'s `Config` falls back to that fixed
 //! path whenever the production config file is absent, always true on a test
 //! machine. Lets the real `credprovider`/`browser-host` binaries run against a
 //! deterministic backend with no Docker or authentik server.
 
-use ak_platform::generated::ping::{
-    CapabilitiesResponse, PingResponse,
-    capabilities_response::Capability,
-    ping_server::{Ping, PingServer},
-};
 use std::sync::{Arc, Mutex};
 
-use ak_platform::generated::sys_auth::{
-    InteractiveAuthAsyncRequest, InteractiveAuthAsyncResponse, InteractiveAuthRequest,
-    InteractiveChallenge, SshCertAuthRequest, SshCertAuthResponse, TokenAuthRequest,
-    TokenAuthResponse,
-    system_auth_interactive_server::{SystemAuthInteractive, SystemAuthInteractiveServer},
-    system_auth_token_server::{SystemAuthToken, SystemAuthTokenServer},
+use ak_platform::{
+    generated::{
+        ping::{
+            CapabilitiesResponse, PingResponse,
+            capabilities_response::Capability,
+            ping_server::{Ping, PingServer},
+        },
+        sys_auth::{
+            InteractiveAuthAsyncRequest, InteractiveAuthAsyncResponse, InteractiveAuthRequest,
+            InteractiveChallenge, SshCertAuthRequest, SshCertAuthResponse, TokenAuthRequest,
+            TokenAuthResponse,
+            system_auth_interactive_server::{SystemAuthInteractive, SystemAuthInteractiveServer},
+            system_auth_token_server::{SystemAuthToken, SystemAuthTokenServer},
+        },
+    },
+    net::server::{SocketPermMode, listen},
+    paths::{SysdSocketID, sysd_socket_path},
 };
-use ak_platform::net::server::{SocketPermMode, listen};
-use ak_platform::paths::{SysdSocketID, sysd_socket_path};
 use tonic::{Request, Response, Status};
 
 /// What the mock hands back for a completed sign-in: the URL `browser-host`
@@ -39,9 +45,9 @@ struct MockPing;
 impl Ping for MockPing {
     async fn ping(&self, _request: Request<()>) -> Result<Response<PingResponse>, Status> {
         Ok(Response::new(PingResponse {
-            component: "mock-sysd".to_string(),
-            version: "0.0.0".to_string(),
-            server_version: "0.0.0".to_string(),
+            component: "mock-sysd".to_owned(),
+            version: "0.0.0".to_owned(),
+            server_version: "0.0.0".to_owned(),
         }))
     }
 
@@ -50,7 +56,10 @@ impl Ping for MockPing {
         _request: Request<()>,
     ) -> Result<Response<CapabilitiesResponse>, Status> {
         Ok(Response::new(CapabilitiesResponse {
-            capabilities: vec![Capability::AuthInteractive as i32, Capability::Debug as i32],
+            capabilities: vec![
+                i32::from(Capability::AuthInteractive),
+                i32::from(Capability::Debug),
+            ],
         }))
     }
 }
@@ -107,7 +116,7 @@ impl SystemAuthToken for MockSystemAuthToken {
                 preferred_username: self.config.username.clone(),
                 ..Default::default()
             }),
-            session_id: "mock-session".to_string(),
+            session_id: "mock-session".to_owned(),
         }))
     }
 
@@ -145,7 +154,7 @@ pub async fn start(config: MockConfig) -> eyre::Result<MockSysd> {
     let ping = PingServer::new(MockPing);
     let interactive = SystemAuthInteractiveServer::new(MockSystemAuthInteractive {
         config: config.clone(),
-        login_hints: login_hints.clone(),
+        login_hints: Arc::clone(&login_hints),
     });
     let token = SystemAuthTokenServer::new(MockSystemAuthToken { config });
 

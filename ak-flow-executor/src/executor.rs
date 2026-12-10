@@ -1,22 +1,30 @@
-use authentik_client::apis::Error;
-use authentik_client::apis::configuration::Configuration;
-use authentik_client::apis::flows_api::{
-    FlowsExecutorGetError, FlowsExecutorSolveError, flows_executor_get, flows_executor_solve,
+use std::{collections::HashMap, fmt::Display, sync::Arc};
+
+use authentik_client::{
+    apis::{
+        Error,
+        configuration::Configuration,
+        flows_api::{
+            FlowsExecutorGetError, FlowsExecutorSolveError, flows_executor_get,
+            flows_executor_solve,
+        },
+    },
+    models::{ChallengeTypes, ErrorDetail, FlowChallengeResponseRequest},
 };
-use authentik_client::models::{ChallengeTypes, ErrorDetail, FlowChallengeResponseRequest};
 use cookie_store::Cookie;
 use eyre::Report;
-use reqwest::Client;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::{
+    Client,
+    header::{HeaderMap, HeaderName, HeaderValue},
+};
 use reqwest_cookie_store::{CookieStore, CookieStoreMutex};
-use std::collections::HashMap;
-use std::fmt::Display;
-use std::sync::Arc;
 
-use crate::builder::FlowExecutorBuilder;
-use crate::solvers::{
-    AuthenticatorValidateSolver, ConsentSolver, IdentificationSolver, PasswordSolver,
-    UserLoginSolver,
+use crate::{
+    builder::FlowExecutorBuilder,
+    solvers::{
+        AuthenticatorValidateSolver, ConsentSolver, IdentificationSolver, PasswordSolver,
+        UserLoginSolver,
+    },
 };
 
 pub const HEADER_AUTHENTIK_REMOTE_IP: &str = "X-authentik-remote-ip";
@@ -32,12 +40,13 @@ pub enum FlowError {
 impl Display for FlowError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            FlowError::FlowGet(error) => error.fmt(f),
-            FlowError::FlowSolve(error) => error.fmt(f),
-            FlowError::Other(report) => report.fmt(f),
+            Self::FlowGet(error) => error.fmt(f),
+            Self::FlowSolve(error) => error.fmt(f),
+            Self::Other(report) => report.fmt(f),
         }
     }
 }
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl std::error::Error for FlowError {}
 
 pub trait Solver {
@@ -65,20 +74,19 @@ impl FlowExecutor {
         FlowExecutorBuilder::default()
     }
 
-    pub(crate) async fn new(
+    pub(crate) fn new(
         flow_slug: String,
         ref_config: Configuration,
-        headers: HeaderMap,
+        mut headers: HeaderMap,
     ) -> Result<Self, FlowError> {
         let jar = Arc::new(CookieStoreMutex::new(CookieStore::new()));
         let mut cfg = Configuration::new();
         cfg.user_agent = Some(ak_meta::user_agent());
-        cfg.base_path = ref_config.base_path.clone();
-        let mut hheaders = headers.clone();
+        cfg.base_path.clone_from(&ref_config.base_path);
         if let Some(at) = ref_config.bearer_access_token {
-            hheaders.insert(
+            headers.insert(
                 HeaderName::from_static(HEADER_AUTHENTIK_OUTPOST_TOKEN),
-                HeaderValue::from_str(&format!("Bearer {}", at))
+                HeaderValue::from_str(&format!("Bearer {at}"))
                     .map_err(|e| FlowError::Other(eyre::eyre!(e)))?,
             );
         }
@@ -216,7 +224,7 @@ impl FlowExecutor {
                         res = Some(solver.solve(nc.clone(), self.answers.clone())?);
                     }
                 }
-            };
+            }
         }
         tracing::trace!("Got response for challenge {:?}", res);
 
@@ -224,7 +232,7 @@ impl FlowExecutor {
             .await
             .map_err(FlowError::FlowSolve)?;
         tracing::trace!(component = challenge.component(), "Got challenge");
-        self.nc = Some(challenge.clone());
+        self.nc = Some(challenge);
         Ok(false)
     }
 }
@@ -237,144 +245,113 @@ trait ChallengeCommon {
 impl ChallengeCommon for ChallengeTypes {
     fn component(&self) -> String {
         match &self {
-            ChallengeTypes::AkStageAccessDenied(_) => "ak-stage-access-denied".to_string(),
-            ChallengeTypes::AkSourceOauthApple(_) => "ak-source-oauth-apple".to_string(),
-            ChallengeTypes::AkStageAuthenticatorDuo(_) => "ak-stage-authenticator-duo".to_string(),
-            ChallengeTypes::AkStageAuthenticatorEmail(_) => {
-                "ak-stage-authenticator-email".to_string()
+            Self::AkStageAccessDenied(_) => "ak-stage-access-denied".to_owned(),
+            Self::AkSourceOauthApple(_) => "ak-source-oauth-apple".to_owned(),
+            Self::AkStageAuthenticatorDuo(_) => "ak-stage-authenticator-duo".to_owned(),
+            Self::AkStageAuthenticatorEmail(_) => "ak-stage-authenticator-email".to_owned(),
+            Self::AkStageAuthenticatorSms(_) => "ak-stage-authenticator-sms".to_owned(),
+            Self::AkStageAuthenticatorStatic(_) => "ak-stage-authenticator-static".to_owned(),
+            Self::AkStageAuthenticatorTotp(_) => "ak-stage-authenticator-totp".to_owned(),
+            Self::AkStageAuthenticatorValidate(_) => "ak-stage-authenticator-validate".to_owned(),
+            Self::AkStageAuthenticatorWebauthn(_) => "ak-stage-authenticator-webauthn".to_owned(),
+            Self::AkStageAutosubmit(_) => "ak-stage-autosubmit".to_owned(),
+            Self::AkStageCaptcha(_) => "ak-stage-captcha".to_owned(),
+            Self::AkStageConsent(_) => "ak-stage-consent".to_owned(),
+            Self::AkStageDummy(_) => "ak-stage-dummy".to_owned(),
+            Self::AkStageEmail(_) => "ak-stage-email".to_owned(),
+            Self::AkStageEndpointAgent(_) => "ak-stage-endpoint-agent".to_owned(),
+            Self::AkStageFlowError(_) => "ak-stage-flow-error".to_owned(),
+            Self::XakFlowFrame(_) => "xak-flow-frame".to_owned(),
+            Self::AkStageIdentification(_) => "ak-stage-identification".to_owned(),
+            Self::AkProviderIframeLogout(_) => "ak-provider-iframe-logout".to_owned(),
+            Self::AkProviderSamlNativeLogout(_) => "ak-provider-saml-native-logout".to_owned(),
+            Self::AkProviderOauth2DeviceCode(_) => "ak-provider-oauth2-device-code".to_owned(),
+            Self::AkProviderOauth2DeviceCodeFinish(_) => {
+                "ak-provider-oauth2-device-code-finish".to_owned()
             }
-            ChallengeTypes::AkStageAuthenticatorSms(_) => "ak-stage-authenticator-sms".to_string(),
-            ChallengeTypes::AkStageAuthenticatorStatic(_) => {
-                "ak-stage-authenticator-static".to_string()
-            }
-            ChallengeTypes::AkStageAuthenticatorTotp(_) => {
-                "ak-stage-authenticator-totp".to_string()
-            }
-            ChallengeTypes::AkStageAuthenticatorValidate(_) => {
-                "ak-stage-authenticator-validate".to_string()
-            }
-            ChallengeTypes::AkStageAuthenticatorWebauthn(_) => {
-                "ak-stage-authenticator-webauthn".to_string()
-            }
-            ChallengeTypes::AkStageAutosubmit(_) => "ak-stage-autosubmit".to_string(),
-            ChallengeTypes::AkStageCaptcha(_) => "ak-stage-captcha".to_string(),
-            ChallengeTypes::AkStageConsent(_) => "ak-stage-consent".to_string(),
-            ChallengeTypes::AkStageDummy(_) => "ak-stage-dummy".to_string(),
-            ChallengeTypes::AkStageEmail(_) => "ak-stage-email".to_string(),
-            ChallengeTypes::AkStageEndpointAgent(_) => "ak-stage-endpoint-agent".to_string(),
-            ChallengeTypes::AkStageFlowError(_) => "ak-stage-flow-error".to_string(),
-            ChallengeTypes::XakFlowFrame(_) => "xak-flow-frame".to_string(),
-            ChallengeTypes::AkStageIdentification(_) => "ak-stage-identification".to_string(),
-            ChallengeTypes::AkProviderIframeLogout(_) => "ak-provider-iframe-logout".to_string(),
-            ChallengeTypes::AkProviderSamlNativeLogout(_) => {
-                "ak-provider-saml-native-logout".to_string()
-            }
-            ChallengeTypes::AkProviderOauth2DeviceCode(_) => {
-                "ak-provider-oauth2-device-code".to_string()
-            }
-            ChallengeTypes::AkProviderOauth2DeviceCodeFinish(_) => {
-                "ak-provider-oauth2-device-code-finish".to_string()
-            }
-            ChallengeTypes::AkStagePassword(_) => "ak-stage-password".to_string(),
-            ChallengeTypes::AkSourcePlex(_) => "ak-source-plex".to_string(),
-            ChallengeTypes::AkStagePrompt(_) => "ak-stage-prompt".to_string(),
-            ChallengeTypes::XakFlowRedirect(_) => "xak-flow-redirect".to_string(),
-            ChallengeTypes::AkStageSessionEnd(_) => "ak-stage-session-end".to_string(),
-            ChallengeTypes::XakFlowShell(_) => "xak-flow-shell".to_string(),
-            ChallengeTypes::AkSourceTelegram(_) => "ak-source-telegram".to_string(),
-            ChallengeTypes::AkStageUserLogin(_) => "ak-stage-user-login".to_string(),
+            Self::AkStagePassword(_) => "ak-stage-password".to_owned(),
+            Self::AkSourcePlex(_) => "ak-source-plex".to_owned(),
+            Self::AkStagePrompt(_) => "ak-stage-prompt".to_owned(),
+            Self::XakFlowRedirect(_) => "xak-flow-redirect".to_owned(),
+            Self::AkStageSessionEnd(_) => "ak-stage-session-end".to_owned(),
+            Self::XakFlowShell(_) => "xak-flow-shell".to_owned(),
+            Self::AkSourceTelegram(_) => "ak-source-telegram".to_owned(),
+            Self::AkStageUserLogin(_) => "ak-stage-user-login".to_owned(),
         }
     }
+
     fn response_errors(&self) -> Option<HashMap<String, Vec<ErrorDetail>>> {
         match self {
-            ChallengeTypes::AkStageAccessDenied(access_denied_challenge) => {
+            Self::AkStageAccessDenied(access_denied_challenge) => {
                 access_denied_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkSourceOauthApple(apple_login_challenge) => {
+            Self::AkSourceOauthApple(apple_login_challenge) => {
                 apple_login_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAuthenticatorDuo(authenticator_duo_challenge) => {
+            Self::AkStageAuthenticatorDuo(authenticator_duo_challenge) => {
                 authenticator_duo_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAuthenticatorEmail(authenticator_email_challenge) => {
+            Self::AkStageAuthenticatorEmail(authenticator_email_challenge) => {
                 authenticator_email_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAuthenticatorSms(authenticator_sms_challenge) => {
+            Self::AkStageAuthenticatorSms(authenticator_sms_challenge) => {
                 authenticator_sms_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAuthenticatorStatic(authenticator_static_challenge) => {
+            Self::AkStageAuthenticatorStatic(authenticator_static_challenge) => {
                 authenticator_static_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAuthenticatorTotp(authenticator_totp_challenge) => {
+            Self::AkStageAuthenticatorTotp(authenticator_totp_challenge) => {
                 authenticator_totp_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAuthenticatorValidate(authenticator_validation_challenge) => {
+            Self::AkStageAuthenticatorValidate(authenticator_validation_challenge) => {
                 authenticator_validation_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAuthenticatorWebauthn(authenticator_web_authn_challenge) => {
+            Self::AkStageAuthenticatorWebauthn(authenticator_web_authn_challenge) => {
                 authenticator_web_authn_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageAutosubmit(autosubmit_challenge) => {
+            Self::AkStageAutosubmit(autosubmit_challenge) => {
                 autosubmit_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageCaptcha(captcha_challenge) => {
-                captcha_challenge.response_errors.clone()
-            }
-            ChallengeTypes::AkStageConsent(consent_challenge) => {
-                consent_challenge.response_errors.clone()
-            }
-            ChallengeTypes::AkStageDummy(dummy_challenge) => {
-                dummy_challenge.response_errors.clone()
-            }
-            ChallengeTypes::AkStageEmail(email_challenge) => {
-                email_challenge.response_errors.clone()
-            }
-            ChallengeTypes::AkStageEndpointAgent(endpoint_agent_challenge) => {
+            Self::AkStageCaptcha(captcha_challenge) => captcha_challenge.response_errors.clone(),
+            Self::AkStageConsent(consent_challenge) => consent_challenge.response_errors.clone(),
+            Self::AkStageDummy(dummy_challenge) => dummy_challenge.response_errors.clone(),
+            Self::AkStageEmail(email_challenge) => email_challenge.response_errors.clone(),
+            Self::AkStageEndpointAgent(endpoint_agent_challenge) => {
                 endpoint_agent_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageFlowError(flow_error_challenge) => {
+            Self::AkStageFlowError(flow_error_challenge) => {
                 flow_error_challenge.response_errors.clone()
             }
-            ChallengeTypes::XakFlowFrame(frame_challenge) => {
-                frame_challenge.response_errors.clone()
-            }
-            ChallengeTypes::AkStageIdentification(identification_challenge) => {
+            Self::XakFlowFrame(frame_challenge) => frame_challenge.response_errors.clone(),
+            Self::AkStageIdentification(identification_challenge) => {
                 identification_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkProviderIframeLogout(iframe_logout_challenge) => {
+            Self::AkProviderIframeLogout(iframe_logout_challenge) => {
                 iframe_logout_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkProviderSamlNativeLogout(native_logout_challenge) => {
+            Self::AkProviderSamlNativeLogout(native_logout_challenge) => {
                 native_logout_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkProviderOauth2DeviceCode(oauth_device_code_challenge) => {
+            Self::AkProviderOauth2DeviceCode(oauth_device_code_challenge) => {
                 oauth_device_code_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkProviderOauth2DeviceCodeFinish(
-                oauth_device_code_finish_challenge,
-            ) => oauth_device_code_finish_challenge.response_errors.clone(),
-            ChallengeTypes::AkStagePassword(password_challenge) => {
-                password_challenge.response_errors.clone()
+            Self::AkProviderOauth2DeviceCodeFinish(oauth_device_code_finish_challenge) => {
+                oauth_device_code_finish_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkSourcePlex(plex_authentication_challenge) => {
+            Self::AkStagePassword(password_challenge) => password_challenge.response_errors.clone(),
+            Self::AkSourcePlex(plex_authentication_challenge) => {
                 plex_authentication_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStagePrompt(prompt_challenge) => {
-                prompt_challenge.response_errors.clone()
-            }
-            ChallengeTypes::XakFlowRedirect(redirect_challenge) => {
-                redirect_challenge.response_errors.clone()
-            }
-            ChallengeTypes::AkStageSessionEnd(session_end_challenge) => {
+            Self::AkStagePrompt(prompt_challenge) => prompt_challenge.response_errors.clone(),
+            Self::XakFlowRedirect(redirect_challenge) => redirect_challenge.response_errors.clone(),
+            Self::AkStageSessionEnd(session_end_challenge) => {
                 session_end_challenge.response_errors.clone()
             }
-            ChallengeTypes::XakFlowShell(shell_challenge) => {
-                shell_challenge.response_errors.clone()
-            }
-            ChallengeTypes::AkSourceTelegram(telegram_login_challenge) => {
+            Self::XakFlowShell(shell_challenge) => shell_challenge.response_errors.clone(),
+            Self::AkSourceTelegram(telegram_login_challenge) => {
                 telegram_login_challenge.response_errors.clone()
             }
-            ChallengeTypes::AkStageUserLogin(user_login_challenge) => {
+            Self::AkStageUserLogin(user_login_challenge) => {
                 user_login_challenge.response_errors.clone()
             }
         }
@@ -383,8 +360,9 @@ impl ChallengeCommon for ChallengeTypes {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use httptest::{Expectation, Server, matchers::*, responders::*};
+
+    use super::*;
 
     /// Regression test for the cookie-jar sharing bug: the flow executor's HTTP
     /// client must persist received cookies into the jar returned by
@@ -405,9 +383,7 @@ mod tests {
 
         let mut ref_config = Configuration::new();
         ref_config.base_path = server.url_str("/").trim_end_matches('/').to_string();
-        let fex = FlowExecutor::new("test-flow".to_string(), ref_config, HeaderMap::new())
-            .await
-            .unwrap();
+        let fex = FlowExecutor::new("test-flow".to_string(), ref_config, HeaderMap::new()).unwrap();
 
         // Drive one request through the executor's client so the Set-Cookie lands
         // in the jar.

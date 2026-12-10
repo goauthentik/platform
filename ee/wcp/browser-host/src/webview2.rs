@@ -1,4 +1,4 @@
-//! Where this host talks to WebView2 directly: whether the runtime is
+//! Where this host talks to `WebView2` directly: whether the runtime is
 //! installed, and everything that has to be in place before the sign-in page
 //! loads — the interactive-auth header, escape-to-cancel, refusing popups —
 //! with the navigation started last so none of it races the first document.
@@ -31,7 +31,7 @@ const RUNTIME_CLIENT_KEY_WOW64: &str =
 /// carries no failure reason. The `HKCU` fallback is near-useless under the
 /// service account, whose hive is not the signing-in user's, but costs one
 /// registry read and covers running the host by hand.
-pub fn runtime_version() -> Option<String> {
+pub(crate) fn runtime_version() -> Option<String> {
     let candidates = [
         (HKEY_LOCAL_MACHINE, RUNTIME_CLIENT_KEY_WOW64),
         (HKEY_LOCAL_MACHINE, RUNTIME_CLIENT_KEY),
@@ -58,7 +58,8 @@ pub fn runtime_version() -> Option<String> {
 ///
 /// Fails closed: without the header there is no way to authenticate the
 /// requests, so the window closes rather than failing further along.
-pub fn navigate_with_header(
+#[expect(unsafe_code, reason = "WebView2 COM calls")]
+pub(crate) fn navigate_with_header(
     window: &tauri::WebviewWindow,
     app: tauri::AppHandle,
     header_token: String,
@@ -67,6 +68,8 @@ pub fn navigate_with_header(
 ) {
     let on_failure = app.clone();
     if let Err(e) = window.with_webview(move |webview| {
+        // SAFETY: `webview` is the live controller `with_webview` hands out on its
+        // own thread; the getter takes no pointers.
         let core = match unsafe { webview.controller().CoreWebView2() } {
             Ok(core) => core,
             Err(e) => {
@@ -87,6 +90,8 @@ pub fn navigate_with_header(
             "injecting {} on requests matching {origin_filter}",
             ak_ee_wcp_wire::AUTH_HEADER_NAME
         );
+        // SAFETY: `core` is a live COM interface on its own thread, and the filter
+        // `HSTRING` outlives the call.
         if let Err(e) = unsafe {
             core.AddWebResourceRequestedFilter(
                 &HSTRING::from(origin_filter.as_str()),
@@ -103,8 +108,11 @@ pub fn navigate_with_header(
         // Zero means the filter and the requests disagree, which nothing else
         // reports.
         let injected = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let injected_handler = injected.clone();
-        let mut registration = 0i64;
+        let injected_handler = std::sync::Arc::clone(&injected);
+        let mut registration = 0_i64;
+        // SAFETY: `core` is a live COM interface on its own thread, the handler
+        // is a COM object it takes its own reference to, and `registration` is a
+        // valid out-parameter for the call.
         if let Err(e) = unsafe {
             core.add_WebResourceRequested(
                 &WebResourceRequestedEventHandler::create(Box::new(move |_sender, args| {
@@ -115,7 +123,7 @@ pub fn navigate_with_header(
 
                     let uri = {
                         let mut raw = windows_core::PWSTR::null();
-                        request.Uri(&mut raw)?;
+                        request.Uri(&raw mut raw)?;
                         raw.to_string().unwrap_or_default()
                     };
 
@@ -139,7 +147,7 @@ pub fn navigate_with_header(
                     }
                     Ok(())
                 })),
-                &mut registration,
+                &raw mut registration,
             )
         } {
             log::error!("add_WebResourceRequested failed: {e}");
@@ -148,17 +156,16 @@ pub fn navigate_with_header(
         }
 
         // Said plainly rather than left to infer from absent log lines.
-        let injected_report = injected.clone();
-        let reported_filter = origin_filter.clone();
+        let injected_report = injected;
+        let reported_filter = origin_filter;
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(15));
             let n = injected_report.load(std::sync::atomic::Ordering::SeqCst);
             if n == 0 {
                 log::warn!(
-                    "no request matched {reported_filter} after 15s — the \
-                     sign-in page is loading without {}, so authentik will not \
-                     associate it with this session. The filter and the page's \
-                     own URLs disagree.",
+                    "no request matched {reported_filter} after 15s — the sign-in page is loading \
+                     without {}, so authentik will not associate it with this session. The filter \
+                     and the page's own URLs disagree.",
                     ak_ee_wcp_wire::AUTH_HEADER_NAME
                 );
             } else {
@@ -170,18 +177,21 @@ pub fn navigate_with_header(
         // page. On the controller rather than the page, so the page's own key
         // handling cannot swallow it.
         let escape_app = app.clone();
-        let mut escape_registration = 0i64;
+        let mut escape_registration = 0_i64;
+        // SAFETY: the controller is live on its own thread, the handler is a COM
+        // object it takes its own reference to, and `escape_registration` is a
+        // valid out-parameter for the call.
         if let Err(e) = unsafe {
             webview.controller().add_AcceleratorKeyPressed(
                 &AcceleratorKeyPressedEventHandler::create(Box::new(move |_sender, args| {
+                    const VK_ESCAPE: u32 = 0x1b;
                     let Some(args) = args else {
                         return Ok(());
                     };
-                    const VK_ESCAPE: u32 = 0x1B;
                     let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
-                    args.KeyEventKind(&mut kind)?;
-                    let mut key = 0u32;
-                    args.VirtualKey(&mut key)?;
+                    args.KeyEventKind(&raw mut kind)?;
+                    let mut key = 0_u32;
+                    args.VirtualKey(&raw mut key)?;
                     if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && key == VK_ESCAPE {
                         log::info!("escape pressed; cancelling the sign-in");
                         args.SetHandled(true)?;
@@ -189,14 +199,17 @@ pub fn navigate_with_header(
                     }
                     Ok(())
                 })),
-                &mut escape_registration,
+                &raw mut escape_registration,
             )
         } {
             log::warn!("could not register the escape-to-cancel handler: {e}");
         }
 
         // A popup on a desktop with no taskbar is a window nobody can close.
-        let mut popup_registration = 0i64;
+        let mut popup_registration = 0_i64;
+        // SAFETY: `core` is a live COM interface on its own thread, the handler is
+        // a COM object it takes its own reference to, and `popup_registration` is
+        // a valid out-parameter for the call.
         if let Err(e) = unsafe {
             core.add_NewWindowRequested(
                 &NewWindowRequestedEventHandler::create(Box::new(move |_sender, args| {
@@ -204,19 +217,21 @@ pub fn navigate_with_header(
                         return Ok(());
                     };
                     let mut uri = windows_core::PWSTR::null();
-                    args.Uri(&mut uri)?;
+                    args.Uri(&raw mut uri)?;
                     let requested = uri.to_string().unwrap_or_default();
                     args.SetHandled(true)?;
                     log::info!("refused a popup to {}", crate::origin_of(&requested));
                     Ok(())
                 })),
-                &mut popup_registration,
+                &raw mut popup_registration,
             )
         } {
             log::warn!("could not register the new-window handler: {e}");
         }
 
         log::debug!("starting the sign-in navigation");
+        // SAFETY: `core` is a live COM interface on its own thread, and the URL
+        // `HSTRING` outlives the call.
         if let Err(e) = unsafe { core.Navigate(&HSTRING::from(sign_in_url.as_str())) } {
             log::error!("could not navigate to the sign-in URL: {e}");
             crate::signin::close(&app);

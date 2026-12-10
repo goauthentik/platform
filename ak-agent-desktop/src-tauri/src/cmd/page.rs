@@ -4,9 +4,13 @@ use tauri::State;
 
 /// Page requested by a deep link, picked up by the frontend once it's loaded.
 #[derive(Default)]
-pub struct PendingPage(pub Mutex<Option<String>>);
+pub(crate) struct PendingPage(pub Mutex<Option<String>>);
 
 #[tauri::command]
-pub fn take_pending_page(pending: State<'_, PendingPage>) -> Option<String> {
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "tauri commands receive managed state by value"
+)]
+pub(crate) fn take_pending_page(pending: State<'_, PendingPage>) -> Option<String> {
     pending.0.lock().ok()?.take()
 }

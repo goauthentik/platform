@@ -2,10 +2,10 @@ use ak_platform::{
     client::user::{AnyService, Client},
     generated::{agent::RequestHeader, agent_auth::TokenExchangeRequest},
     grpc::assert_response_valid,
-    http::ReqwestResponseError,
+    http::ReqwestResponseError as _,
 };
 use chrono::{TimeDelta, Utc};
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 use pbjson_types::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -33,11 +33,11 @@ struct ClaudeTokenExchange {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ClaudeCredentialOutput {
     pub access_token: String,
-    pub expiry: pbjson_types::Timestamp,
+    pub expiry: Timestamp,
 }
 
 impl CacheData for ClaudeCredentialOutput {
-    fn expiry(&self) -> pbjson_types::Timestamp {
+    fn expiry(&self) -> Timestamp {
         self.expiry
     }
 }
@@ -46,6 +46,12 @@ pub async fn get_credentials(
     c: Client<AnyService>,
     opts: CredentialsOpts,
 ) -> Result<ClaudeCredentialOutput> {
+    #[derive(Deserialize)]
+    struct ClaudeTokenResponse {
+        pub access_token: String,
+        pub expires_in: i64,
+    }
+
     let cc = ClientCache::new(
         c.clone(),
         RequestHeader {
@@ -53,7 +59,7 @@ pub async fn get_credentials(
         },
         opts.client_id.clone(),
         vec![
-            "auth-claude-cache".to_string(),
+            "auth-claude-cache".to_owned(),
             opts.federation_rule_id.clone(),
             opts.organization_id.clone(),
             opts.service_account_id.clone(),
@@ -84,16 +90,10 @@ pub async fn get_credentials(
         .user_agent(ak_meta::user_agent())
         .build()?;
 
-    #[derive(Deserialize)]
-    struct ClaudeTokenResponse {
-        pub access_token: String,
-        pub expires_in: i64,
-    }
-
     let res: ClaudeTokenResponse = client
         .post("https://api.anthropic.com/v1/oauth/token")
         .json(&ClaudeTokenExchange {
-            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer".to_string(),
+            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer".to_owned(),
             assertion: res.access_token,
             federation_rule_id: opts.federation_rule_id,
             organization_id: opts.organization_id,

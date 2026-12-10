@@ -1,18 +1,15 @@
-use std::sync::Arc;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use ak_meta::user_agent;
-use ak_platform::http::ReqwestResponseError;
-use ak_platform::shared::AuthentikClaims;
+use ak_platform::{
+    http::ReqwestResponseError as _, shared::AuthentikClaims, storage::cfgmgr::ConfigManager,
+};
 use chrono::{TimeDelta, Utc};
+use eyre::{Result, WrapErr as _};
 use jsonwebtoken::{DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
 use tokio::sync::{Notify, RwLock};
 
-use ak_platform::storage::cfgmgr::ConfigManager;
-use eyre::{Result, WrapErr};
-
-use crate::config::ConfigV1;
-use crate::token::Token;
+use crate::{config::ConfigV1, token::Token};
 
 /// Deep link that opens the desktop app's profile page, where the user can sign in again.
 pub const REAUTH_URL: &str = "io.goauthentik.platform://open?page=profiles";
@@ -30,6 +27,7 @@ impl std::fmt::Display for ReauthRequired {
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl std::error::Error for ReauthRequired {}
 
 /// Outcome of the most recent failed renewal.
@@ -53,8 +51,8 @@ pub struct ProfileTokenManager {
 }
 
 impl ProfileTokenManager {
-    pub async fn new_verified(
-        profile_name: impl Into<String>,
+    pub async fn new_verified<N: Into<String>>(
+        profile_name: N,
         cfg: Arc<ConfigManager<ConfigV1>>,
     ) -> Result<Self> {
         let profile_name = profile_name.into();
@@ -89,7 +87,7 @@ impl ProfileTokenManager {
             Self::start_renewing(name_bg, cfg_bg, cancel_bg, failed_bg).await;
         });
 
-        Ok(ProfileTokenManager {
+        Ok(Self {
             profile_name,
             cfg,
             jwks: Some(jwks),
@@ -98,8 +96,8 @@ impl ProfileTokenManager {
         })
     }
 
-    pub fn new(profile_name: impl Into<String>, cfg: Arc<ConfigManager<ConfigV1>>) -> Self {
-        ProfileTokenManager {
+    pub fn new<N: Into<String>>(profile_name: N, cfg: Arc<ConfigManager<ConfigV1>>) -> Self {
+        Self {
             profile_name: profile_name.into(),
             cfg,
             jwks: None,
@@ -125,7 +123,7 @@ impl ProfileTokenManager {
             .profiles
             .get(&self.profile_name)
             .ok_or_else(|| eyre::eyre!("profile not found"))?;
-        Ok(profile.refresh_token().clone())
+        Ok(profile.refresh_token())
     }
 
     pub async fn unverified(&self) -> Result<Token> {
@@ -135,7 +133,7 @@ impl ProfileTokenManager {
                 .profiles
                 .get(&self.profile_name)
                 .ok_or_else(|| eyre::eyre!("profile not found"))?;
-            profile.access_token().clone()
+            profile.access_token()
         };
         Ok(Token {
             access_token: raw,
@@ -152,10 +150,7 @@ impl ProfileTokenManager {
                 .profiles
                 .get(&self.profile_name)
                 .ok_or_else(|| eyre::eyre!("profile not found"))?;
-            (
-                profile.access_token().clone(),
-                profile.refresh_token().clone(),
-            )
+            (profile.access_token(), profile.refresh_token())
         };
 
         if let Some(jwks) = &self.jwks {
@@ -171,9 +166,9 @@ impl ProfileTokenManager {
                         .get(&self.profile_name)
                         .ok_or_else(|| eyre::eyre!("profile not found"))?;
                     return Ok(Token {
-                        access_token: profile.access_token().clone(),
+                        access_token: profile.access_token(),
                         token_type: None,
-                        refresh_token: Some(profile.refresh_token().clone()),
+                        refresh_token: Some(profile.refresh_token()),
                         expires_in: None,
                     });
                 }
@@ -220,7 +215,8 @@ impl ProfileTokenManager {
                             Ok(d) => d,
                             Err(e) => {
                                 tracing::warn!(
-                                    "couldn't convert duration {dur:?} to std, defaulting to 30s: {e:?}"
+                                    "couldn't convert duration {dur:?} to std, defaulting to 30s: \
+                                     {e:?}"
                                 );
                                 Duration::from_secs(30)
                             }
@@ -235,10 +231,10 @@ impl ProfileTokenManager {
             );
 
             tokio::select! {
-                _ = tokio::time::sleep(sleep_dur) => {
+                () = tokio::time::sleep(sleep_dur) => {
                     tracing::debug!(profile = profile_name, "renewing token now");
                     // Construct a temporary manager view to reuse renew()
-                    let ptm = ProfileTokenManager {
+                    let ptm = Self {
                         profile_name: profile_name.clone(),
                         cfg: Arc::clone(&cfg),
                         jwks: None,
@@ -249,7 +245,7 @@ impl ProfileTokenManager {
                         tracing::warn!(profile = profile_name, "failed to renew token: {e:?}");
                     }
                 }
-                _ = cancel.notified() => return,
+                () = cancel.notified() => return,
             }
         }
     }
@@ -283,7 +279,7 @@ impl ProfileTokenManager {
                 .ok_or_else(|| eyre::eyre!("profile not found"))?;
             (
                 format!("{}/application/o/token/", profile.authentik_url),
-                profile.refresh_token().clone(),
+                profile.refresh_token(),
                 profile.client_id.clone(),
                 profile.dpop_keypair()?,
             )
@@ -336,7 +332,7 @@ impl ProfileTokenManager {
             if let Some(rt) = &new_token.refresh_token
                 && !rt.is_empty()
             {
-                profile.set_refresh_token(rt)
+                profile.set_refresh_token(rt);
             }
         }
 

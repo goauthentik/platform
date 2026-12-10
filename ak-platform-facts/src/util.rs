@@ -1,6 +1,6 @@
 use eyre::Result;
 
-pub fn attempt<T>(name: &str, f: impl FnOnce() -> Result<T>) -> Option<T> {
+pub(crate) fn attempt<T>(name: &str, f: impl FnOnce() -> Result<T>) -> Option<T> {
     match f() {
         Ok(v) => Some(v),
         Err(e) => {
@@ -10,10 +10,8 @@ pub fn attempt<T>(name: &str, f: impl FnOnce() -> Result<T>) -> Option<T> {
     }
 }
 
-/// Only reached on targets outside linux/macos/windows — dead code on
-/// every platform this actually gets built for.
-#[allow(dead_code)]
-pub fn unsupported_platform<T>(subsystem: &str) -> Result<T> {
+/// Only reached on targets outside linux/macos/windows.
+pub(crate) fn unsupported_platform<T>(subsystem: &str) -> Result<T> {
     eyre::bail!(
         "no {subsystem} implementation for platform {}",
         std::env::consts::OS
@@ -22,8 +20,14 @@ pub fn unsupported_platform<T>(subsystem: &str) -> Result<T> {
 
 /// Only used by Linux's native firewall detection and the Unix `zfs`
 /// lookup — dead code on Windows.
-#[allow(dead_code)]
-pub fn run(cmd: &mut std::process::Command) -> Result<String> {
+#[cfg_attr(
+    target_os = "windows",
+    expect(
+        dead_code,
+        reason = "only used by Linux firewall detection and Unix zfs lookup"
+    )
+)]
+pub(crate) fn run(cmd: &mut std::process::Command) -> Result<String> {
     let out = cmd.output()?;
     if !out.status.success() {
         eyre::bail!(

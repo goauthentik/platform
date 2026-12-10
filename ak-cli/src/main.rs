@@ -1,15 +1,15 @@
-use crate::commands::{auth::AuthCommands, config::ConfigCommands};
-use ak_platform::grpc::assert_response_valid;
-use ak_platform::log::LevelFilter;
-use ak_platform::paths::DEFAULT_PROFILE;
-use ak_platform::string::PlatformString;
 use ak_platform::{
     client::user::{AnyService, Client},
-    log::{LogBuilder, set_log_level},
+    grpc::assert_response_valid,
+    log::{LevelFilter, LogBuilder, set_log_level},
+    paths::DEFAULT_PROFILE,
+    string::PlatformString,
 };
 use clap::{Error, Parser, Subcommand};
 use clap_complete::Shell;
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
+
+use crate::commands::{auth::AuthCommands, config::ConfigCommands};
 
 pub mod api;
 pub mod auth;
@@ -68,7 +68,7 @@ enum Commands {
     Api(api::ApiArgs),
     /// Run an MCP (Model Context Protocol) server over stdio
     Mcp {
-        /// Expose the api_call_dangerous tool, which calls the authentik API as the current user
+        /// Expose the `api_call_dangerous` tool, which calls the authentik API as the current user
         /// instead of as an agent identity
         #[arg(long)]
         allow_dangerous_api: bool,
@@ -84,7 +84,7 @@ pub struct App {
 
 impl App {
     pub fn new(args: CliArgs) -> Self {
-        App {
+        Self {
             args,
             client: None,
             active_profile: None,
@@ -92,13 +92,12 @@ impl App {
     }
 
     pub async fn profile(&mut self) -> String {
-        match self.active_profile.as_ref() {
-            Some(p) => p.clone(),
-            None => {
-                let p = self.lookup_profile().await;
-                self.active_profile = Some(p.clone());
-                p.clone()
-            }
+        if let Some(p) = self.active_profile.as_ref() {
+            p.clone()
+        } else {
+            let p = self.lookup_profile().await;
+            self.active_profile = Some(p.clone());
+            p
         }
     }
 
@@ -127,7 +126,7 @@ impl App {
             }
             Err(e) => {
                 tracing::warn!("failed to get profile from agent: {e:?}");
-                DEFAULT_PROFILE.to_string()
+                DEFAULT_PROFILE.to_owned()
             }
         }
     }
@@ -161,7 +160,7 @@ async fn main() -> std::result::Result<(), Error> {
     let app = App::new(cli.clone());
 
     let res = match &cli.command {
-        Commands::Completion { shell } => commands::completions::completions(*shell).await,
+        Commands::Completion { shell } => commands::completions::completions(*shell),
         Commands::Whoami => commands::whoami::whoami(app).await,
         Commands::Version => commands::version::version(app).await,
         Commands::SwitchProfile { profile } => commands::config::switch_profile(app, profile).await,
@@ -189,7 +188,7 @@ async fn main() -> std::result::Result<(), Error> {
         } => commands::mcp::mcp(app, *allow_dangerous_api).await,
     };
     match res {
-        Ok(_) => Ok(()),
+        Ok(()) => Ok(()),
         Err(e) => {
             eprintln!("Error running command: {e:?}");
             Ok(())

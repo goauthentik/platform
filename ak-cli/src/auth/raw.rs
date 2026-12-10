@@ -3,7 +3,7 @@ use ak_platform::{
     generated::{agent::RequestHeader, agent_auth::TokenExchangeRequest},
     grpc::assert_response_valid,
 };
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 
 pub struct CredentialsOpts {
     pub profile: String,

@@ -1,5 +1,4 @@
-use ak_platform::log::LogBuilder;
-use ak_platform::string::PlatformString;
+use ak_platform::{log::LogBuilder, string::PlatformString};
 
 use crate::path_handler::PathHandler;
 
@@ -30,7 +29,7 @@ async fn main() {
     };
 
     match path_handler.start().await {
-        Ok(_) => return,
+        Ok(()) => return,
         Err(e) => {
             tracing::warn!("Failed to start native messaging handler: {e:?}");
             return;

@@ -1,7 +1,9 @@
-use crate::parser::{ApiFunction, ApiParam, ModelField, ParamType};
+use std::collections::{BTreeMap, HashSet};
+
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{format_ident, quote};
-use std::collections::{BTreeMap, HashSet};
+
+use crate::parser::{ApiFunction, ApiParam, ModelField, ParamType};
 
 /// Generated code, split into a root file and one file per API module.
 ///
@@ -171,7 +173,8 @@ fn gen_modules_const(modules: &[&str]) -> TokenStream {
 // ── Module level ──────────────────────────────────────────────────────────────
 //
 // Each module command enum has two kinds of variants:
-//   1. Resource variants  – point to `{Module}{Resource}Args { command: {Module}{Resource}Command }`.
+//   1. Resource variants  – point to `{Module}{Resource}Args { command: {Module}{Resource}Command
+//      }`.
 //   2. Direct variants    – functions with empty resource, point straight to the args struct.
 
 fn gen_module(module: &str, resources: &BTreeMap<&str, Vec<&ApiFunction>>) -> TokenStream {
@@ -191,8 +194,7 @@ fn gen_module(module: &str, resources: &BTreeMap<&str, Vec<&ApiFunction>>) -> To
                 let doc = f
                     .doc
                     .as_deref()
-                    .map(first_sentence)
-                    .unwrap_or(&f.full_name)
+                    .map_or(f.full_name.as_str(), first_sentence)
                     .to_owned();
                 variants.push(quote! {
                     #[doc = #doc]
@@ -260,8 +262,7 @@ fn gen_resource(module: &str, resource: &str, functions: &[&ApiFunction]) -> Tok
             let doc = f
                 .doc
                 .as_deref()
-                .map(first_sentence)
-                .unwrap_or(&f.full_name)
+                .map_or(f.full_name.as_str(), first_sentence)
                 .to_owned();
             quote! {
                 #[doc = #doc]
@@ -547,11 +548,10 @@ fn gen_param_conversion(param: &ApiParam) -> (Option<TokenStream>, TokenStream) 
     match &param.ty {
         ParamType::RequiredStr => (None, quote! { &self.#field }),
         ParamType::OptionalStr => (None, quote! { self.#field.as_deref() }),
-        ParamType::RequiredInt => (None, quote! { self.#field }),
-        ParamType::OptionalInt => (None, quote! { self.#field }),
-        ParamType::RequiredFile => (None, quote! { self.#field.clone() }),
-        ParamType::OptionalFile => (None, quote! { self.#field.clone() }),
-        ParamType::RequiredVecStr => (None, quote! { self.#field.clone() }),
+        ParamType::RequiredInt | ParamType::OptionalInt => (None, quote! { self.#field }),
+        ParamType::RequiredFile | ParamType::OptionalFile | ParamType::RequiredVecStr => {
+            (None, quote! { self.#field.clone() })
+        }
 
         ParamType::RequiredVecInt => {
             let local = format_ident!("_vec_{}", &param.field_name);
@@ -615,7 +615,7 @@ fn gen_param_conversion(param: &ApiParam) -> (Option<TokenStream>, TokenStream) 
         ParamType::OptionalModel(type_name, fields) => {
             let type_ident = format_ident!("{}", type_name);
             let local = format_ident!("_body_{}", &param.name.replace("__", "_"));
-            let field_idents_vec: Vec<proc_macro2::Ident> = fields
+            let field_idents_vec: Vec<Ident> = fields
                 .iter()
                 .map(|f| format_ident!("{}", &f.rust_ident))
                 .collect();
@@ -819,18 +819,22 @@ fn to_pascal_case(s: &str) -> String {
             let mut chars = word.chars();
             match chars.next() {
                 None => String::new(),
-                Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+                Some(c) => {
+                    let mut out: String = c.to_uppercase().collect();
+                    out.push_str(chars.as_str());
+                    out
+                }
             }
         })
         .collect()
 }
 
 /// Return only the first sentence of a doc comment (up to and including the first `. `),
-/// so long OpenAPI descriptions don't flood command listings.
+/// so long `OpenAPI` descriptions don't flood command listings.
 fn first_sentence(s: &str) -> &str {
     // Look for ". " or ".\n" — common sentence boundaries in doc strings.
     if let Some((i, _)) = s.match_indices(". ").chain(s.match_indices(".\n")).next() {
-        return &s[..i + 1];
+        return &s[..=i];
     }
     s
 }
@@ -839,7 +843,11 @@ fn capitalize_first(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
         None => String::new(),
-        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+        Some(c) => {
+            let mut out: String = c.to_uppercase().collect();
+            out.push_str(chars.as_str());
+            out
+        }
     }
 }
 

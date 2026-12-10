@@ -1,5 +1,3 @@
-extern crate windows_exe_info;
-
 fn main() {
     windows_exe_info::icon::icon_ico("../vpkg/windows/resources/icon.ico");
     if let Err(e) = windows_exe_info::versioninfo::VersionInfo::from_cargo_env_ex(
@@ -10,6 +8,6 @@ fn main() {
     )
     .link()
     {
-        println!("cargo::error={}", e);
+        println!("cargo::error={e}");
     }
 }

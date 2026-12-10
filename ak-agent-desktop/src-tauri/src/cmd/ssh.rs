@@ -21,7 +21,7 @@ fn ssh_spelling(path: String) -> String {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SshConfig {
+pub(crate) struct SshConfig {
     pub socket_path: String,
     /// Sockets pinned to a single profile, by profile name.
     pub profile_socket_paths: BTreeMap<String, String>,
@@ -34,7 +34,7 @@ pub struct SshConfig {
 }
 
 #[tauri::command]
-pub async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<SshConfig> {
+pub(crate) async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<SshConfig> {
     let cfg = state.cfg.read().await;
     let settings = cfg.settings.effective();
     let fallback = settings.ssh_fallback_agent;
@@ -56,13 +56,8 @@ pub async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<SshConfig>
         ),
         profile_socket_paths,
         system_socket_path: std::env::var("SSH_AUTH_SOCK").ok(),
-        fallback_socket_path: fallback
-            .as_ref()
-            .map(|f| f.socket_path.clone())
-            .unwrap_or_default(),
-        extra_passthrough_hosts: fallback
-            .map(|f| f.extra_passthrough_hosts)
-            .unwrap_or_default(),
+        fallback_socket_path: fallback.as_ref().map_or_default(|f| f.socket_path.clone()),
+        extra_passthrough_hosts: fallback.map_or_default(|f| f.extra_passthrough_hosts),
         fallback_locked: Settings::policy().ssh_fallback_agent.is_some(),
         builtin_passthrough_hosts: settings.ssh.builtin_passthrough_hosts.unwrap_or(true),
     })
@@ -70,13 +65,13 @@ pub async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<SshConfig>
 
 /// An empty `socket_path` disables the fallback agent.
 #[tauri::command]
-pub async fn set_ssh_fallback_agent(
+pub(crate) async fn set_ssh_fallback_agent(
     socket_path: String,
     extra_passthrough_hosts: Vec<String>,
     state: tauri::State<'_, Agent>,
 ) -> Result<()> {
     if Settings::policy().ssh_fallback_agent.is_some() {
-        return Err("the fallback agent is managed by your administrator".to_string());
+        return Err("the fallback agent is managed by your administrator".to_owned());
     }
     state.cfg.write().await.settings.ssh_fallback_agent =
         (!socket_path.is_empty()).then_some(SshFallbackAgentConfig {
@@ -88,7 +83,7 @@ pub async fn set_ssh_fallback_agent(
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum SshStatus {
+pub(crate) enum SshStatus {
     /// `ssh` uses our agent for any host.
     Active,
     /// `~/.ssh/config` references our agent, but only for some hosts.
@@ -100,14 +95,14 @@ pub enum SshStatus {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SshStatusResponse {
+pub(crate) struct SshStatusResponse {
     pub status: SshStatus,
     /// Agent `ssh` uses for hosts without a specific config.
     pub identity_agent: Option<String>,
 }
 
 #[tauri::command]
-pub async fn get_ssh_status(state: tauri::State<'_, Agent>) -> Result<SshStatusResponse> {
+pub(crate) async fn get_ssh_status(state: tauri::State<'_, Agent>) -> Result<SshStatusResponse> {
     let socket = agent_socket_path(AgentSocketID::SSH)
         .map_err(|e| e.to_string())?
         .for_current();

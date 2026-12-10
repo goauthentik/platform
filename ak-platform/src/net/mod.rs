@@ -9,9 +9,10 @@ mod tests {
     use tokio_stream::StreamExt;
     use tonic::transport::server::Connected;
 
-    use crate::net::server::SocketPermMode;
-    use crate::net::{client, server};
-    use crate::string::PlatformString;
+    use crate::{
+        net::{client, server, server::SocketPermMode},
+        string::PlatformString,
+    };
 
     #[cfg(unix)]
     #[tokio::test]

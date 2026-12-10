@@ -286,7 +286,6 @@ dependencies = [
  "ak-meta",
  "ak-platform",
  "eyre",
- "hyper-util",
  "native_messaging",
  "sentry",
  "serde",
@@ -432,7 +431,6 @@ dependencies = [
 name = "ak-meta-macros"
 version = "0.75.0"
 dependencies = [
- "proc-macro2",
  "quote",
  "syn 3.0.10",
 ]

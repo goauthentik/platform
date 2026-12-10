@@ -1,5 +1,3 @@
-extern crate windows_exe_info;
-
 use std::env;
 
 fn main() {
@@ -12,7 +10,7 @@ fn main() {
     )
     .link()
     {
-        println!("cargo::error={}", e);
+        println!("cargo::error={e}");
     }
 
     // ak-sysd links two full copies of sqlite3: osquery-sys force-loads its own

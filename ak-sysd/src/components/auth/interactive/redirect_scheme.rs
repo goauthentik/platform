@@ -10,7 +10,7 @@ const MAX_HOPS: usize = 10;
 /// Client sharing the flow executor's cookie jar that captures the terminal
 /// `goauthentik.io://` redirect (carrying the auth token) instead of following
 /// it. The captured URL lands in the returned slot.
-pub fn build_finish_client(
+pub(super) fn build_finish_client(
     jar: Arc<CookieStoreMutex>,
 ) -> Result<(Client, Arc<Mutex<Option<Url>>>)> {
     let captured: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));

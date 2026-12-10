@@ -28,20 +28,20 @@ pub trait KeyringStore {
         service: &str,
         user: &str,
         access: Accessibility,
-    ) -> impl std::future::Future<Output = Result<String, KeyringError>> + Send;
+    ) -> impl Future<Output = Result<String, KeyringError>> + Send;
     fn set(
         &self,
         service: &str,
         user: &str,
         access: Accessibility,
         data: String,
-    ) -> impl std::future::Future<Output = Result<(), KeyringError>> + Send;
+    ) -> impl Future<Output = Result<(), KeyringError>> + Send;
     fn delete(
         &self,
         service: &str,
         user: &str,
         access: Accessibility,
-    ) -> impl std::future::Future<Output = Result<(), KeyringError>> + Send;
+    ) -> impl Future<Output = Result<(), KeyringError>> + Send;
 }
 
 // `DefaultStore` resolves to the backend for the current build: the in-memory store for
@@ -80,13 +80,14 @@ pub enum KeyringError {
 impl Display for KeyringError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            KeyringError::NotFound() => write!(f, "entry not found"),
-            KeyringError::Other(e) => e.fmt(f),
-            KeyringError::NotAvailable() => write!(f, "not available"),
-            KeyringError::NotAccessible() => write!(f, "not accessible"),
+            Self::NotFound() => write!(f, "entry not found"),
+            Self::Other(e) => e.fmt(f),
+            Self::NotAvailable() => write!(f, "not available"),
+            Self::NotAccessible() => write!(f, "not accessible"),
         }
     }
 }
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Error for KeyringError {}
 
 #[derive(Debug)]

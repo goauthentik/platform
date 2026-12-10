@@ -1,11 +1,20 @@
-use core_foundation::base::TCFType;
-use core_foundation::string::{CFString, CFStringRef};
+use core_foundation::{
+    base::TCFType as _,
+    string::{CFString, CFStringRef},
+};
 use security_framework::passwords::{
     PasswordOptions, delete_generic_password_options, generic_password,
     set_generic_password_options,
 };
 
 const MACOS_KEYCHAIN_GROUP: &str = "group.232G855Y8N.io.goauthentik.platform.shared";
+
+/// `errSecItemNotFound`
+const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+/// `errSecNoSuchKeychain`
+const ERR_SEC_NO_SUCH_KEYCHAIN: i32 = -25291;
+/// `errSecInteractionNotAllowed`: the item exists but is unreadable in this session
+const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
 
 // ---------------------------------------------------------------------------
 // macOS release: call Security.framework directly via security-framework.
@@ -16,6 +25,7 @@ const MACOS_KEYCHAIN_GROUP: &str = "group.232G855Y8N.io.goauthentik.platform.sha
 // ---------------------------------------------------------------------------
 
 #[link(name = "Security", kind = "framework")]
+#[expect(unsafe_code, reason = "Security.framework constants")]
 unsafe extern "C" {
     static kSecAttrAccessibleAfterFirstUnlock: CFStringRef;
     static kSecAttrAccessibleWhenUnlocked: CFStringRef;
@@ -28,23 +38,31 @@ pub struct MacosStore;
 
 impl MacosStore {
     pub fn new() -> Self {
-        MacosStore
+        Self
     }
 
-    fn build_options(&self, service: &str, user: &str, access: &Accessibility) -> PasswordOptions {
+    #[expect(unsafe_code, reason = "reads Security.framework constants")]
+    fn build_options(service: &str, user: &str, access: &Accessibility) -> PasswordOptions {
         let mut options = PasswordOptions::new_generic_password(service, user);
         options.set_access_group(MACOS_KEYCHAIN_GROUP);
         // Set kSecAttrAccessible (the attribute key is "pdmn" internally).
         // Using this simple attribute — rather than kSecAttrAccessControl with a
         // SecAccessControl object — means no TouchID prompt is ever attached to
         // the item, matching what go-keychain does.
+        // SAFETY: immutable `CFStringRef` constants exported by Security.framework, which is
+        // linked and initialized before any of our code runs.
         let accessible_val = unsafe {
             match access {
                 Accessibility::User => kSecAttrAccessibleAfterFirstUnlock,
                 Accessibility::Always => kSecAttrAccessibleWhenUnlocked,
             }
         };
-        #[allow(deprecated)]
+        #[expect(
+            deprecated,
+            reason = "`PasswordOptions::query` is the only way to set kSecAttrAccessible"
+        )]
+        // SAFETY: `accessible_val` is a valid, static CFString constant; the get rule retains
+        // it for the wrapper.
         unsafe {
             options.query.push((
                 CFString::from("pdmn"),
@@ -56,25 +74,34 @@ impl MacosStore {
 }
 
 impl KeyringStore for MacosStore {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "Security.framework keychain calls are synchronous"
+    )]
     async fn get(
         &self,
         service: &str,
         user: &str,
         access: Accessibility,
     ) -> Result<String, KeyringError> {
-        let options = self.build_options(service, user, &access);
+        let options = Self::build_options(service, user, &access);
         match generic_password(options) {
             Ok(bytes) => {
                 String::from_utf8(bytes).map_err(|e| KeyringError::Other(eyre::Report::from(e)))
             }
-            Err(e) if e.code() == -25300 => Err(KeyringError::NotFound()),
-            Err(e) if e.code() == -25291 => Err(KeyringError::NotAvailable()),
-            // errSecInteractionNotAllowed: the item exists but is unreadable in this session
-            Err(e) if e.code() == -25308 => Err(KeyringError::NotAccessible()),
+            Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Err(KeyringError::NotFound()),
+            Err(e) if e.code() == ERR_SEC_NO_SUCH_KEYCHAIN => Err(KeyringError::NotAvailable()),
+            Err(e) if e.code() == ERR_SEC_INTERACTION_NOT_ALLOWED => {
+                Err(KeyringError::NotAccessible())
+            }
             Err(e) => Err(KeyringError::Other(eyre::Report::from(e))),
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "Security.framework keychain calls are synchronous"
+    )]
     async fn set(
         &self,
         service: &str,
@@ -82,25 +109,29 @@ impl KeyringStore for MacosStore {
         access: Accessibility,
         data: String,
     ) -> Result<(), KeyringError> {
-        let options = self.build_options(service, user, &access);
+        let options = Self::build_options(service, user, &access);
         match set_generic_password_options(data.as_bytes(), options) {
             Ok(()) => Ok(()),
-            Err(e) if e.code() == -25291 => Err(KeyringError::NotAvailable()),
+            Err(e) if e.code() == ERR_SEC_NO_SUCH_KEYCHAIN => Err(KeyringError::NotAvailable()),
             Err(e) => Err(KeyringError::Other(eyre::Report::from(e))),
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "Security.framework keychain calls are synchronous"
+    )]
     async fn delete(
         &self,
         service: &str,
         user: &str,
         access: Accessibility,
     ) -> Result<(), KeyringError> {
-        let options = self.build_options(service, user, &access);
+        let options = Self::build_options(service, user, &access);
         match delete_generic_password_options(options) {
             Ok(()) => Ok(()),
-            Err(e) if e.code() == -25300 => Ok(()),
-            Err(e) if e.code() == -25291 => Err(KeyringError::NotAvailable()),
+            Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
+            Err(e) if e.code() == ERR_SEC_NO_SUCH_KEYCHAIN => Err(KeyringError::NotAvailable()),
             Err(e) => Err(KeyringError::Other(eyre::Report::from(e))),
         }
     }

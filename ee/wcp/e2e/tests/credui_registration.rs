@@ -9,18 +9,25 @@
 //! plus `registration::RegisteredProvider` for what it needs beyond those.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use ak_ee_wcp_e2e::dll::{CLSID_CREDENTIAL_PROVIDER, build_output_dir, get_serialization};
-use ak_ee_wcp_e2e::query_continue::query_continue;
-use ak_ee_wcp_e2e::registration::{ComGuard, RegisteredProvider};
-use ak_ee_wcp_e2e::user_array::{TestUser, user_array};
-use ak_ee_wcp_e2e::{harness, mock_sysd, redirect_server::RedirectServer};
-
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
-use windows::Win32::UI::Shell::{
-    CPGSR_RETURN_CREDENTIAL_FINISHED, CPSI_SUCCESS, CPUS_CREDUI,
-    IConnectableCredentialProviderCredential, ICredentialProvider, ICredentialProviderSetUserArray,
+use ak_ee_wcp_e2e::{
+    dll::{CLSID_CREDENTIAL_PROVIDER, build_output_dir, get_serialization},
+    harness, mock_sysd,
+    query_continue::query_continue,
+    redirect_server::RedirectServer,
+    registration::{ComGuard, RegisteredProvider},
+    user_array::{TestUser, user_array},
 };
-use windows::core::Interface;
+use windows::{
+    Win32::{
+        System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+        UI::Shell::{
+            CPGSR_RETURN_CREDENTIAL_FINISHED, CPSI_SUCCESS, CPUS_CREDUI,
+            IConnectableCredentialProviderCredential, ICredentialProvider,
+            ICredentialProviderSetUserArray,
+        },
+    },
+    core::Interface,
+};
 
 const HEADER_TOKEN: &str = "credui-registration-header-token";
 const VALID_TOKEN: &str = "credui-registration-valid-token";

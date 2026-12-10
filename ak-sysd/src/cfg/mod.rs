@@ -1,5 +1,7 @@
-use ak_platform::log::{LevelFilter, set_log_level};
-use ak_platform::storage::cfgmgr::schema::{Config as ConfigSchema, ConfigChangedType};
+use ak_platform::{
+    log::{LevelFilter, set_log_level},
+    storage::cfgmgr::schema::Config as ConfigSchema,
+};
 use eyre::Result;
 use serde::{Deserialize, Serialize};
 
@@ -15,20 +17,14 @@ pub struct Config {
     pub domain_dir: String,
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl ConfigSchema for Config {
+    #[expect(clippy::unused_async_trait_impl, reason = "trait method is async")]
     async fn post_load(&mut self) -> Result<()> {
         // Only ever raises, so it can't undo `--debug`.
         if self.debug {
             set_log_level(LevelFilter::Trace);
         }
         Ok(())
-    }
-
-    async fn pre_save(&mut self) -> Result<()> {
-        Ok(())
-    }
-
-    async fn post_update(&self, _prev: Self) -> Result<ConfigChangedType> {
-        Ok(ConfigChangedType::Generic)
     }
 }

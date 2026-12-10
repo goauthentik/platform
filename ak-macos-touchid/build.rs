@@ -11,7 +11,7 @@ type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 // OUT_DIR, and the generated bridge code is only copied into the Swift sources (where
 // SwiftPM needs it) when it changed.
 fn main() -> Result {
-    println!("cargo:rerun-if-changed=src/lib.rs");
+    println!("cargo:rerun-if-changed=src/bridge.rs");
     println!("cargo:rerun-if-changed=swift-library/Package.swift");
     println!("cargo:rerun-if-changed=swift-library/Sources");
 
@@ -19,7 +19,7 @@ fn main() -> Result {
     let swift_sources = manifest_dir()?.join("swift-library/Sources/TouchIDLibrary");
 
     let bridge_dir = out_dir.join("bridge");
-    swift_bridge_build::parse_bridges(vec!["src/lib.rs"])
+    swift_bridge_build::parse_bridges(vec!["src/bridge.rs"])
         .write_all_concatenated(&bridge_dir, "touchid-lib");
     sync_dir(&bridge_dir, &swift_sources.join("generated"))?;
 
@@ -45,10 +45,13 @@ fn main() -> Result {
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|p| p.trim().to_owned())
-        .unwrap_or_else(|| "/Applications/Xcode.app/Contents/Developer".to_owned());
+        .map_or_else(
+            || "/Applications/Xcode.app/Contents/Developer".to_owned(),
+            |p| p.trim().to_owned(),
+        );
     println!(
-        "cargo:rustc-link-search={xcode_path}/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/"
+        "cargo:rustc-link-search={xcode_path}/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/\
+         macosx/"
     );
     println!("cargo:rustc-link-search=/usr/lib/swift");
     Ok(())

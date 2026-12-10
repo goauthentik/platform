@@ -1,6 +1,7 @@
-use crate::setup::Profile;
 use eyre::Result;
 use url::Url;
+
+use crate::setup::Profile;
 pub const DEFAULT_APP_SLUG: &str = "authentik-cli";
 pub const DEFAULT_CLIENT_ID: &str = "authentik-cli";
 
@@ -12,10 +13,10 @@ pub struct URLSet {
     pub jwks: Url,
 }
 
-pub fn urls_for_profile(profile: Profile) -> Result<URLSet> {
+pub fn urls_for_profile(profile: &Profile) -> Result<URLSet> {
     let mut base = profile.authentik_url.clone();
-    if !base.path().ends_with("/") {
-        let new_path = base.path().to_string() + "/";
+    if !base.path().ends_with('/') {
+        let new_path = format!("{}/", base.path());
         base.set_path(&new_path);
     }
     Ok(URLSet {
@@ -34,7 +35,7 @@ mod tests {
     #[test]
     fn test_urls() {
         let root = Url::parse("http://localhost").unwrap();
-        let urls = urls_for_profile(Profile::new(
+        let urls = urls_for_profile(&Profile::new(
             root,
             "my-app".to_string(),
             "client-id".to_string(),
@@ -65,7 +66,7 @@ mod tests {
     #[test]
     fn test_urls_subdir() {
         let root = Url::parse("http://localhost/foo/bar").unwrap();
-        let urls = urls_for_profile(Profile::new(
+        let urls = urls_for_profile(&Profile::new(
             root,
             "my-app".to_string(),
             "client-id".to_string(),

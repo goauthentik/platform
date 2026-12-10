@@ -1,7 +1,5 @@
-use crate::{
-    App,
-    format::{self, render_timestamp},
-};
+use std::env;
+
 use ak_platform::{
     generated::{agent::RequestHeader, agent_ctrl::SetupRequest},
     grpc::assert_response_valid,
@@ -11,10 +9,14 @@ use ak_platform::{
     },
 };
 use clap::Subcommand;
-use eyre::{Result, WrapErr, bail};
+use eyre::{Result, WrapErr as _, bail};
 use ratatui::text::Line;
-use std::env;
 use url::Url;
+
+use crate::{
+    App,
+    format::{self, render_timestamp},
+};
 
 #[derive(Subcommand, Clone)]
 pub enum ConfigCommands {
@@ -36,6 +38,7 @@ pub enum ConfigCommands {
     },
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn list_profiles(app: App) -> Result<()> {
     let res = app
         .user()
@@ -50,7 +53,7 @@ pub async fn list_profiles(app: App) -> Result<()> {
     for profile in res.profiles {
         println!(
             "{}:",
-            Line::styled(profile.name.to_string(), format::inline_style())
+            Line::styled(profile.name.clone(), format::inline_style())
         );
         println!("\tUsername: {}", profile.username);
         println!("\tLast Renewal: {}", render_timestamp(profile.last_renewed));
@@ -61,6 +64,7 @@ pub async fn list_profiles(app: App) -> Result<()> {
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn setup(
     mut app: App,
     authentik_url: &str,
@@ -91,7 +95,7 @@ pub async fn setup(
                     println!(
                         "{}",
                         Line::styled(
-                            format!("Open this URL in your browser: {}", url),
+                            format!("Open this URL in your browser: {url}"),
                             format::box_style()
                         )
                     );
@@ -140,34 +144,30 @@ pub async fn setup(
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn switch_profile(app: App, profile: &Option<String>) -> Result<()> {
-    let mut ctrl = app.user().await?.clone().ctrl();
-    match profile {
-        Some(p) => {
-            let res = ctrl
-                .switch_profile(RequestHeader {
-                    profile: p.to_string(),
-                })
-                .await
-                .wrap_err("failed to switch profile")?
-                .into_inner();
-            assert_response_valid(Some(res))?;
-            println!("Successfully switched to profile '{p}'!");
-            Ok(())
-        }
-        None => {
-            let res = ctrl
-                .current_profile(())
-                .await
-                .wrap_err("failed to get current profile")?
-                .into_inner();
-            assert_response_valid(res.header)?;
-            println!("{}", res.profile);
-            Ok(())
-        }
+    let mut ctrl = app.user().await?.ctrl();
+    if let Some(p) = profile {
+        let res = ctrl
+            .switch_profile(RequestHeader { profile: p.clone() })
+            .await
+            .wrap_err("failed to switch profile")?
+            .into_inner();
+        assert_response_valid(Some(res))?;
+        println!("Successfully switched to profile '{p}'!");
+    } else {
+        let res = ctrl
+            .current_profile(())
+            .await
+            .wrap_err("failed to get current profile")?
+            .into_inner();
+        assert_response_valid(res.header)?;
+        println!("{}", res.profile);
     }
+    Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn delete_profile(app: App, profile: &str) -> Result<()> {
     let res = app
         .user()
@@ -175,7 +175,7 @@ pub async fn delete_profile(app: App, profile: &str) -> Result<()> {
         .clone()
         .ctrl()
         .delete_profile(RequestHeader {
-            profile: profile.to_string(),
+            profile: profile.to_owned(),
         })
         .await
         .wrap_err("failed to delete profile")?

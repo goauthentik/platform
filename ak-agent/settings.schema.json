@@ -99,7 +99,7 @@
           }
         },
         "require_dpop": {
-          "description": "Only allow profiles whose tokens are bound to a key on this device (DPoP). Needs a\nprovider that supports key binding. Default: false.",
+          "description": "Only allow profiles whose tokens are bound to a key on this device (`DPoP`). Needs a\nprovider that supports key binding. Default: false.",
           "type": [
             "boolean",
             "null"

@@ -1,3 +1,5 @@
+# rustfmt enforces newline_style = "Unix" (.cargo/rustfmt.toml), including on Windows checkouts.
+*.rs text eol=lf
 # Served over MCP with their SHA-256 digests, so the bytes must not depend on the checkout platform.
 ak-cli/src/mcp/skills/**/*.md text eol=lf
 ak-cli/src/mcp/ui/*.html linguist-generated=true

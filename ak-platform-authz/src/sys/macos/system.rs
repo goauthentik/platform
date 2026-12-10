@@ -1,5 +1,5 @@
-use eyre::{Error, Result, WrapErr};
-use localauthentication::{async_api::AsyncContextExt, prelude::*};
+use eyre::{Error, Result, WrapErr as _};
+use localauthentication::{async_api::AsyncContextExt as _, prelude::*};
 
 /// The system's Touch ID / password dialog.
 pub(super) async fn prompt(msg: String) -> Result<bool> {
@@ -20,8 +20,9 @@ pub(super) async fn prompt(msg: String) -> Result<bool> {
                         let policy = LAPolicy::DeviceOwnerAuthentication;
                         match context.can_evaluate_policy(policy) {
                             Ok(true) => (),
-                            // if we can't evaluate the policy (which should never happen since we accept passcode too)
-                            // we can't authorize this
+                            // if we can't evaluate the policy (which should never happen since we
+                            // accept passcode too) we can't authorize
+                            // this
                             Ok(false) => return Ok(false),
                             Err(e) => {
                                 return Err(Error::from(e)
