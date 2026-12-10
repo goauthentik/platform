@@ -7,7 +7,7 @@ use ssh_agent_lib::{
 };
 
 use crate::ssh::{
-    ext_ak::EXT_AUTHENTIK_AGENT_TUNNEL, ext_session_bind::EXT_OPENSSH_SESSION_BIND,
+    ext_ak::SSH_EXT_AUTHENTIK_AGENT_TUNNEL, ext_session_bind::EXT_OPENSSH_SESSION_BIND,
     txn::SSHAgentTransaction,
 };
 
@@ -48,7 +48,7 @@ impl Session for SSHAgentTransaction {
         tracing::trace!("ssh-agent: extension({})", extension.name);
         match extension.name.as_str() {
             EXT_OPENSSH_SESSION_BIND => self.handle_session_bind(&extension).await,
-            EXT_AUTHENTIK_AGENT_TUNNEL => self.handle_agent_tunnel(&extension).await,
+            SSH_EXT_AUTHENTIK_AGENT_TUNNEL => self.handle_agent_tunnel(&extension).await,
             _ => Ok(None),
         }
     }

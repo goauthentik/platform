@@ -2,9 +2,8 @@ use ssh_agent_lib::proto::Extension;
 use tonic::Code;
 
 use crate::grpc::method_caller::MethodCaller;
-use crate::grpc::ssh::ext::{
-    EXT_AUTHENTIK_AGENT_TUNNEL, ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse,
-};
+use crate::grpc::ssh::SSH_EXT_AUTHENTIK_AGENT_TUNNEL;
+use crate::grpc::ssh::ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse};
 
 /// The agent side of the tunnel: decode a request, run it against `caller`, and encode
 /// what came back — a response payload, or the gRPC status that replaced it.
@@ -43,7 +42,7 @@ pub async fn dispatch_tunnel_request(caller: &mut MethodCaller, raw: &[u8]) -> E
 
 fn tunnel_response(res: ExtAuthentikAgentTunnelResponse) -> Extension {
     Extension {
-        name: EXT_AUTHENTIK_AGENT_TUNNEL.into(),
+        name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.into(),
         details: res.serialize().into(),
     }
 }

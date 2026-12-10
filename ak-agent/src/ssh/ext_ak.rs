@@ -18,7 +18,7 @@ use crate::grpc::AgentGRPCServer;
 use crate::ssh::txn::SSHAgentTransaction;
 
 /// Re-exported so both ends of the tunnel name the extension from the same constant.
-pub use ak_platform::grpc::ssh::ext::EXT_AUTHENTIK_AGENT_TUNNEL;
+pub use ak_platform::grpc::ssh::SSH_EXT_AUTHENTIK_AGENT_TUNNEL;
 
 pub fn build_method_caller(grpc: Arc<AgentGRPCServer>, creds: ProcCredentials) -> MethodCaller {
     let mut caller = MethodCaller::new(creds);
@@ -39,7 +39,7 @@ impl SSHAgentTransaction {
             return Ok(None);
         }
         let grpc = match AgentGRPCServer::new(Arc::clone(&self.agent)).await {
-            Ok(g) => Arc::new(g),
+            Ok(g) => Arc::new(g.with_ssh_key(Arc::clone(&self.priv_key))),
             Err(e) => {
                 tracing::warn!("agent-tunnel: failed to create gRPC server: {e:?}");
                 let res = ExtAuthentikAgentTunnelResponse::error(
@@ -48,7 +48,7 @@ impl SSHAgentTransaction {
                     "failed to create gRPC server",
                 );
                 return Ok(Some(Extension {
-                    name: EXT_AUTHENTIK_AGENT_TUNNEL.into(),
+                    name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.into(),
                     details: res.serialize().into(),
                 }));
             }

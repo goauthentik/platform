@@ -1,4 +1,129 @@
 // @generated
+impl serde::Serialize for AuthorizeContext {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0;
+        if !self.host.is_empty() {
+            len += 1;
+        }
+        if !self.user.is_empty() {
+            len += 1;
+        }
+        if !self.command.is_empty() {
+            len += 1;
+        }
+        let mut struct_ser = serializer.serialize_struct("agent_auth.AuthorizeContext", len)?;
+        if !self.host.is_empty() {
+            struct_ser.serialize_field("host", &self.host)?;
+        }
+        if !self.user.is_empty() {
+            struct_ser.serialize_field("user", &self.user)?;
+        }
+        if !self.command.is_empty() {
+            struct_ser.serialize_field("command", &self.command)?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for AuthorizeContext {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "host",
+            "user",
+            "command",
+        ];
+
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            Host,
+            User,
+            Command,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+
+                    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(self, value: &str) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "host" => Ok(GeneratedField::Host),
+                            "user" => Ok(GeneratedField::User),
+                            "command" => Ok(GeneratedField::Command),
+                            _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = AuthorizeContext;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("struct agent_auth.AuthorizeContext")
+            }
+
+            fn visit_map<V>(self, mut map_: V) -> std::result::Result<AuthorizeContext, V::Error>
+                where
+                    V: serde::de::MapAccess<'de>,
+            {
+                let mut host__ = None;
+                let mut user__ = None;
+                let mut command__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::Host => {
+                            if host__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("host"));
+                            }
+                            host__ = Some(map_.next_value()?);
+                        }
+                        GeneratedField::User => {
+                            if user__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("user"));
+                            }
+                            user__ = Some(map_.next_value()?);
+                        }
+                        GeneratedField::Command => {
+                            if command__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("command"));
+                            }
+                            command__ = Some(map_.next_value()?);
+                        }
+                    }
+                }
+                Ok(AuthorizeContext {
+                    host: host__.unwrap_or_default(),
+                    user: user__.unwrap_or_default(),
+                    command: command__.unwrap_or_default(),
+                })
+            }
+        }
+        deserializer.deserialize_struct("agent_auth.AuthorizeContext", FIELDS, GeneratedVisitor)
+    }
+}
 impl serde::Serialize for AuthorizeRequest {
     #[allow(deprecated)]
     fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
@@ -16,6 +141,12 @@ impl serde::Serialize for AuthorizeRequest {
         if !self.uid.is_empty() {
             len += 1;
         }
+        if self.context.is_some() {
+            len += 1;
+        }
+        if !self.nonce.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("agent_auth.AuthorizeRequest", len)?;
         if let Some(v) = self.header.as_ref() {
             struct_ser.serialize_field("header", v)?;
@@ -25,6 +156,14 @@ impl serde::Serialize for AuthorizeRequest {
         }
         if !self.uid.is_empty() {
             struct_ser.serialize_field("uid", &self.uid)?;
+        }
+        if let Some(v) = self.context.as_ref() {
+            struct_ser.serialize_field("context", v)?;
+        }
+        if !self.nonce.is_empty() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser.serialize_field("nonce", pbjson::private::base64::encode(&self.nonce).as_str())?;
         }
         struct_ser.end()
     }
@@ -39,6 +178,8 @@ impl<'de> serde::Deserialize<'de> for AuthorizeRequest {
             "header",
             "service",
             "uid",
+            "context",
+            "nonce",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -46,6 +187,8 @@ impl<'de> serde::Deserialize<'de> for AuthorizeRequest {
             Header,
             Service,
             Uid,
+            Context,
+            Nonce,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -70,6 +213,8 @@ impl<'de> serde::Deserialize<'de> for AuthorizeRequest {
                             "header" => Ok(GeneratedField::Header),
                             "service" => Ok(GeneratedField::Service),
                             "uid" => Ok(GeneratedField::Uid),
+                            "context" => Ok(GeneratedField::Context),
+                            "nonce" => Ok(GeneratedField::Nonce),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -92,6 +237,8 @@ impl<'de> serde::Deserialize<'de> for AuthorizeRequest {
                 let mut header__ = None;
                 let mut service__ = None;
                 let mut uid__ = None;
+                let mut context__ = None;
+                let mut nonce__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Header => {
@@ -112,12 +259,28 @@ impl<'de> serde::Deserialize<'de> for AuthorizeRequest {
                             }
                             uid__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::Context => {
+                            if context__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("context"));
+                            }
+                            context__ = map_.next_value()?;
+                        }
+                        GeneratedField::Nonce => {
+                            if nonce__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("nonce"));
+                            }
+                            nonce__ = 
+                                Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
+                            ;
+                        }
                     }
                 }
                 Ok(AuthorizeRequest {
                     header: header__,
                     service: service__.unwrap_or_default(),
                     uid: uid__.unwrap_or_default(),
+                    context: context__,
+                    nonce: nonce__.unwrap_or_default(),
                 })
             }
         }
@@ -135,9 +298,17 @@ impl serde::Serialize for AuthorizeResponse {
         if self.header.is_some() {
             len += 1;
         }
+        if !self.signature.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("agent_auth.AuthorizeResponse", len)?;
         if let Some(v) = self.header.as_ref() {
             struct_ser.serialize_field("header", v)?;
+        }
+        if !self.signature.is_empty() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser.serialize_field("signature", pbjson::private::base64::encode(&self.signature).as_str())?;
         }
         struct_ser.end()
     }
@@ -150,11 +321,13 @@ impl<'de> serde::Deserialize<'de> for AuthorizeResponse {
     {
         const FIELDS: &[&str] = &[
             "header",
+            "signature",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Header,
+            Signature,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -177,6 +350,7 @@ impl<'de> serde::Deserialize<'de> for AuthorizeResponse {
                     {
                         match value {
                             "header" => Ok(GeneratedField::Header),
+                            "signature" => Ok(GeneratedField::Signature),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -197,6 +371,7 @@ impl<'de> serde::Deserialize<'de> for AuthorizeResponse {
                     V: serde::de::MapAccess<'de>,
             {
                 let mut header__ = None;
+                let mut signature__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Header => {
@@ -205,10 +380,19 @@ impl<'de> serde::Deserialize<'de> for AuthorizeResponse {
                             }
                             header__ = map_.next_value()?;
                         }
+                        GeneratedField::Signature => {
+                            if signature__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("signature"));
+                            }
+                            signature__ = 
+                                Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
+                            ;
+                        }
                     }
                 }
                 Ok(AuthorizeResponse {
                     header: header__,
+                    signature: signature__.unwrap_or_default(),
                 })
             }
         }

@@ -103,6 +103,9 @@ message InteractiveAuthAsyncResponse {
 message SystemAuthorizeRequest {
   string session_id = 1;
   agent_auth.AuthorizeRequest authz = 2;
+  // The caller's SSH_AUTH_SOCK, for sessions opened over SSH. Caller-controlled, so it is
+  // only a hint: ak-sysd checks who owns it and verifies the agent's signature.
+  optional string ssh_auth_sock = 3;
 }
 
 message SystemAuthorizeResponse {

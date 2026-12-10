@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 /// Mirrors the generated `StateSession` proto message shape (field names
 /// match exactly): id, username, token_hash, expires_at, created_at, pid,
-/// ppid, local_socket, opened.
+/// ppid, local_socket, opened, ssh_public_key.
 #[derive(Debug, Clone, Default)]
 pub struct SessionRecord {
     pub id: String,
@@ -17,6 +17,9 @@ pub struct SessionRecord {
     pub ppid: Option<u32>,
     pub local_socket: Option<String>,
     pub opened: bool,
+    /// OpenSSH public key of the certificate an SSH session logged in with. Approvals
+    /// asked through that session's agent tunnel must be signed by it.
+    pub ssh_public_key: Option<String>,
 }
 
 fn row_to_record(row: &rusqlite::Row) -> rusqlite::Result<SessionRecord> {
@@ -30,11 +33,11 @@ fn row_to_record(row: &rusqlite::Row) -> rusqlite::Result<SessionRecord> {
         ppid: row.get::<_, Option<i64>>(6)?.map(|v| v as u32),
         local_socket: row.get(7)?,
         opened: row.get::<_, i64>(8)? != 0,
+        ssh_public_key: row.get(9)?,
     })
 }
 
-const SELECT_COLS: &str =
-    "id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened";
+const SELECT_COLS: &str = "id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened, ssh_public_key";
 
 pub struct SessionStore {
     conn: Arc<Mutex<Connection>>,
@@ -51,8 +54,8 @@ impl SessionStore {
         tokio::task::spawn_blocking(move || -> Result<()> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
-                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened, ssh_public_key)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     s.id,
                     s.username,
@@ -63,6 +66,7 @@ impl SessionStore {
                     s.ppid.map(|v| v as i64),
                     s.local_socket,
                     s.opened as i64,
+                    s.ssh_public_key,
                 ],
             )?;
             Ok(())
@@ -89,8 +93,8 @@ impl SessionStore {
         tokio::task::spawn_blocking(move || -> Result<()> {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
-                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, ppid, local_socket, opened, ssh_public_key)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT(id) DO UPDATE SET
                     username = excluded.username,
                     token_hash = excluded.token_hash,
@@ -98,7 +102,8 @@ impl SessionStore {
                     pid = excluded.pid,
                     ppid = excluded.ppid,
                     local_socket = excluded.local_socket,
-                    opened = excluded.opened",
+                    opened = excluded.opened,
+                    ssh_public_key = excluded.ssh_public_key",
                 params![
                     s.id,
                     s.username,
@@ -109,6 +114,7 @@ impl SessionStore {
                     s.ppid.map(|v| v as i64),
                     s.local_socket,
                     s.opened as i64,
+                    s.ssh_public_key,
                 ],
             )?;
             Ok(())

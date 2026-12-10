@@ -79,17 +79,33 @@ class TokenExchangeResponse(_message.Message):
     def __init__(self, header: _Optional[_Union[_agent_pb2.ResponseHeader, _Mapping]] = ..., access_token: _Optional[str] = ..., expires_in: _Optional[int] = ...) -> None: ...
 
 class AuthorizeRequest(_message.Message):
-    __slots__ = ("header", "service", "uid")
+    __slots__ = ("header", "service", "uid", "context", "nonce")
     HEADER_FIELD_NUMBER: _ClassVar[int]
     SERVICE_FIELD_NUMBER: _ClassVar[int]
     UID_FIELD_NUMBER: _ClassVar[int]
+    CONTEXT_FIELD_NUMBER: _ClassVar[int]
+    NONCE_FIELD_NUMBER: _ClassVar[int]
     header: _agent_pb2.RequestHeader
     service: str
     uid: str
-    def __init__(self, header: _Optional[_Union[_agent_pb2.RequestHeader, _Mapping]] = ..., service: _Optional[str] = ..., uid: _Optional[str] = ...) -> None: ...
+    context: AuthorizeContext
+    nonce: bytes
+    def __init__(self, header: _Optional[_Union[_agent_pb2.RequestHeader, _Mapping]] = ..., service: _Optional[str] = ..., uid: _Optional[str] = ..., context: _Optional[_Union[AuthorizeContext, _Mapping]] = ..., nonce: _Optional[bytes] = ...) -> None: ...
+
+class AuthorizeContext(_message.Message):
+    __slots__ = ("host", "user", "command")
+    HOST_FIELD_NUMBER: _ClassVar[int]
+    USER_FIELD_NUMBER: _ClassVar[int]
+    COMMAND_FIELD_NUMBER: _ClassVar[int]
+    host: str
+    user: str
+    command: str
+    def __init__(self, host: _Optional[str] = ..., user: _Optional[str] = ..., command: _Optional[str] = ...) -> None: ...
 
 class AuthorizeResponse(_message.Message):
-    __slots__ = ("header",)
+    __slots__ = ("header", "signature")
     HEADER_FIELD_NUMBER: _ClassVar[int]
+    SIGNATURE_FIELD_NUMBER: _ClassVar[int]
     header: _agent_pb2.ResponseHeader
-    def __init__(self, header: _Optional[_Union[_agent_pb2.ResponseHeader, _Mapping]] = ...) -> None: ...
+    signature: bytes
+    def __init__(self, header: _Optional[_Union[_agent_pb2.ResponseHeader, _Mapping]] = ..., signature: _Optional[bytes] = ...) -> None: ...

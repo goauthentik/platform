@@ -88,3 +88,7 @@ windows_exe_info = { workspace = true }
 [dev-dependencies]
 ak-agent = { workspace = true }
 httptest = { workspace = true }
+prost = { workspace = true }
+ssh-agent-lib = { workspace = true }
+tokio = { workspace = true, features = ["net", "macros", "rt"] }
+libc = { workspace = true }

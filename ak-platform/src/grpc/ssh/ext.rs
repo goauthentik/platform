@@ -1,5 +1,3 @@
-pub const EXT_AUTHENTIK_AGENT_TUNNEL: &str = "agent-tunnel@goauthentik.io";
-
 /// Type tag the agent prepends to its tunnel response, mirroring
 /// `SSH_AGENT_EXTENSION_RESPONSE`. The SSH agent protocol has already consumed its
 /// own copy of this byte by the time the extension payload reaches us, so this one
