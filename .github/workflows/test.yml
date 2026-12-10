@@ -68,7 +68,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
         with:
           tool: cargo-llvm-cov nextest
       - run: |
@@ -173,7 +173,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
         with:
           tool: cargo-deny
       - run: make ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny
@@ -255,7 +255,7 @@ jobs:
           pattern: authentik_{package-linux-ubuntu-26.04,ubuntu-26.04_ak-agent,ubuntu-26.04_ak-cli,ubuntu-26.04_ak-nss,ubuntu-26.04_ak-pam}-e2e
           path: bin/
           merge-multiple: true
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
         with:
           tool: cargo-llvm-cov nextest
       - run: chmod +x bin/agent/ak-agent bin/cli/ak bin/sysd/ak-sysd

@@ -12,6 +12,8 @@ export interface profile {
     nextRenew?: Date;
     status?: ProfileStatus;
     dpopBound?: boolean;
+    /** Cached from the last user info lookup. */
+    avatar?: string;
 }
 
 export async function userInfo(profile: string): Promise<SessionUser> {
@@ -33,6 +35,7 @@ export async function listProfiles(): Promise<profile[]> {
         nextRenew?: string;
         status?: ProfileStatus;
         dpopBound?: boolean;
+        avatar?: string;
     }
 
     return await invoke<r_profile[]>("list_profiles").then((p) => {
@@ -198,6 +201,8 @@ export interface AuthRecord {
     outcome: AuthOutcome;
     /** Answered from an earlier prompt's result. */
     cached: boolean;
+    /** What the requester said about the request, e.g. the host and command of a remote sudo. */
+    details: { label: string; value: string }[];
 }
 
 /** Newest first. */

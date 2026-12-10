@@ -20,6 +20,19 @@ pub struct TroubleshootNode {
     pub children: Vec<Self>,
 }
 
+/// `CREATE TABLE IF NOT EXISTS` leaves tables of older state files as they were.
+fn add_column_if_missing(conn: &Connection, table: &str, column: &str, ty: &str) -> Result<()> {
+    let exists = conn
+        .prepare(&format!(
+            "SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"
+        ))?
+        .exists([column])?;
+    if !exists {
+        conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty}"))?;
+    }
+    Ok(())
+}
+
 impl StateStore {
     pub fn open(path: &str) -> Result<Self> {
         if let Some(parent) = std::path::Path::new(path).parent() {
@@ -54,6 +67,7 @@ impl StateStore {
             );
             ",
         )?;
+        add_column_if_missing(&conn, "sessions", "ssh_public_key", "TEXT")?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -261,5 +275,36 @@ mod test {
                 .expect("get not empty"),
             "bar"
         );
+    }
+
+    /// A state file from before `ssh_public_key` existed must open and keep its sessions.
+    #[tokio::test]
+    async fn test_old_sessions_table_gains_ssh_public_key() -> eyre::Result<()> {
+        let path = tempfile::TempDir::new()?.keep().join("old-state.db");
+        let path = path.to_str().ok_or_else(|| eyre::eyre!("non-utf8 path"))?;
+        rusqlite::Connection::open(path)?.execute_batch(
+            "CREATE TABLE sessions (
+                id TEXT PRIMARY KEY, username TEXT NOT NULL, token_hash TEXT NOT NULL,
+                expires_at INTEGER, created_at INTEGER NOT NULL, pid INTEGER, ppid INTEGER,
+                local_socket TEXT, opened INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO sessions (id, username, token_hash, created_at) VALUES ('old', 'u', 'h', \
+             1);",
+        )?;
+
+        // Twice: the second open must not try to add the column again.
+        drop(crate::state::StateStore::open(path)?);
+        let sessions = crate::state::StateStore::open(path)?.sessions();
+        let mut old = sessions
+            .get("old")
+            .await?
+            .ok_or_else(|| eyre::eyre!("old session lost"))?;
+        assert_eq!(old.ssh_public_key, None);
+
+        old.ssh_public_key = Some("ssh-ed25519 AAAA".into());
+        sessions.update(&old).await?;
+        let reread = sessions.get("old").await?.map(|s| s.ssh_public_key);
+        assert_eq!(reread, Some(Some("ssh-ed25519 AAAA".into())));
+        Ok(())
     }
 }

@@ -18,6 +18,8 @@ pub(crate) mod ffi {
         reason: String,
         command: String,
         caller_json: String,
+        details_json: String,
+        note: String,
     }
 
     extern "Swift" {

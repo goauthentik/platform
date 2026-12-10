@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 /// Re-exported so both ends of the tunnel name the extension from the same constant.
-pub use ak_platform::grpc::ssh::ext::EXT_AUTHENTIK_AGENT_TUNNEL;
+pub use ak_platform::grpc::ssh::SSH_EXT_AUTHENTIK_AGENT_TUNNEL;
 use ak_platform::{
     generated::{
         agent_auth::agent_auth_server::AgentAuthServer,
@@ -33,7 +33,9 @@ impl SSHAgentTransaction {
             tracing::debug!("agent-tunnel: disabled by settings");
             return Ok(None);
         }
-        let grpc = Arc::new(AgentGRPCServer::new(Arc::clone(&self.agent)));
+        let grpc = Arc::new(
+            AgentGRPCServer::new(Arc::clone(&self.agent)).with_ssh_key(Arc::clone(&self.priv_key)),
+        );
         let mut caller = build_method_caller(&grpc, self.creds.clone());
 
         Ok(Some(

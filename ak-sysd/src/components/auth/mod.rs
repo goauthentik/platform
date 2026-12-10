@@ -15,6 +15,7 @@ use ak_platform::{
             system_auth_apple_server::{SystemAuthApple, SystemAuthAppleServer},
         },
     },
+    net::server::creds::ProcCredentials,
     paths::SysdSocketID,
 };
 use eyre::Result;
@@ -125,7 +126,8 @@ impl SystemAuthAuthorize for AuthComponent {
         &self,
         request: Request<SystemAuthorizeRequest>,
     ) -> Result<Response<SystemAuthorizeResponse>, Status> {
-        authz::authorize(&self.ctx, request.into_inner())
+        let caller = request.extensions().get::<ProcCredentials>().cloned();
+        authz::authorize(&self.ctx, caller, request.into_inner())
             .await
             .map(Response::new)
     }

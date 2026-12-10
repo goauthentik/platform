@@ -17,7 +17,6 @@ use crate::{
 pub(crate) mod authorize;
 pub(crate) mod fido;
 pub(crate) mod interactive;
-pub(crate) mod ssh;
 
 pub(crate) fn authenticate_impl(pamh: &mut PamHandle) -> Result<PamResultCode> {
     let username = username(pamh)?;

@@ -53,6 +53,8 @@ pub struct AuthorizeAction {
     target: String,
     custom_prompt: bool,
     account: Option<PromptAccount>,
+    details: Vec<AuthDetail>,
+    note: Option<String>,
 }
 
 struct AuthState {
@@ -86,6 +88,13 @@ impl From<bool> for AuthOutcome {
     }
 }
 
+/// A labelled fact about a request, e.g. the host and command a remote sudo is for.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AuthDetail {
+    pub label: &'static str,
+    pub value: String,
+}
+
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthRecord {
@@ -102,6 +111,8 @@ pub struct AuthRecord {
     pub outcome: AuthOutcome,
     /// Answered from an earlier prompt's result.
     pub cached: bool,
+    /// What the requester said about the request, see [`AuthorizeActionBuilder::with_detail`].
+    pub details: Vec<AuthDetail>,
 }
 
 /// Recent authorization decisions of this process, newest first.
@@ -125,6 +136,8 @@ impl AuthorizeAction {
             target: String::new(),
             custom_prompt: false,
             account: None,
+            details: Vec::new(),
+            note: None,
         }
     }
 
@@ -169,6 +182,8 @@ impl AuthorizeAction {
             target: self.target.clone(),
             account: self.account.clone(),
             custom_prompt: self.custom_prompt,
+            details: self.details.clone(),
+            note: self.note.clone(),
         })
         .await
         {
@@ -261,6 +276,7 @@ impl AuthorizeAction {
             caller: (!caller.chain.is_empty()).then(|| caller.clone()),
             outcome,
             cached,
+            details: self.details.clone(),
         };
         if let Ok(mut h) = HISTORY.lock() {
             h.truncate(HISTORY_SIZE - 1);
@@ -297,6 +313,8 @@ pub struct AuthorizeActionBuilder {
     target: String,
     custom_prompt: bool,
     account: Option<PromptAccount>,
+    details: Vec<AuthDetail>,
+    note: Option<String>,
 }
 
 impl AuthorizeActionBuilder {
@@ -377,6 +395,25 @@ impl AuthorizeActionBuilder {
         self
     }
 
+    /// A fact about the request kept in [`history`], e.g. the host a remote sudo runs on.
+    /// Usually reported by the requester, so it is shown, never used to decide.
+    #[must_use]
+    pub fn with_detail<S: Into<String>>(mut self, label: &'static str, value: S) -> Self {
+        self.details.push(AuthDetail {
+            label,
+            value: value.into(),
+        });
+        self
+    }
+
+    /// A caveat the prompt shows below the details, e.g. what approving covers beyond
+    /// this request.
+    #[must_use]
+    pub fn with_note<S: Into<String>>(mut self, note: S) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+
     pub fn build(self) -> Result<AuthorizeAction> {
         let Some(m) = self.message else {
             bail!("Missing message function");
@@ -393,6 +430,8 @@ impl AuthorizeActionBuilder {
             target: self.target,
             custom_prompt: self.custom_prompt,
             account: self.account,
+            details: self.details,
+            note: self.note,
         })
     }
 
@@ -419,6 +458,7 @@ mod tests {
             AuthorizeAction::build(Operation::Authorize)
                 .with_message(|_| Ok(PlatformString::new()))
                 .with_target("test", i.to_string())
+                .with_detail("Host", "remote")
                 .build()?
                 .record(&creds, &Caller::default(), (i % 2 == 0).into(), false);
         }
@@ -426,6 +466,8 @@ mod tests {
         assert_eq!(h.len(), HISTORY_SIZE);
         assert_eq!(h[0].target, HISTORY_SIZE.to_string());
         assert_eq!(h[0].pid, creds.pid());
+        assert_eq!(h[0].details[0].label, "Host");
+        assert_eq!(h[0].details[0].value, "remote");
         assert!(matches!(h[0].outcome, AuthOutcome::Allowed));
         Ok(())
     }

@@ -1117,12 +1117,18 @@ impl serde::Serialize for SystemAuthorizeRequest {
         if self.authz.is_some() {
             len += 1;
         }
+        if self.ssh_auth_sock.is_some() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("sys_auth.SystemAuthorizeRequest", len)?;
         if !self.session_id.is_empty() {
             struct_ser.serialize_field("sessionId", &self.session_id)?;
         }
         if let Some(v) = self.authz.as_ref() {
             struct_ser.serialize_field("authz", v)?;
+        }
+        if let Some(v) = self.ssh_auth_sock.as_ref() {
+            struct_ser.serialize_field("sshAuthSock", v)?;
         }
         struct_ser.end()
     }
@@ -1137,12 +1143,15 @@ impl<'de> serde::Deserialize<'de> for SystemAuthorizeRequest {
             "session_id",
             "sessionId",
             "authz",
+            "ssh_auth_sock",
+            "sshAuthSock",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             SessionId,
             Authz,
+            SshAuthSock,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -1166,6 +1175,7 @@ impl<'de> serde::Deserialize<'de> for SystemAuthorizeRequest {
                         match value {
                             "sessionId" | "session_id" => Ok(GeneratedField::SessionId),
                             "authz" => Ok(GeneratedField::Authz),
+                            "sshAuthSock" | "ssh_auth_sock" => Ok(GeneratedField::SshAuthSock),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -1187,6 +1197,7 @@ impl<'de> serde::Deserialize<'de> for SystemAuthorizeRequest {
             {
                 let mut session_id__ = None;
                 let mut authz__ = None;
+                let mut ssh_auth_sock__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::SessionId => {
@@ -1201,11 +1212,18 @@ impl<'de> serde::Deserialize<'de> for SystemAuthorizeRequest {
                             }
                             authz__ = map_.next_value()?;
                         }
+                        GeneratedField::SshAuthSock => {
+                            if ssh_auth_sock__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("sshAuthSock"));
+                            }
+                            ssh_auth_sock__ = map_.next_value()?;
+                        }
                     }
                 }
                 Ok(SystemAuthorizeRequest {
                     session_id: session_id__.unwrap_or_default(),
                     authz: authz__,
+                    ssh_auth_sock: ssh_auth_sock__,
                 })
             }
         }

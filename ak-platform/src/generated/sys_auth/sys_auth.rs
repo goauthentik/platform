@@ -141,8 +141,12 @@ pub struct SystemAuthorizeRequest {
     pub session_id: ::prost::alloc::string::String,
     #[prost(message, optional, tag="2")]
     pub authz: ::core::option::Option<super::agent_auth::AuthorizeRequest>,
+    /// The caller's SSH_AUTH_SOCK, for sessions opened over SSH. Caller-controlled, so it is
+    /// only a hint: ak-sysd checks who owns it and verifies the agent's signature.
+    #[prost(string, optional, tag="3")]
+    pub ssh_auth_sock: ::core::option::Option<::prost::alloc::string::String>,
 }
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SystemAuthorizeResponse {
     #[prost(message, optional, tag="1")]
     pub response: ::core::option::Option<super::agent_auth::AuthorizeResponse>,

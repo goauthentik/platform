@@ -6,9 +6,28 @@ use url::Url;
 
 use super::Result;
 
+#[derive(serde::Serialize)]
+pub(crate) struct DesktopProfile {
+    #[serde(flatten)]
+    profile: Profile,
+    /// Cached, so it's still shown when the session can't renew.
+    avatar: String,
+}
+
 #[tauri::command]
-pub(crate) async fn list_profiles(state: tauri::State<'_, Agent>) -> Result<Vec<Profile>> {
-    Ok(state.list_profiles().await)
+pub(crate) async fn list_profiles(state: tauri::State<'_, Agent>) -> Result<Vec<DesktopProfile>> {
+    let profiles = state.list_profiles().await;
+    let cfg = state.cfg.read().await;
+    Ok(profiles
+        .into_iter()
+        .map(|profile| DesktopProfile {
+            avatar: cfg
+                .profiles
+                .get(&profile.name)
+                .map_or_default(|p| p.avatar.clone()),
+            profile,
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -24,9 +43,18 @@ pub(crate) async fn get_user_info(
         .get(&profile)
         .cloned()
         .ok_or_else(|| "profile not found".to_owned())?;
+    let cached_avatar = prof.avatar.clone();
     let me = core_users_me_retrieve(&prof.api_config().map_err(|e| e.to_string())?)
         .await
         .map_err(|e| e.to_string())?;
+    if cached_avatar != me.user.avatar {
+        if let Some(p) = state.cfg.write().await.profiles.get_mut(&profile) {
+            p.avatar.clone_from(&me.user.avatar);
+        }
+        if let Err(e) = state.cfg.save().await {
+            tracing::warn!(profile, "failed to cache avatar: {e:?}");
+        }
+    }
     Ok(me)
 }
 

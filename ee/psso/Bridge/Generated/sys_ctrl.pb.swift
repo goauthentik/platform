@@ -31,11 +31,20 @@ nonisolated struct Domain: Sendable {
 
   var managed: Bool = false
 
-  var healthy: Bool = false
+  var healthy: Bool {
+    get {_healthy ?? false}
+    set {_healthy = newValue}
+  }
+  /// Returns true if `healthy` has been explicitly set.
+  var hasHealthy: Bool {self._healthy != nil}
+  /// Clears the value of `healthy`. Subsequent reads from it will return its default value.
+  mutating func clearHealthy() {self._healthy = nil}
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
+
+  fileprivate var _healthy: Bool? = nil
 }
 
 nonisolated struct DomainListResponse: Sendable {
@@ -122,13 +131,17 @@ nonisolated extension Domain: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.url) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.managed) }()
-      case 4: try { try decoder.decodeSingularBoolField(value: &self.healthy) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self._healthy) }()
       default: break
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.name.isEmpty {
       try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
     }
@@ -138,9 +151,9 @@ nonisolated extension Domain: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     if self.managed != false {
       try visitor.visitSingularBoolField(value: self.managed, fieldNumber: 3)
     }
-    if self.healthy != false {
-      try visitor.visitSingularBoolField(value: self.healthy, fieldNumber: 4)
-    }
+    try { if let v = self._healthy {
+      try visitor.visitSingularBoolField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -148,7 +161,7 @@ nonisolated extension Domain: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     if lhs.name != rhs.name {return false}
     if lhs.url != rhs.url {return false}
     if lhs.managed != rhs.managed {return false}
-    if lhs.healthy != rhs.healthy {return false}
+    if lhs._healthy != rhs._healthy {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

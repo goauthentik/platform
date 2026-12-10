@@ -41,6 +41,12 @@ pub struct ConfigV1Profile {
     pub authentik_url: String,
     pub app_slug: String,
     pub client_id: String,
+    /// From the last access token, so it can still be shown once tokens expire or are lost.
+    #[serde(default)]
+    pub username: String,
+    /// Avatar URL from the last successful user info lookup, shown while the session can't renew.
+    #[serde(default)]
+    pub avatar: String,
 
     // Fallback if keyring isn't available
     #[serde(rename = "access_token")]
@@ -70,6 +76,8 @@ impl Debug for ConfigV1Profile {
             .field("authentik_url", &self.authentik_url)
             .field("app_slug", &self.app_slug)
             .field("client_id", &self.client_id)
+            .field("username", &self.username)
+            .field("avatar", &self.avatar)
             .field("fallback_access_token", &self.fallback_access_token.len())
             .field("fallback_refresh_token", &self.fallback_refresh_token.len())
             .field(
@@ -93,10 +101,12 @@ impl ConfigV1Profile {
         refresh_token: String,
         dpop_private_key: String,
     ) -> Self {
-        Self {
+        let mut profile = Self {
             authentik_url,
             app_slug,
             client_id,
+            username: String::new(),
+            avatar: String::new(),
             fallback_access_token: String::new(),
             fallback_refresh_token: String::new(),
             fallback_dpop_private_key: String::new(),
@@ -104,7 +114,9 @@ impl ConfigV1Profile {
             refresh_token,
             dpop_private_key,
             http_client: None,
-        }
+        };
+        profile.update_username();
+        profile
     }
 
     pub fn access_token(&self) -> String {
@@ -117,6 +129,14 @@ impl ConfigV1Profile {
 
     pub fn set_access_token(&mut self, t: &str) {
         t.clone_into(&mut self.access_token);
+        self.update_username();
+    }
+
+    fn update_username(&mut self) {
+        // Only shown, so the unverified claims of our own token are fine.
+        if let Ok(c) = crate::token::parse_unverified(&self.access_token) {
+            self.username = c.preferred_username;
+        }
     }
 
     pub fn set_refresh_token(&mut self, t: &str) {
@@ -203,12 +223,13 @@ impl Config for ConfigV1 {
                 )
                 .await
             {
-                Ok(v) => val.access_token = v,
+                Ok(v) => val.set_access_token(&v),
                 Err(
                     ak_platform_keyring::KeyringError::NotAvailable()
                     | ak_platform_keyring::KeyringError::NotFound(),
                 ) => {
-                    val.access_token = fallback(&val.fallback_access_token);
+                    let t = fallback(&val.fallback_access_token);
+                    val.set_access_token(&t);
                 }
                 Err(e) => return Err(e.into()),
             }

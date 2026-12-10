@@ -84,6 +84,7 @@ impl SessionComponent {
             ppid: None,
             local_socket: None,
             opened: false,
+            ssh_public_key: None,
         };
         self.ctx.state.sessions().insert(&record).await?;
         Ok(record)
@@ -225,9 +226,15 @@ impl SessionManager for SessionComponent {
             return Err(Status::invalid_argument("no auth component"));
         };
 
+        let mut ssh_public_key = None;
         let token = match (req.ssh_auth, req.token) {
             (Some(ssh), None) => {
-                let (_, auth) = auth.extract_ssh_cert_token(&ssh)?;
+                let (cert, auth) = auth.extract_ssh_cert_token(&ssh)?;
+                ssh_public_key = Some(
+                    ssh_key::PublicKey::from(cert.public_key().clone())
+                        .to_openssh()
+                        .map_err(crate::util::to_status)?,
+                );
                 auth
             }
             (None, Some(token)) => token,
@@ -256,6 +263,7 @@ impl SessionManager for SessionComponent {
         session.pid = Some(req.pid);
         session.ppid = Some(req.ppid);
         session.local_socket = None;
+        session.ssh_public_key = ssh_public_key;
         self.ctx
             .state
             .sessions()

@@ -24,11 +24,24 @@ pub mod ping;
 
 pub struct AgentGRPCServer {
     agent: Arc<Agent>,
+    /// The SSH key of the agent connection a tunnelled request came in on, which signs
+    /// approvals ak-sysd asks for with a nonce. `None` outside the tunnel.
+    ssh_key: Option<Arc<ssh_key::PrivateKey>>,
 }
 
 impl AgentGRPCServer {
     pub const fn new(agent: Arc<Agent>) -> Self {
-        Self { agent }
+        Self {
+            agent,
+            ssh_key: None,
+        }
+    }
+
+    /// For requests from an SSH agent tunnel, see [`AgentGRPCServer::ssh_key`].
+    #[must_use]
+    pub fn with_ssh_key(mut self, key: Arc<ssh_key::PrivateKey>) -> Self {
+        self.ssh_key = Some(key);
+        self
     }
 
     pub async fn start(self) -> Result<()> {

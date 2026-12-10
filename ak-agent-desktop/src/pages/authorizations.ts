@@ -220,6 +220,16 @@ export class Authorizations extends LitElement {
             padding: var(--ak-global--spacer--sm) var(--ak-global--spacer--lg)
                 var(--ak-global--spacer--md);
         }
+        .request {
+            display: grid;
+            grid-template-columns: max-content minmax(0, 1fr);
+            gap: var(--ak-global--spacer--xs) var(--ak-global--spacer--md);
+            margin: 0 0 var(--ak-global--spacer--sm);
+        }
+        .request dd {
+            margin: 0;
+            overflow-wrap: anywhere;
+        }
         .notice {
             margin: 0 0 var(--ak-global--spacer--sm);
             color: var(--ak-global--color--warning--deep);
@@ -312,8 +322,8 @@ export class Authorizations extends LitElement {
 
         return html`<div class="card summary">
             ${
-                this.user?.user.avatar
-                    ? html`<img class="avatar" src=${this.user.user.avatar} alt="" />`
+                this.user?.user.avatar || p.avatar
+                    ? html`<img class="avatar" src=${this.user?.user.avatar || p.avatar} alt="" />`
                     : nothing
             }
             <div class="who">
@@ -365,12 +375,29 @@ export class Authorizations extends LitElement {
         </div>`;
     }
 
+    private _requestDetails(r: AuthRecord) {
+        if (!r.details?.length) return nothing;
+
+        return html`<dl class="request">
+            ${r.details.map(
+                (d) =>
+                    html`<dt>${d.label}</dt>
+                        <dd><code>${d.value}</code></dd>`,
+            )}
+        </dl>`;
+    }
+
     private _details(r: AuthRecord) {
         const c = r.caller;
 
-        if (!c) return html`<div class="details meta">No details about the caller.</div>`;
+        if (!c)
+            return html`<div class="details">
+                ${this._requestDetails(r)}
+                <div class="meta">No details about the caller.</div>
+            </div>`;
 
         return html`<div class="details">
+            ${this._requestDetails(r)}
             ${c.unverified ? html`<p class="notice">Unverified: ${c.unverified}.</p>` : nothing}
             ${
                 c.detached

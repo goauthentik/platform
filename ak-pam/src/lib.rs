@@ -54,8 +54,8 @@ impl PamHooks for PAMAuthentik {
             Err(c) => return c.code,
         };
         match svc.as_str() {
-            "sudo" => authenticate_authorize_impl(pamh, "sudo"),
-            "sudo-i" => authenticate_authorize_impl(pamh, "sudo-i"),
+            "sudo" => authenticate_authorize_impl(pamh, "sudo".to_owned()),
+            "sudo-i" => authenticate_authorize_impl(pamh, "sudo-i".to_owned()),
             _ => authenticate_impl(pamh),
         }
         .to_pam_code("sm_authenticate".to_owned())

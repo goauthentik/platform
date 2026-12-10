@@ -60,8 +60,26 @@ message AuthorizeRequest {
   agent.RequestHeader header = 1;
   string service = 2;
   string uid = 3;
+  // Where and what is being authorized, as reported by the requester (e.g. ak-pam for
+  // sudo). Only shown to the user, never used to decide.
+  optional AuthorizeContext context = 4;
+  // Set by ak-sysd when asking through an SSH agent tunnel: the agent must then sign its
+  // approval, see AuthorizeResponse.signature.
+  bytes nonce = 5;
+}
+
+message AuthorizeContext {
+  // Machine the request comes from.
+  string host = 1;
+  // Account on that machine.
+  string user = 2;
+  // What runs once authorized, e.g. sudo's command line.
+  string command = 3;
 }
 
 message AuthorizeResponse {
   agent.ResponseHeader header = 1;
+  // PEM SshSig (namespace "authorize@goauthentik.io") over the request, by the key of the
+  // SSH certificate the session logged in with. Only set when the request had a nonce.
+  bytes signature = 2;
 }

@@ -3,8 +3,9 @@ use tonic::Code;
 
 use crate::grpc::{
     method_caller::MethodCaller,
-    ssh::ext::{
-        EXT_AUTHENTIK_AGENT_TUNNEL, ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse,
+    ssh::{
+        SSH_EXT_AUTHENTIK_AGENT_TUNNEL,
+        ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse},
     },
 };
 
@@ -49,7 +50,7 @@ pub async fn dispatch_tunnel_request(caller: &mut MethodCaller, raw: &[u8]) -> E
 
 fn tunnel_response(res: &ExtAuthentikAgentTunnelResponse) -> Extension {
     Extension {
-        name: EXT_AUTHENTIK_AGENT_TUNNEL.into(),
+        name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.into(),
         details: res.serialize().into(),
     }
 }
