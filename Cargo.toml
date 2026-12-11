@@ -223,7 +223,7 @@ tracing = { version = "0.1.44", features = ["log-always"] }
 tracing-subscriber = "0.3"
 url = "2.5.8"
 uuid = { version = "1.23.3", features = ["v4"] }
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
@@ -259,7 +259,7 @@ windows = { version = "0.62", features = [
     "Win32_System_Variant",
 ] }
 windows_exe_info = "0.5.2"
-windows-core = "0.62"
+windows-core = "0.101"
 winreg = { version = "0.56", features = ["serialization-serde"] }
 yaml_serde = "0.10.7"
 zbus = "5"
