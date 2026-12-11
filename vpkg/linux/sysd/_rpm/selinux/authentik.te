@@ -1,0 +1,52 @@
+policy_module(authentik, 1.0.0)
+
+gen_require(`
+	attribute nsswitch_domain;
+')
+
+########################################
+#
+# ak-sysd
+#
+
+type authentik_sysd_t;
+type authentik_sysd_exec_t;
+init_daemon_domain(authentik_sysd_t, authentik_sysd_exec_t)
+# ak-sysd provisions local users, home directories and sessions, so it is not
+# confined. The dedicated domain exists so clients can be allowed to talk to
+# ak-sysd specifically, instead of to every unconfined_service_t.
+unconfined_domain(authentik_sysd_t)
+
+# /run/authentik, created by systemd (RuntimeDirectory=). The sockets ak-sysd
+# creates in it inherit this type.
+type authentik_runtime_t;
+files_pid_file(authentik_runtime_t)
+
+########################################
+#
+# Clients
+#
+
+# glibc loads libnss-authentik into every process that does user/group lookups,
+# and libpam-authentik runs in the login programs, all of which are
+# nsswitch_domain (sshd, sshd-session, unix_chkpwd, login, gdm, systemd, ...).
+allow nsswitch_domain authentik_runtime_t:dir search_dir_perms;
+allow nsswitch_domain authentik_runtime_t:sock_file write_sock_file_perms;
+allow nsswitch_domain authentik_sysd_t:unix_stream_socket connectto;
+
+# sshd runs `ak-sysd ssh-verify` as AuthorizedKeysCommand. It stays in sshd's
+# domain, which can then connect as above.
+optional_policy(`
+	gen_require(`
+		type sshd_t;
+	')
+	can_exec(sshd_t, authentik_sysd_exec_t)
+')
+
+# OpenSSH >= 9.8 runs it from sshd-session instead.
+optional_policy(`
+	gen_require(`
+		type sshd_session_t;
+	')
+	can_exec(sshd_session_t, authentik_sysd_exec_t)
+')

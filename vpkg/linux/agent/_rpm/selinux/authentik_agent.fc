@@ -1,0 +1,1 @@
+HOME_DIR/\.local/share/authentik(/.*)?	gen_context(system_u:object_r:authentik_agent_home_t,s0)

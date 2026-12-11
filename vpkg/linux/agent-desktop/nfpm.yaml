@@ -20,6 +20,11 @@ contents:
     dst: /usr/share/applications/authentik-agent-desktop.desktop
   - src: ../../ak-agent-desktop/src-tauri/icons/128x128.png
     dst: /usr/share/icons/hicolor/128x128/apps/authentik-agent-desktop.png
+  - src: ../../bin/selinux/authentik_agent.pp
+    dst: /usr/share/selinux/packages/targeted/authentik_agent.pp
+    file_info:
+      mode: 0644
+    packager: rpm
 overrides:
   deb:
     depends:
@@ -28,9 +33,14 @@ overrides:
       - "libappindicator3-1"
   rpm:
     depends:
-      - "webkit2gtk4.1-0"
-      - "gtk3-0"
-      - "libappindicator-gtk3-0"
+      - "webkit2gtk4.1"
+      - "gtk3"
+      - "libappindicator-gtk3"
+      # semodule, to load the policy module on SELinux systems
+      - "(policycoreutils if selinux-policy-targeted)"
+    scripts:
+      postinstall: ./agent-desktop/_rpm/post.sh
+      postremove: ./agent/_rpm/postrm.sh
   archlinux:
     depends:
       - "webkit2gtk-4.1"

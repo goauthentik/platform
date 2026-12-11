@@ -1,0 +1,5 @@
+/usr/bin/ak-sysd	--	gen_context(system_u:object_r:authentik_sysd_exec_t,s0)
+
+# Older policies (EL9) treat /var/run as canonical, newer ones /run.
+/run/authentik(/.*)?		gen_context(system_u:object_r:authentik_runtime_t,s0)
+/var/run/authentik(/.*)?	gen_context(system_u:object_r:authentik_runtime_t,s0)
