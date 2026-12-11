@@ -76,8 +76,8 @@ mod tests {
         let body = r#"{"error": "invalid_dpop_proof", "error_description": "DPoP proof iat outside acceptable clock skew", "request_id": "abc123"}"#;
         assert_eq!(
             error_message(&HeaderMap::new(), body),
-            "invalid_dpop_proof: DPoP proof iat outside acceptable clock skew \
-             (request ID abc123: give this to your authentik administrator)"
+            "invalid_dpop_proof: DPoP proof iat outside acceptable clock skew (request ID abc123: \
+             give this to your authentik administrator)"
         );
     }
 

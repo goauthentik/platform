@@ -12,8 +12,10 @@ use eyre::{Result, bail, eyre};
 use serde::Deserialize;
 use url::Url;
 
-use crate::dpop::{DpopKeyPair, build_proof};
-use crate::http::error_message;
+use crate::{
+    dpop::{DpopKeyPair, build_proof},
+    http::error_message,
+};
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const SLOW_DOWN_INCREMENT: Duration = Duration::from_secs(5);
