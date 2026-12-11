@@ -9,7 +9,7 @@ SELINUX_BUILDER_IMAGE ?= docker.io/library/almalinux:9
 
 .PHONY: selinux
 selinux:
-	mkdir -p "${TOP}/bin/sysd/selinux"
+	mkdir -p "${TOP}/bin/selinux"
 	docker run --rm \
 		--volume "$(CONTAINER_TOP):/workspace" \
 		--workdir /tmp \
@@ -17,8 +17,9 @@ selinux:
 		bash -euc ' \
 			dnf install -q -y selinux-policy-devel; \
 			cp /workspace/vpkg/linux/sysd/_rpm/selinux/authentik.* .; \
-			make -f /usr/share/selinux/devel/Makefile authentik.pp; \
-			cp authentik.pp /workspace/bin/sysd/selinux/'
+			cp /workspace/vpkg/linux/agent/_rpm/selinux/authentik_agent.* .; \
+			make -f /usr/share/selinux/devel/Makefile authentik.pp authentik_agent.pp; \
+			cp authentik.pp authentik_agent.pp /workspace/bin/selinux/'
 
 .PHONY: package
 package: selinux
@@ -49,5 +50,6 @@ package: selinux
 lint:
 	$(call lint_shellcheck,"${PWD}/sysd")
 	$(call lint_shellcheck,"${PWD}/agent")
+	$(call lint_shellcheck,"${PWD}/agent-desktop")
 	$(call lint_shellcheck,"${PWD}/nss")
 	$(call lint_shellcheck,"${PWD}/pam")

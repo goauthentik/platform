@@ -1,0 +1,35 @@
+policy_module(authentik_agent, 1.0.0)
+
+gen_require(`
+	attribute userdomain;
+	type data_home_t;
+')
+
+########################################
+#
+# ~/.local/share/authentik
+#
+
+# ak-agent and ak-agent-desktop run in the user's own domain, which can already
+# reach ak-sysd. Their data directory gets its own type so the SSH agent socket
+# in it can be opened by ssh without opening up the rest of ~/.local/share.
+type authentik_agent_home_t;
+userdom_user_home_content(authentik_agent_home_t)
+
+# Label the directory when the agent creates it, not only on restorecon.
+filetrans_pattern(userdomain, data_home_t, authentik_agent_home_t, dir, "authentik")
+
+########################################
+#
+# Clients
+#
+
+# Confined users (user_t, staff_t, ...) run ssh as ssh_t, which needs to use
+# agent-ssh.sock. It may already connect to the agent's (user) domain.
+optional_policy(`
+	gen_require(`
+		type ssh_t;
+	')
+	allow ssh_t authentik_agent_home_t:dir search_dir_perms;
+	allow ssh_t authentik_agent_home_t:sock_file write_sock_file_perms;
+')
