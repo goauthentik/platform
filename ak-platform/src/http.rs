@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use eyre::Error;
 use reqwest::{Response, header::HeaderMap};
 use serde_json::Value;
@@ -44,7 +46,7 @@ pub fn error_message(headers: &HeaderMap, body: &str) -> String {
     };
     let mut message = match (
         field("error"),
-        field("error_description").or(field("detail")),
+        field("error_description").or_else(|| field("detail")),
     ) {
         (Some(error), Some(description)) => format!("{error}: {description}"),
         (Some(error), None) => error.to_owned(),
@@ -58,9 +60,10 @@ pub fn error_message(headers: &HeaderMap, body: &str) -> String {
             .filter(|s| !s.is_empty())
     });
     if let Some(id) = request_id {
-        message.push_str(&format!(
+        let _ = write!(
+            message,
             " (request ID {id}: give this to your authentik administrator)"
-        ));
+        );
     }
     message
 }
