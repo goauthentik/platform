@@ -176,10 +176,23 @@ impl DirectoryComponent {
                 .skip(1)
                 .all(|c| c == '-' || c == '_' || c.is_ascii_lowercase() || c.is_ascii_digit())
         }
-        if is_already_clean(name) {
-            return name.to_owned();
+        /// libnss marshals these strings with `CString::new(..).expect(..)`
+        /// (libnss 0.9.0 `interop.rs`), which panics inside an `extern "C"` NSS entry
+        /// point — aborting whatever called us, i.e. sshd or login — if a field contains
+        /// an interior NUL. Directory data is remote-controlled, so strip NULs before
+        /// they get that far.
+        fn nss_safe(s: String) -> String {
+            if s.contains('\0') {
+                tracing::warn!("stripping NUL byte(s) from directory field");
+                s.replace('\0', "")
+            } else {
+                s
+            }
         }
-        name.to_lowercase().replace(['@', '/', ':'], "-")
+        if is_already_clean(name) {
+            return nss_safe(name.to_owned());
+        }
+        nss_safe(name.to_lowercase().replace(['@', '/', ':'], "-"))
     }
 }
 

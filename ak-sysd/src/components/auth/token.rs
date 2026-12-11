@@ -102,6 +102,25 @@ impl AuthComponent {
         }
         Ok((cert, ext_token))
     }
+
+    pub fn local_effective_username(&self, raw: String) -> String {
+        #[cfg(unix)]
+        {
+            use crate::components::{Component, directory::DirectoryComponent};
+
+            let Some(dir) = self
+                .ctx
+                .registry
+                .get::<DirectoryComponent>(DirectoryComponent::id())
+            else {
+                tracing::warn!("failed to get directory component");
+                return raw;
+            };
+            return dir.clean_name(&raw);
+        }
+        #[cfg(not(unix))]
+        raw
+    }
 }
 
 #[tonic::async_trait]
@@ -163,7 +182,14 @@ impl SystemAuthToken for AuthComponent {
         {
             return Err(Status::permission_denied("token audience mismatch"));
         }
-        if !req.username.is_empty() && req.username != token.claims.preferred_username {
+        let effective_username =
+            self.local_effective_username(token.claims.preferred_username.clone());
+        if !req.username.is_empty() && req.username != effective_username {
+            tracing::warn!(
+                expected = req.username,
+                effective = effective_username,
+                "Token username mismatch"
+            );
             return Err(Status::permission_denied("token username mismatch"));
         }
 
