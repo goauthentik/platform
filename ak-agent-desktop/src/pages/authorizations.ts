@@ -10,11 +10,21 @@ import "../elements/profile-setup.js";
 
 import { chevron, emptyState, pageHeader, pageStyles } from "../elements/page.js";
 
+import checkmarkIcon from "@carbon/icons/svg/32/checkmark.svg?raw";
+import closeIcon from "@carbon/icons/svg/32/close.svg?raw";
 import securityIcon from "@carbon/icons/svg/32/security.svg?raw";
+import warningIcon from "@carbon/icons/svg/32/warning.svg?raw";
 import { platform } from "@tauri-apps/plugin-os";
 
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { unsafeHTML } from "lit/directives/unsafe-html.js";
+
+const RESULT_ICONS: Record<AuthOutcome, string> = {
+    allowed: checkmarkIcon,
+    denied: closeIcon,
+    failed: warningIcon,
+};
 
 const LABELS: Record<AuthOutcome, string> = {
     allowed: "Allowed",
@@ -80,14 +90,72 @@ export class Authorizations extends LitElement {
             li:last-child {
                 border-bottom: none;
             }
+            /* Result, requested by, action and target, [profile,] decision, time, chevron. */
+            .card {
+                --columns: 1.75rem minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) 6rem
+                    var(--ak-global--icon--font-size--md);
+            }
+            .card.with-profile {
+                --columns: 1.75rem minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 0.6fr) minmax(0, 1fr)
+                    6rem var(--ak-global--icon--font-size--md);
+            }
+            .head,
             summary {
                 display: grid;
-                grid-template-columns: auto 5.5rem minmax(0, 1fr) minmax(0, 1fr) auto;
+                grid-template-columns: var(--columns);
                 align-items: center;
                 gap: var(--ak-global--spacer--md);
                 padding: var(--ak-global--spacer--sm) var(--ak-global--spacer--lg);
+            }
+            .head {
+                font-size: var(--ak-global--font-size--xs);
+                font-weight: var(--ak-global--font-weight--semi-bold);
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                color: var(--ak-global--color--ink--muted);
+                border-bottom: var(--ak-global--border-width--sm) solid
+                    var(--ak-global--color--border);
+            }
+            summary {
                 list-style: none;
                 cursor: pointer;
+            }
+            .result {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 1.75rem;
+                height: 1.75rem;
+                border-radius: 50%;
+                background: color-mix(in oklch, var(--badge) 15%, transparent);
+            }
+            .result svg {
+                width: var(--ak-global--icon--font-size--md);
+                height: var(--ak-global--icon--font-size--md);
+                fill: var(--badge);
+            }
+            .tile {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 2rem;
+                height: 2rem;
+                flex-shrink: 0;
+                border-radius: var(--ak-global--radius--sm);
+                background: var(--ak-global--color--surface--muted);
+                font-family: var(--ak-global--font-family--code);
+                font-size: var(--ak-global--font-size--xs);
+            }
+            .decision {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: var(--ak-global--spacer--xs);
+            }
+            .decision .badges {
+                display: flex;
+                flex-wrap: wrap;
+                gap: var(--ak-global--spacer--xs);
             }
             summary::-webkit-details-marker {
                 display: none;
@@ -102,8 +170,8 @@ export class Authorizations extends LitElement {
                 gap: var(--ak-global--spacer--sm);
             }
             .app img {
-                width: 24px;
-                height: 24px;
+                width: 2rem;
+                height: 2rem;
                 flex-shrink: 0;
             }
             .unsigned,
@@ -166,6 +234,14 @@ export class Authorizations extends LitElement {
     @property({ attribute: false })
     profile?: profile;
 
+    /** Show which profile each request was for, when there's more than one. */
+    @property({ attribute: false })
+    showProfile = false;
+
+    /** Mock data is shown, so don't replace it on refresh. Development builds only. */
+    @state()
+    private mock = false;
+
     @state()
     private filter: "all" | "allowed" | "denied" = "all";
 
@@ -173,8 +249,18 @@ export class Authorizations extends LitElement {
     private records?: AuthRecord[];
 
     private _refresh = async () => {
+        if (this.mock) return;
         this.records = await recentAuthorizations();
     };
+
+    private async _mock() {
+        if (!import.meta.env.DEV) return;
+        const { mockAuthorizations } = await import("./authorizations-mock.js");
+
+        this.mock = true;
+        this.records = mockAuthorizations();
+        this.showProfile = true;
+    }
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback();
@@ -314,48 +400,67 @@ export class Authorizations extends LitElement {
         const cmdline = r.parentCmdline ?? r.cmdline;
         const app = r.caller?.app;
         const appProcess = r.caller?.chain.find((p) => p.pid === app?.pid);
+        const name = app?.name ?? (cmdline ? exeName(cmdline) : "Unknown process");
 
         return html`<li>
             <details>
                 <summary>
-                    ${chevron}
-                    <span>
-                        <span class="badge ${r.outcome}">${LABELS[r.outcome]}</span>
+                    <span class="result ${r.outcome}" role="img" aria-label=${LABELS[r.outcome]}>
+                        ${unsafeHTML(RESULT_ICONS[r.outcome])}
                     </span>
+                    <div class="app">
+                        ${
+                            app?.icon
+                                ? html`<img src=${app.icon} alt="" />`
+                                : html`<span class="tile" aria-hidden="true"
+                                      >${name.slice(0, 2)}</span
+                                  >`
+                        }
+                        <div class="primary">
+                            ${name}
+                            <div class="meta">PID ${r.pid}</div>
+                        </div>
+                    </div>
                     <div class="primary" title=${r.target}>
                         ${r.action}
                         <div class="meta"><code>${r.target}</code></div>
                     </div>
-                    <div class="app">
-                        ${app?.icon ? html`<img src=${app.icon} alt="" />` : nothing}
-                        <div class="primary">
-                            ${app?.name ?? (cmdline ? exeName(cmdline) : "Unknown process")}
-                            <div class="meta">
-                                PID ${r.pid}${r.cached ? " · remembered" : ""}
-                                ${appProcess ? this._signature(appProcess.signature) : nothing}
-                                ${
-                                    r.caller?.aiAgent
-                                        ? html`<span class="badge agent"
-                                              >${r.caller.aiAgent.name}</span
-                                          >`
-                                        : nothing
-                                }
-                                ${
-                                    r.caller?.unverified
-                                        ? html`<span class="badge warning">Unverified</span>`
-                                        : nothing
-                                }
-                                ${
-                                    r.caller?.detached
-                                        ? html`<span class="badge warning">Detached</span>`
-                                        : nothing
-                                }
-                            </div>
-                        </div>
+                    ${this.showProfile ? html`<div class="primary">${r.profile ?? "—"}</div>` : nothing}
+                    <div class="decision">
+                        <span class="badges">
+                            ${appProcess ? this._signature(appProcess.signature) : nothing}
+                            ${
+                                r.caller?.aiAgent
+                                    ? html`<span class="badge agent"
+                                          >${r.caller.aiAgent.name}</span
+                                      >`
+                                    : nothing
+                            }
+                            ${
+                                r.caller?.unverified
+                                    ? html`<span class="badge warning">Unverified</span>`
+                                    : nothing
+                            }
+                            ${
+                                r.caller?.detached
+                                    ? html`<span class="badge warning">Detached</span>`
+                                    : nothing
+                            }
+                        </span>
+                        <span class="meta"
+                            >${
+                                r.outcome === "failed"
+                                    ? "Prompt failed"
+                                    : r.cached
+                                      ? "Remembered"
+                                      : "Prompted"
+                            }</span
+                        >
                     </div>
                     <div class="time" title=${r.time.toLocaleString()}>
                         ${r.time.toLocaleTimeString()}
                     </div>
+                    ${chevron}
                 </summary>
                 ${this._details(r)}
             </details>
@@ -372,17 +477,38 @@ export class Authorizations extends LitElement {
             ${pageHeader(
                 "Authorizations",
                 "Requests by other processes to use your account since authentik Agent was started.",
-                html`<button @click=${this._refresh}>Refresh</button>`,
+                html`${
+                        import.meta.env.DEV
+                            ? html`<button @click=${this._mock}>Fill with mock data</button>`
+                            : nothing
+                    }
+                    <button
+                        @click=${() => {
+                            this.mock = false;
+                            this._refresh();
+                        }}
+                    >
+                        Refresh
+                    </button>`,
             )}
             ${
                 this.profile
                     ? html`${this._filters()}
-                          <div class="card">
+                          <div class="card ${this.showProfile ? "with-profile" : ""}">
                               ${
                                   records?.length
-                                      ? html`<ul>
-                                            ${records.map((r) => this._row(r))}
-                                        </ul>`
+                                      ? html`<div class="head" aria-hidden="true">
+                                                <span></span>
+                                                <span>Requested by</span>
+                                                <span>Action · target</span>
+                                                ${this.showProfile ? html`<span>Profile</span>` : nothing}
+                                                <span>Decision</span>
+                                                <span style="text-align: right">Time</span>
+                                                <span></span>
+                                            </div>
+                                            <ul>
+                                                ${records.map((r) => this._row(r))}
+                                            </ul>`
                                       : emptyState(
                                             securityIcon,
                                             "No authorizations yet",

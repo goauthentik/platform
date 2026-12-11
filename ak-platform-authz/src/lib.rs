@@ -113,6 +113,8 @@ pub struct AuthRecord {
     pub cached: bool,
     /// What the requester said about the request, see [`AuthorizeActionBuilder::with_detail`].
     pub details: Vec<AuthDetail>,
+    /// Agent profile the request was for, if known.
+    pub profile: Option<String>,
 }
 
 /// Recent authorization decisions of this process, newest first.
@@ -277,6 +279,7 @@ impl AuthorizeAction {
             outcome,
             cached,
             details: self.details.clone(),
+            profile: self.account.as_ref().map(|a| a.profile.clone()),
         };
         if let Ok(mut h) = HISTORY.lock() {
             h.truncate(HISTORY_SIZE - 1);
