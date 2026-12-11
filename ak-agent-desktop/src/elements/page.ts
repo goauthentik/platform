@@ -104,7 +104,7 @@ export const pageStyles = css`
     }
     .filters button[aria-pressed="true"],
     .filters button[aria-selected="true"] {
-        /* Above its neighbours, so its whole border shows. */
+        /* Above its neighbors, so its whole border shows. */
         z-index: 1;
         border-color: var(--ak-global--color--active);
         background: color-mix(in oklch, var(--ak-global--color--active) 14%, transparent);
