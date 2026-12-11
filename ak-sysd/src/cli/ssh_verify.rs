@@ -9,6 +9,10 @@ use eyre::Result;
 /// sshd must never be blocked by this command failing, mirroring Go's
 /// `ssh_verify.go` `Run` (which only logs a warning and returns nil).
 pub async fn verify(user: String, b64key: String, typ: String) {
+    // sshd calls this for every offered key; only certs can carry our token
+    if !typ.ends_with("-cert-v01@openssh.com") {
+        return;
+    }
     if let Err(e) = validate(&user, &b64key, &typ).await {
         tracing::warn!("failed to verify ssh cert: {e:?}");
     }
