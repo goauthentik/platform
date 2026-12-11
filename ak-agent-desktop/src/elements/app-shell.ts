@@ -228,6 +228,7 @@ export class AppShell extends LitElement {
             case "authorizations":
                 return html`<ak-authorizations
                     .profile=${this.profiles?.find((p) => p.name === this.activeProfile)}
+                    .showProfile=${(this.profiles?.length ?? 0) > 1}
                 ></ak-authorizations>`;
         }
     }

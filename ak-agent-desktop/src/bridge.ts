@@ -190,6 +190,8 @@ export interface AuthRecord {
     cached: boolean;
     /** What the requester said about the request, e.g. the host and command of a remote sudo. */
     details: { label: string; value: string }[];
+    /** Agent profile the request was for, if known. */
+    profile: string | null;
 }
 
 /** Newest first. */
