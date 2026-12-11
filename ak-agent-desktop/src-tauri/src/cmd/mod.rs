@@ -1,6 +1,7 @@
 pub(crate) mod authz;
 pub(crate) mod page;
 pub(crate) mod profile;
+pub(crate) mod settings;
 pub(crate) mod ssh;
 pub(crate) mod version;
 

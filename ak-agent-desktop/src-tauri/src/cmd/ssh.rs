@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use ak_agent::{
-    Agent,
-    config::{Settings, SshFallbackAgentConfig},
-};
+use ak_agent::{Agent, ssh::passthrough::WELL_KNOWN_HOSTS};
 use ak_platform::paths::{AgentSocketID, agent_socket_path};
 
 use super::Result;
@@ -19,6 +16,17 @@ fn ssh_spelling(path: String) -> String {
     }
 }
 
+/// Host names of `known_hosts` lines, each once, in order.
+fn known_hosts_names<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for host in lines.filter_map(|l| l.split_whitespace().next()) {
+        if !names.iter().any(|n| n == host) {
+            names.push(host.to_owned());
+        }
+    }
+    names
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SshConfig {
@@ -27,17 +35,13 @@ pub(crate) struct SshConfig {
     pub profile_socket_paths: BTreeMap<String, String>,
     /// `SSH_AUTH_SOCK` this app was started with, suggested as fallback agent.
     pub system_socket_path: Option<String>,
-    pub fallback_socket_path: String,
-    pub extra_passthrough_hosts: Vec<String>,
-    pub fallback_locked: bool,
-    pub builtin_passthrough_hosts: bool,
+    /// Hosts always sent to the fallback agent unless turned off in the settings.
+    pub builtin_passthrough_hosts: Vec<String>,
 }
 
 #[tauri::command]
 pub(crate) async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<SshConfig> {
     let cfg = state.cfg.read().await;
-    let settings = cfg.settings.effective();
-    let fallback = settings.ssh_fallback_agent;
     // Profiles whose name can't be a socket path don't get a socket.
     let profile_socket_paths = cfg
         .profiles
@@ -56,29 +60,8 @@ pub(crate) async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<Ssh
         ),
         profile_socket_paths,
         system_socket_path: std::env::var("SSH_AUTH_SOCK").ok(),
-        fallback_socket_path: fallback.as_ref().map_or_default(|f| f.socket_path.clone()),
-        extra_passthrough_hosts: fallback.map_or_default(|f| f.extra_passthrough_hosts),
-        fallback_locked: Settings::policy().ssh_fallback_agent.is_some(),
-        builtin_passthrough_hosts: settings.ssh.builtin_passthrough_hosts.unwrap_or(true),
+        builtin_passthrough_hosts: known_hosts_names(WELL_KNOWN_HOSTS.iter().copied()),
     })
-}
-
-/// An empty `socket_path` disables the fallback agent.
-#[tauri::command]
-pub(crate) async fn set_ssh_fallback_agent(
-    socket_path: String,
-    extra_passthrough_hosts: Vec<String>,
-    state: tauri::State<'_, Agent>,
-) -> Result<()> {
-    if Settings::policy().ssh_fallback_agent.is_some() {
-        return Err("the fallback agent is managed by your administrator".to_owned());
-    }
-    state.cfg.write().await.settings.ssh_fallback_agent =
-        (!socket_path.is_empty()).then_some(SshFallbackAgentConfig {
-            socket_path,
-            extra_passthrough_hosts,
-        });
-    state.cfg.save().await.map_err(|e| e.to_string())
 }
 
 #[derive(serde::Serialize)]

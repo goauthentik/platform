@@ -76,25 +76,12 @@ export interface SshConfig {
     /** Sockets pinned to a single profile, by profile name. */
     profileSocketPaths: Record<string, string>;
     systemSocketPath?: string;
-    fallbackSocketPath: string;
-    extraPassthroughHosts: string[];
-    fallbackLocked: boolean;
-    builtinPassthroughHosts: boolean;
+    /** Hosts always sent to the fallback agent unless turned off in the settings. */
+    builtinPassthroughHosts: string[];
 }
 
 export async function getSshConfig(): Promise<SshConfig> {
     return await invoke<SshConfig>("get_ssh_config");
-}
-
-/** An empty `socketPath` disables the fallback agent. */
-export async function setSshFallbackAgent(
-    socketPath: string,
-    extraPassthroughHosts: string[],
-): Promise<void> {
-    return await invoke("set_ssh_fallback_agent", {
-        socketPath,
-        extraPassthroughHosts,
-    });
 }
 
 export type SshStatus = "active" | "partial" | "unconfigured" | "notRunning";
@@ -213,19 +200,55 @@ export async function recentAuthorizations(): Promise<AuthRecord[]> {
     return records.map((r) => ({ ...r, time: new Date(r.time) }));
 }
 
-export interface PromptSettings {
-    /** authentik's own prompt instead of the system dialog (macOS only). */
-    customPrompt: boolean;
-    /** Set by the administrator's policy. */
-    locked: boolean;
+export interface Remember {
+    /** Seconds an allowed request isn't prompted for again. */
+    allow?: number;
+    /** Seconds a denied request is denied again without prompting. */
+    deny?: number;
 }
 
-export async function getPromptSettings(): Promise<PromptSettings> {
-    return await invoke<PromptSettings>("get_prompt_settings");
+export type RememberOperation =
+    | "whoami"
+    | "current_token"
+    | "token_exchange"
+    | "ssh_login"
+    | "authorize";
+
+/** The agent's config file settings, see `ak-agent/settings.schema.json`. Unset means default. */
+export interface Settings {
+    debug?: boolean;
+    ssh_fallback_agent?: { socket_path: string; extra_passthrough_hosts?: string[] };
+    profile_management?: {
+        allowed_urls?: string[];
+        allow_delete?: boolean;
+        allow_plaintext_tokens?: boolean;
+        require_dpop?: boolean;
+    };
+    authorization?: {
+        remember?: Partial<Record<RememberOperation, Remember>>;
+        allowed_exchange_audiences?: string[];
+    };
+    ssh?: { enabled?: boolean; agent_tunnel?: boolean; builtin_passthrough_hosts?: boolean };
+    telemetry?: { update_check?: boolean; error_reporting?: boolean };
+    experimental?: { custom_prompt?: boolean };
 }
 
-export async function setCustomPrompt(enabled: boolean): Promise<void> {
-    return await invoke("set_custom_prompt", { enabled });
+export interface SettingsResponse {
+    /** What the user set. */
+    user: Settings;
+    /** Set by the administrator's policy, can't be changed. */
+    policy: Settings;
+    /** `user` with `policy` applied. */
+    effective: Settings;
+}
+
+export async function getSettings(): Promise<SettingsResponse> {
+    return await invoke<SettingsResponse>("get_settings");
+}
+
+/** Replaces the user's settings. */
+export async function setSettings(settings: Settings): Promise<void> {
+    return await invoke("set_settings", { settings });
 }
 
 /** Shows the authorization prompt as configured, without granting anything. True if approved. */

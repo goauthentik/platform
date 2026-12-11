@@ -1,5 +1,15 @@
 import "../elements/ssh-status-badge.js";
-import { getSshConfig, SshConfig, SshStatus, SshStatusResponse } from "../bridge.js";
+import {
+    getSettings,
+    getSshConfig,
+    Settings,
+    SshConfig,
+    SshStatus,
+    SshStatusResponse,
+} from "../bridge.js";
+import "../elements/code-copy.js";
+
+import { pageHeader, pageStyles } from "../elements/page.js";
 
 import { platform } from "@tauri-apps/plugin-os";
 
@@ -8,72 +18,29 @@ import { customElement, property, state } from "lit/decorators.js";
 
 @customElement("ak-ssh-agent")
 export class SshAgent extends LitElement {
-    static styles = css`
-        :host {
-            display: block;
-        }
-        .section {
-            background: var(--ak-global--color--surface);
-            padding: var(--ak-global--spacer--lg);
-            border-bottom: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
-            font-size: var(--ak-global--font-size--sm);
-            color: var(--ak-global--color--ink);
-        }
-        .section-title {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-family: var(--ak-global--font-family--heading);
-            font-size: var(--ak-global--font-size--sm);
-            font-weight: var(--ak-global--font-weight--semi-bold);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin: 0 0 var(--ak-global--spacer--md);
-        }
-        .intro {
-            font-size: var(--ak-global--font-size--xs);
-            color: var(--ak-global--color--ink--muted);
-            margin: 0 0 var(--ak-global--spacer--sm);
-        }
-        .snippet {
-            position: relative;
-            margin-bottom: var(--ak-global--spacer--md);
-        }
-        pre {
-            margin: 0;
-            padding: var(--ak-global--spacer--sm) var(--ak-global--spacer--md);
-            padding-right: var(--ak-global--spacer--3xl);
-            background: var(--ak-global--color--surface--muted);
-            border-radius: var(--ak-global--radius--sm);
-            font-size: var(--ak-global--font-size--xs);
-            overflow-x: auto;
-            user-select: text;
-        }
-        code {
-            font-family: var(--ak-global--font-family--code);
-        }
-        button {
-            font: inherit;
-            font-size: var(--ak-global--font-size--xs);
-            padding: var(--ak-global--spacer--xs) var(--ak-global--spacer--sm);
-            border: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
-            border-radius: var(--ak-global--radius--sm);
-            background: var(--ak-global--color--surface);
-            color: var(--ak-global--color--ink);
-            cursor: pointer;
-        }
-        .snippet button {
-            position: absolute;
-            top: var(--ak-global--spacer--xs);
-            right: var(--ak-global--spacer--xs);
-        }
-        label {
-            display: block;
-            margin-bottom: var(--ak-global--spacer--md);
-            font-size: var(--ak-global--font-size--xs);
-            font-weight: var(--ak-global--font-weight--semi-bold);
-        }
-    `;
+    static styles = [
+        pageStyles,
+        css`
+            .hosts {
+                margin: 0;
+                padding: 0;
+                list-style: none;
+            }
+            .hosts li {
+                display: flex;
+                align-items: center;
+                gap: var(--ak-global--spacer--sm);
+                padding: var(--ak-global--spacer--xs) 0;
+                border-top: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
+            }
+            label {
+                display: block;
+                margin-bottom: var(--ak-global--spacer--xs);
+                font-size: var(--ak-global--font-size--xs);
+                font-weight: var(--ak-global--font-weight--semi-bold);
+            }
+        `,
+    ];
 
     @property({ attribute: false })
     sshStatus?: SshStatusResponse;
@@ -82,28 +49,16 @@ export class SshAgent extends LitElement {
     private config?: SshConfig;
 
     @state()
-    private copied?: string;
+    private settings?: Settings;
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback();
         this.config = await getSshConfig();
-    }
-
-    private async _copy(text: string) {
-        await navigator.clipboard.writeText(text);
-        this.copied = text;
-        setTimeout(() => (this.copied = undefined), 1500);
+        this.settings = (await getSettings()).effective;
     }
 
     private _snippet(text: string) {
-        return html`
-            <div class="snippet">
-                <pre><code>${text}</code></pre>
-                <button @click=${() => this._copy(text)}>
-                    ${this.copied === text ? "Copied" : "Copy"}
-                </button>
-            </div>
-        `;
+        return html`<ak-code-copy .text=${text}></ak-code-copy>`;
     }
 
     private _statusHint() {
@@ -118,7 +73,7 @@ export class SshAgent extends LitElement {
 
         const hint = this.sshStatus && hints[this.sshStatus.status];
 
-        if (!hint) return nothing;
+        if (!hint) return html`<p class="intro">SSH uses this agent for every host.</p>`;
 
         return html`<p class="intro">
             ${hint}
@@ -130,34 +85,86 @@ export class SshAgent extends LitElement {
         </p>`;
     }
 
+    private _fallback(c: SshConfig) {
+        const fallback = this.settings?.ssh_fallback_agent;
+
+        const builtin =
+            this.settings?.ssh?.builtin_passthrough_hosts === false
+                ? []
+                : (c.builtinPassthroughHosts ?? []);
+
+        // known_hosts lines start with the host name.
+        const extra = new Set(
+            fallback?.extra_passthrough_hosts?.map((l) => l.trim().split(/\s+/)[0]),
+        );
+
+        const hosts = [
+            ...builtin.map((h) => [h, "Built-in"]),
+            ...[...extra].map((h) => [h, "Added in Settings"]),
+        ];
+
+        return html`<section class="section">
+            <h2 class="section-title">Fallback agent</h2>
+            <p class="intro">
+                ${
+                    fallback?.socket_path
+                        ? html`Hosts not managed by authentik are forwarded to
+                              <code>${fallback.socket_path}</code>.`
+                        : "Hosts not managed by authentik aren't forwarded to another agent."
+                }
+                Change this in Settings.
+            </p>
+            ${
+                hosts.length
+                    ? html`<p class="intro">
+                              These hosts always skip
+                              authentik${fallback?.socket_path ? nothing : ", once a fallback agent is set"}:
+                          </p>
+                          <ul class="hosts">
+                              ${hosts.map(
+                                  ([host, source]) =>
+                                      html`<li>
+                                          <code>${host}</code>
+                                          <span class="badge muted">${source}</span>
+                                      </li>`,
+                              )}
+                          </ul>`
+                    : nothing
+            }
+        </section>`;
+    }
+
     render() {
         if (!this.config) return nothing;
         const c = this.config;
 
         return html`
-            <div class="section">
-                <div class="section-title">
-                    SSH Agent
-                    <ak-ssh-status-badge .status=${this.sshStatus?.status}></ak-ssh-status-badge>
-                </div>
-                ${this._statusHint()}
-                <p class="intro">
-                    The authentik agent provides an SSH agent that authenticates you to
-                    authentik-managed hosts with your active profile. Point your SSH client at it in
-                    <code>~/.ssh/config</code>:
-                </p>
-                ${this._snippet(`Host *\n    IdentityAgent "${c.socketPath}"`)}
-                <p class="intro">Or set it for your current shell:</p>
-                ${this._snippet(
-                    platform() === "windows"
-                        ? `$env:SSH_AUTH_SOCK = "${c.socketPath}"`
-                        : `export SSH_AUTH_SOCK="${c.socketPath}"`,
-                )}
+            ${pageHeader(
+                "SSH Agent",
+                "Signs SSH connections to authentik-managed hosts with your active profile. Each use goes through Authorizations.",
+                html`<ak-ssh-status-badge .status=${this.sshStatus?.status}></ak-ssh-status-badge>`,
+            )}
+            <div class="grid">
+                <section class="section">
+                    <h2 class="section-title">Setup status</h2>
+                    ${this._statusHint()}
+                </section>
+                <section class="section">
+                    <h2 class="section-title">Use it in SSH</h2>
+                    <p class="intro">Add this to <code>~/.ssh/config</code>:</p>
+                    ${this._snippet(`Host *\n    IdentityAgent "${c.socketPath}"`)}
+                    <p class="intro">Or set it for your current shell:</p>
+                    ${this._snippet(
+                        platform() === "windows"
+                            ? `$env:SSH_AUTH_SOCK = "${c.socketPath}"`
+                            : `export SSH_AUTH_SOCK="${c.socketPath}"`,
+                    )}
+                </section>
             </div>
             ${
                 Object.keys(c.profileSocketPaths).length
-                    ? html`<div class="section">
-                          <div class="section-title">Profile agents</div>
+                    ? html`<section class="section">
+                          <h2 class="section-title">Profile agents</h2>
                           <p class="intro">
                               To always use a specific profile regardless of the active one, use
                               that profile's socket instead:
@@ -168,21 +175,10 @@ export class SshAgent extends LitElement {
                                           `IdentityAgent "${path}"`,
                                       )}`,
                           )}
-                      </div>`
+                      </section>`
                     : nothing
             }
-            <div class="section">
-                <div class="section-title">Fallback agent</div>
-                <p class="intro">
-                    ${
-                        c.fallbackSocketPath
-                            ? html`Hosts not managed by authentik are forwarded to
-                                  <code>${c.fallbackSocketPath}</code>.`
-                            : "Hosts not managed by authentik aren't forwarded to another agent."
-                    }
-                    Change this in Settings.
-                </p>
-            </div>
+            ${this._fallback(c)}
         `;
     }
 }
