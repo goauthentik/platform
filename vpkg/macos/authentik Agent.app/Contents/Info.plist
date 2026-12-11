@@ -12,8 +12,12 @@
 	<string>io.goauthentik.platform.agent</string>
 	<key>CFBundleName</key>
 	<string>authentik Agent</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.75.0</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
