@@ -241,8 +241,8 @@ mod tests {
     use authentik_client::{
         apis::configuration::Configuration,
         models::{
-            AccessDeniedChallenge, AuthenticatorValidationChallenge,
-            DeviceChallenge, IdentificationChallenge, PasswordChallenge,
+            AccessDeniedChallenge, AuthenticatorValidationChallenge, DeviceChallenge,
+            IdentificationChallenge, PasswordChallenge,
         },
     };
     use httptest::{Expectation, Server, matchers::*, responders::json_encoded};

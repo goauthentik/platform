@@ -106,7 +106,7 @@ impl AuthComponent {
     pub fn local_effective_username(&self, raw: String) -> String {
         #[cfg(unix)]
         {
-            use crate::components::{Component, directory::DirectoryComponent};
+            use crate::components::{Component as _, directory::DirectoryComponent};
 
             let Some(dir) = self
                 .ctx
@@ -116,7 +116,7 @@ impl AuthComponent {
                 tracing::warn!("failed to get directory component");
                 return raw;
             };
-            return dir.clean_name(&raw);
+            dir.clean_name(&raw)
         }
         #[cfg(not(unix))]
         raw
