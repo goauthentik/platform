@@ -15,8 +15,8 @@ name = "touchid"
 swift-bridge = "0.1"
 
 [dev-dependencies]
-objc2-app-kit = { workspace = true, default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
-objc2-foundation = { workspace = true, default-features = false, features = ["std"] }
+objc2-app-kit = { workspace = true, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
+objc2-foundation = { workspace = true, features = ["std"] }
 
 [build-dependencies]
 swift-bridge-build = "0.1"
