@@ -8,6 +8,8 @@
         "opener:default",
         "core:window:allow-start-dragging",
         "core:window:allow-toggle-maximize",
+        "core:window:allow-show",
+        "core:window:allow-set-focus",
         "opener:allow-default-urls",
         {
             "identifier": "opener:allow-open-url",

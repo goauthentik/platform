@@ -182,6 +182,12 @@ export class AppShell extends LitElement {
         await this._refresh();
     }
 
+    firstUpdated(): void {
+        // The window is created hidden to avoid flashing an empty webview.
+        const win = getCurrentWindow();
+        win.show().then(() => win.setFocus());
+    }
+
     disconnectedCallback(): void {
         super.disconnectedCallback();
         window.removeEventListener("focus", this._refreshSshStatus);

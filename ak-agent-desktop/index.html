@@ -2,6 +2,18 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
+        <meta name="color-scheme" content="light dark" />
+        <!-- Paint the right background before styles.css/JS load, avoids a white flash. -->
+        <style>
+            html {
+                background: #f0f0f0;
+            }
+            @media (prefers-color-scheme: dark) {
+                html {
+                    background: #0f1214;
+                }
+            }
+        </style>
         <link rel="stylesheet" href="/src/styles.css" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>authentik</title>
