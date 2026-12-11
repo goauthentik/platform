@@ -79,8 +79,6 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             cmd::authz::recent_authorizations,
-            cmd::authz::get_prompt_settings,
-            cmd::authz::set_custom_prompt,
             cmd::authz::test_prompt,
             cmd::page::take_pending_page,
             cmd::profile::get_user_info,
@@ -89,8 +87,9 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
             cmd::profile::setup_profile,
             cmd::profile::reauth_profile,
             cmd::profile::delete_profile,
+            cmd::settings::get_settings,
+            cmd::settings::set_settings,
             cmd::ssh::get_ssh_config,
-            cmd::ssh::set_ssh_fallback_agent,
             cmd::ssh::get_ssh_status,
             cmd::version::get_versions,
         ])

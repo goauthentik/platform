@@ -3,6 +3,7 @@ packages:
   - ak-agent-desktop
   - ak-cli/ui
 allowBuilds:
+  '@carbon/icons': false
   esbuild: true
 minimumReleaseAgeExclude:
   - '@goauthentik/oxfmt-config@9.1.0'

@@ -1,10 +1,20 @@
 import "../elements/profile-setup.js";
 import { deleteProfile, type profile } from "../bridge.js";
+import { emptyState, pageHeader, pageStyles } from "../elements/page.js";
 
+import userIcon from "@carbon/icons/svg/32/user--avatar.svg?raw";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+
+export function hostOf(url: string): string {
+    try {
+        return new URL(url).host;
+    } catch {
+        return url;
+    }
+}
 
 export type RenewalStatus = "active" | "expiring" | "expired" | "disconnected";
 
@@ -40,123 +50,74 @@ function formatDate(d: Date | string | null | undefined): string {
 
 @customElement("ak-profile-status")
 export class ProfileStatus extends LitElement {
-    static styles = css`
-        :host {
-            display: block;
-        }
-        .section {
-            background: var(--ak-global--color--surface);
-            padding: 20px 24px 24px;
-            border-bottom: 1px solid var(--ak-global--color--border);
-        }
-        .section-title {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-family: var(--ak-global--font-family--heading);
-            font-size: var(--ak-global--font-size--sm);
-            font-weight: 600;
-            color: var(--ak-global--color--ink);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin: 0 0 14px;
-        }
-        .profile-row {
-            padding: 12px 0;
-            border-bottom: 1px solid var(--ak-global--color--border);
-        }
-        .profile-row:last-child {
-            border-bottom: none;
-            padding-bottom: 0;
-        }
-        .profile-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            margin-bottom: 6px;
-        }
-        .profile-name {
-            font-size: var(--ak-global--font-size--sm);
-            font-weight: 600;
-            color: var(--ak-global--color--ink);
-        }
-        .profile-username {
-            font-size: var(--ak-global--font-size--xs);
-            color: var(--ak-global--color--ink--muted);
-            margin-bottom: 4px;
-        }
-        .profile-url {
-            font-size: var(--ak-global--font-size--xs);
-            color: var(--ak-global--color--ink--muted);
-            margin-bottom: 6px;
-            word-break: break-all;
-        }
-        .profile-url button {
-            padding: 0;
-            border: none;
-            background: none;
-            font: inherit;
-            color: var(--ak-global--color--link);
-            cursor: pointer;
-        }
-        .profile-url button.danger {
-            margin-left: 12px;
-            color: var(--ak-global--color--danger);
-        }
-        .profile-url button:hover {
-            text-decoration: var(--ak-global--link--text-decoration--hover);
-        }
-        .status-badge {
-            background: color-mix(in oklch, var(--badge) 15%, transparent);
-            color: var(--badge);
-            font-size: var(--ak-global--font-size--xs);
-            font-weight: 500;
-            padding: 2px 8px;
-            border-radius: var(--ak-global--radius--pill);
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-        .status-badge.active {
-            --badge: var(--ak-global--color--success);
-        }
-        .status-badge.expiring {
-            --badge: var(--ak-global--color--warning--deep);
-        }
-        .status-badge.expired {
-            --badge: var(--ak-global--color--danger);
-        }
-        .status-badge.disconnected {
-            --badge: var(--ak-global--color--ink--muted);
-        }
-        .status-badge.failed {
-            --badge: var(--ak-global--color--danger);
-        }
-        .status-badge.bound {
-            --badge: var(--ak-global--color--primary);
-        }
-        .renewal-dates {
-            display: flex;
-            gap: 16px;
-        }
-        .date-field {
-            font-size: var(--ak-global--font-size--xs);
-            color: var(--ak-global--color--ink--muted);
-        }
-        .date-label {
-            font-weight: 600;
-            margin-right: 4px;
-        }
-        .error {
-            color: var(--ak-global--color--danger);
-            padding: 8px 0;
-        }
-        .empty {
-            font-size: var(--ak-global--font-size--sm);
-            color: var(--ak-global--color--ink--muted);
-            padding: 8px 0;
-        }
-    `;
+    static styles = [
+        pageStyles,
+        css`
+            .profile {
+                display: flex;
+                align-items: center;
+                gap: var(--ak-global--spacer--md);
+            }
+            .avatar {
+                width: 52px;
+                height: 52px;
+                border-radius: 50%;
+                flex-shrink: 0;
+                background: var(--ak-global--color--surface--muted);
+            }
+            .who {
+                flex: 1;
+                min-width: 0;
+            }
+            .who h2 {
+                display: flex;
+                align-items: center;
+                gap: var(--ak-global--spacer--sm);
+                margin: 0;
+                font-family: var(--ak-global--font-family--heading);
+                font-size: var(--ak-global--font-size--lg);
+            }
+            .meta {
+                color: var(--ak-global--color--ink--muted);
+                overflow-wrap: anywhere;
+            }
+            .badges {
+                display: flex;
+                gap: var(--ak-global--spacer--xs);
+                margin-top: var(--ak-global--spacer--xs);
+            }
+            .profile-actions {
+                display: flex;
+                align-items: center;
+                gap: var(--ak-global--spacer--sm);
+            }
+            button.danger {
+                color: var(--ak-global--color--danger);
+            }
+            dl {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+                gap: var(--ak-global--spacer--md);
+                margin: var(--ak-global--spacer--md) 0 0;
+                padding-top: var(--ak-global--spacer--md);
+                border-top: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
+            }
+            dt {
+                font-size: var(--ak-global--font-size--xs);
+                font-weight: var(--ak-global--font-weight--semi-bold);
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                color: var(--ak-global--color--ink--muted);
+            }
+            dd {
+                margin: 2px 0 0;
+                overflow-wrap: anywhere;
+            }
+            .error {
+                color: var(--ak-global--color--danger);
+            }
+        `,
+    ];
 
     @property({ type: Array }) profiles: profile[] = [];
     @property() activeProfile?: string;
@@ -191,103 +152,107 @@ export class ProfileStatus extends LitElement {
         );
     }
 
+    private _status(p: profile) {
+        if (p.status === "REAUTH_REQUIRED")
+            return html`<span class="badge danger">Session expired</span>`;
+
+        if (p.status === "FAILED") return html`<span class="badge danger">Renewal failed</span>`;
+
+        const status = renewalStatus(p.nextRenew);
+
+        const cls = {
+            active: "success",
+            expiring: "warning",
+            expired: "danger",
+            disconnected: "muted",
+        };
+
+        return html`<span class="badge ${cls[status]}">${STATUS_LABELS[status]}</span>`;
+    }
+
+    private _profile(p: profile) {
+        const active = p.name === this.activeProfile;
+        const failed = p.status === "REAUTH_REQUIRED" || p.status === "FAILED";
+
+        return html`<section class="section" aria-label="Profile ${p.name}">
+            <div class="profile">
+                ${
+                    p.avatar
+                        ? html`<img class="avatar" src=${p.avatar} alt="" />`
+                        : html`<span class="avatar"></span>`
+                }
+                <div class="who">
+                    <h2>
+                        ${p.name}
+                        ${active ? html`<span class="badge primary">Active</span>` : nothing}
+                    </h2>
+                    <div class="meta">${p.username} · ${hostOf(p.authentikUrl)}</div>
+                    <div class="badges">
+                        ${this._status(p)}
+                        ${
+                            p.dpopBound
+                                ? html`<span
+                                      class="badge primary"
+                                      title="Tokens are bound to a key on this device (DPoP)"
+                                      >Key-bound</span
+                                  >`
+                                : nothing
+                        }
+                    </div>
+                </div>
+                <div class="profile-actions">
+                    ${failed ? html`<ak-profile-setup reauth=${p.name}></ak-profile-setup>` : nothing}
+                    <button @click=${() => openUrl(p.authentikUrl)}>Open authentik</button>
+                    <button
+                        class="danger"
+                        @click=${() => this._delete(p.name)}
+                        @blur=${() => (this.confirmDelete = undefined)}
+                    >
+                        ${this.confirmDelete === p.name ? "Click again to delete" : "Delete"}
+                    </button>
+                </div>
+            </div>
+            <dl>
+                <div>
+                    <dt>Server</dt>
+                    <dd>${p.authentikUrl}</dd>
+                </div>
+                <div>
+                    <dt>Session key</dt>
+                    <dd>${p.dpopBound ? "Bound to this device" : "Not bound"}</dd>
+                </div>
+                <div>
+                    <dt>Last renewed</dt>
+                    <dd>${formatDate(p.lastRenewed)}</dd>
+                </div>
+                <div>
+                    <dt>Next renewal</dt>
+                    <dd>${formatDate(p.nextRenew)}</dd>
+                </div>
+            </dl>
+        </section>`;
+    }
+
     render() {
         return html`
-            <div class="section">
-                <div class="section-title">Profiles <ak-profile-setup></ak-profile-setup></div>
-                ${this.deleteError ? html`<div class="error">${this.deleteError}</div>` : nothing}
-                ${
-                    this.profiles.length === 0
-                        ? html`<div class="empty">No profiles configured.</div>`
-                        : this.profiles.map((p) => {
-                              const status = renewalStatus(p.nextRenew);
-
-                              return html`
-                                  <div class="profile-row">
-                                      <div class="profile-header">
-                                          <span class="profile-name">${p.name}</span>
-                                          <div class="status-container">
-                                              ${
-                                                  p.name === this.activeProfile
-                                                      ? html`
-                                                            <span class="status-badge active"
-                                                                >Active Profile</span
-                                                            >
-                                                        `
-                                                      : nothing
-                                              }
-                                              ${
-                                                  p.status === "REAUTH_REQUIRED"
-                                                      ? html`<span class="status-badge failed"
-                                                                >Session expired</span
-                                                            >
-                                                            <ak-profile-setup
-                                                                reauth=${p.name}
-                                                            ></ak-profile-setup>`
-                                                      : p.status === "FAILED"
-                                                        ? html`<span class="status-badge failed"
-                                                                  >Renewal Failed</span
-                                                              >
-                                                              <ak-profile-setup
-                                                                  reauth=${p.name}
-                                                              ></ak-profile-setup>`
-                                                        : html`<span class="status-badge ${status}"
-                                                              >${STATUS_LABELS[status]}</span
-                                                          >`
-                                              }
-                                              ${
-                                                  p.dpopBound
-                                                      ? html`<span
-                                                            class="status-badge bound"
-                                                            title="Tokens are bound to a key on this device (DPoP)"
-                                                            >Key-bound</span
-                                                        >`
-                                                      : nothing
-                                              }
-                                          </div>
-                                      </div>
-                                      ${
-                                          p.username
-                                              ? html`<div class="profile-username">
-                                                    Username: ${p.username}
-                                                </div>`
-                                              : nothing
-                                      }
-                                      <div class="profile-url">
-                                          <button
-                                              @click=${() => {
-                                                  openUrl(p.authentikUrl);
-                                              }}
-                                          >
-                                              Open authentik
-                                          </button>
-                                          <button
-                                              class="danger"
-                                              @click=${() => this._delete(p.name)}
-                                              @blur=${() => (this.confirmDelete = undefined)}
-                                          >
-                                              ${
-                                                  this.confirmDelete === p.name
-                                                      ? "Click again to delete"
-                                                      : "Delete"
-                                              }
-                                          </button>
-                                      </div>
-                                      <div class="renewal-dates">
-                                          <div class="date-field">
-                                              <span class="date-label">Last renewed:</span
-                                              >${formatDate(p.lastRenewed)}
-                                          </div>
-                                          <div class="date-field">
-                                              <span class="date-label">Next renewal:</span
-                                              >${formatDate(p.nextRenew)}
-                                          </div>
-                                      </div>
-                                  </div>
-                              `;
-                          })
-                }
-            </div>
+            ${pageHeader(
+                "Profiles",
+                "Each profile connects this device to one authentik account. Apps use the active profile.",
+                html`<ak-profile-setup></ak-profile-setup>`,
+            )}
+            ${this.deleteError ? html`<div class="error">${this.deleteError}</div>` : nothing}
+            ${
+                this.profiles.length === 0
+                    ? html`<div class="section">
+                          ${emptyState(
+                              userIcon,
+                              "No profiles",
+                              "Add a profile to connect this device to your authentik account.",
+                              html`<ak-profile-setup></ak-profile-setup>`,
+                          )}
+                      </div>`
+                    : this.profiles.map((p) => this._profile(p))
+            }
         `;
     }
 }
