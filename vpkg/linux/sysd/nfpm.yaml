@@ -37,13 +37,22 @@ contents:
     dst: /etc/opt/edge/native-messaging-hosts/io.goauthentik.platform.json
   - src: ./sysd/browser-host-firefox.json
     dst: /usr/lib/mozilla/native-messaging-hosts/io.goauthentik.platform.json
+  - src: ../../bin/sysd/selinux/authentik.pp
+    dst: /usr/share/selinux/packages/targeted/authentik.pp
+    file_info:
+      mode: 0644
+    packager: rpm
 overrides:
   deb:
     scripts:
       postinstall: ./sysd/_deb/postinst.sh
   rpm:
+    depends:
+      # semodule, to load the policy module on SELinux systems
+      - "(policycoreutils if selinux-policy-targeted)"
     scripts:
       postinstall: ./sysd/_rpm/postinst.sh
+      postremove: ./sysd/_rpm/postrm.sh
   archlinux:
     scripts:
       postinstall: ./sysd/_arch/postinstall.sh

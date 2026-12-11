@@ -4,8 +4,24 @@ TARGET := vpkg/linux
 DEB_BUILD_GNU_TYPE := $(shell dpkg-architecture -q DEB_BUILD_GNU_TYPE)
 export DEB_BUILD_GNU_TYPE
 
+# Built against the oldest supported EL policy. Newer policies load it as-is.
+SELINUX_BUILDER_IMAGE ?= docker.io/library/almalinux:9
+
+.PHONY: selinux
+selinux:
+	mkdir -p "${TOP}/bin/sysd/selinux"
+	docker run --rm \
+		--volume "$(CONTAINER_TOP):/workspace" \
+		--workdir /tmp \
+		$(SELINUX_BUILDER_IMAGE) \
+		bash -euc ' \
+			dnf install -q -y selinux-policy-devel; \
+			cp /workspace/vpkg/linux/sysd/_rpm/selinux/authentik.* .; \
+			make -f /usr/share/selinux/devel/Makefile authentik.pp; \
+			cp authentik.pp /workspace/bin/sysd/selinux/'
+
 .PHONY: package
-package:
+package: selinux
 	mkdir -p "${TOP}/bin/${TARGET}"
 	mkdir -p "${TOP}/bin/cli/completions"
 	mkdir -p "${TOP}/bin/sysd/completions"
