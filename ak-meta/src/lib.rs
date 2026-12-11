@@ -8,8 +8,12 @@ use std::{
 pub use ak_meta_macros::main;
 use sentry::{ClientInitGuard, ClientOptions};
 
+const VERSION: &str = env!("AK_VERSION");
+const BUILD_HASH: &str = env!("AK_BUILDHASH");
+const TAG: &str = env!("AK_TAG");
+
 pub fn version() -> String {
-    let v = String::new();
+    let v = VERSION.to_owned();
     if v.is_empty() {
         return "Next".to_owned();
     }
@@ -17,11 +21,11 @@ pub fn version() -> String {
 }
 
 pub fn build_hash() -> String {
-    String::new()
+    BUILD_HASH.to_owned()
 }
 
 pub fn tag() -> String {
-    String::new()
+    TAG.to_owned()
 }
 
 pub fn full_version() -> String {
