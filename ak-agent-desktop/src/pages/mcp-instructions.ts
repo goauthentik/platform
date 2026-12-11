@@ -1,3 +1,6 @@
+import "../elements/code-copy.js";
+import { chevron, pageHeader, pageStyles } from "../elements/page.js";
+
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { css, html, LitElement, TemplateResult } from "lit";
@@ -100,151 +103,95 @@ const CLIENTS: Client[] = [
 
 @customElement("ak-mcp-instructions")
 export class McpInstructions extends LitElement {
-    static styles = css`
-        :host {
-            display: block;
-        }
-        .section {
-            background: var(--ak-global--color--surface);
-            padding: 20px 24px 24px;
-            border-bottom: 1px solid var(--ak-global--color--border);
-            font-size: var(--ak-global--font-size--sm);
-            color: var(--ak-global--color--ink);
-        }
-        .section-title {
-            font-family: var(--ak-global--font-family--heading);
-            font-size: var(--ak-global--font-size--sm);
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin: 0 0 14px;
-        }
-        .intro,
-        .docs {
-            font-size: var(--ak-global--font-size--xs);
-            color: var(--ak-global--color--ink--muted);
-            margin: 0 0 12px;
-        }
-        .tabs {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-            margin-bottom: 12px;
-        }
-        .tabs button {
-            font: inherit;
-            border: none;
-            border-radius: var(--ak-global--radius--pill);
-            padding: 4px 12px;
-            font-size: var(--ak-global--font-size--xs);
-            cursor: pointer;
-            background: transparent;
-            color: var(--ak-global--color--link);
-        }
-        .tabs button[aria-selected="true"] {
-            background: var(--ak-global--color--primary);
-            color: var(--ak-global--color--surface);
-        }
-        ol {
-            margin: 0 0 12px;
-            padding-left: 20px;
-        }
-        li {
-            margin-bottom: 8px;
-        }
-        .snippet {
-            position: relative;
-            margin-top: 6px;
-        }
-        .snippet button {
-            font: inherit;
-            position: absolute;
-            top: 6px;
-            right: 6px;
-            font-size: var(--ak-global--font-size--xs);
-            padding: 2px 8px;
-            border: 1px solid var(--ak-global--color--border);
-            border-radius: var(--ak-global--radius--sm);
-            background: var(--ak-global--color--surface);
-            color: var(--ak-global--color--ink);
-            cursor: pointer;
-        }
-        pre {
-            margin: 0;
-            padding: 8px 12px;
-            padding-right: 64px;
-            background: var(--ak-global--color--surface--muted);
-            border-radius: var(--ak-global--radius--sm);
-            font-size: var(--ak-global--font-size--xs);
-            overflow-x: auto;
-            user-select: text;
-        }
-        code {
-            font-family: var(--ak-global--font-family--code);
-        }
-        .install {
-            margin-bottom: 12px;
-        }
-        .install button {
-            padding: 6px 16px;
-            border: none;
-            border-radius: var(--ak-global--radius--sm);
-            background: var(--ak-global--color--primary);
-            color: var(--ak-global--color--surface);
-            font: inherit;
-            cursor: pointer;
-        }
-        .install button:hover {
-            background: var(--ak-global--color--primary--active);
-        }
-        a {
-            color: var(--ak-global--color--link);
-            cursor: pointer;
-            text-decoration: var(--ak-global--link--text-decoration);
-        }
-        a:hover {
-            text-decoration: var(--ak-global--link--text-decoration--hover);
-        }
-    `;
+    static styles = [
+        pageStyles,
+        css`
+            summary {
+                display: flex;
+                align-items: center;
+                gap: var(--ak-global--spacer--sm);
+                cursor: pointer;
+                list-style: none;
+            }
+            summary::-webkit-details-marker {
+                display: none;
+            }
+            summary .section-title {
+                margin: 0;
+            }
+            details[open] summary {
+                margin-bottom: var(--ak-global--spacer--sm);
+            }
+            .docs {
+                font-size: var(--ak-global--font-size--xs);
+                color: var(--ak-global--color--ink--muted);
+                margin: 0;
+            }
+            .filters {
+                margin-bottom: var(--ak-global--spacer--sm);
+            }
+            ol {
+                margin: 0 0 12px;
+                padding-left: 20px;
+            }
+            li {
+                margin-bottom: 8px;
+            }
+            .install {
+                margin-bottom: 12px;
+            }
+            .install button {
+                padding: 6px 16px;
+                border: none;
+                border-radius: var(--ak-global--radius--sm);
+                background: var(--ak-global--color--primary);
+                color: var(--ak-global--color--surface);
+                font: inherit;
+                cursor: pointer;
+            }
+            .install button:hover {
+                background: var(--ak-global--color--primary--active);
+            }
+            a {
+                color: var(--ak-global--color--link);
+                cursor: pointer;
+                text-decoration: var(--ak-global--link--text-decoration);
+            }
+            a:hover {
+                text-decoration: var(--ak-global--link--text-decoration--hover);
+            }
+        `,
+    ];
 
     @state()
     private selected = CLIENTS[0];
 
-    @state()
-    private copied?: string;
-
-    private async _copy(text: string) {
-        await navigator.clipboard.writeText(text);
-        this.copied = text;
-        setTimeout(() => (this.copied = undefined), 1500);
-    }
-
-    private _snippet = (text: string) => html`
-        <div class="snippet">
-            <pre><code>${text}</code></pre>
-            <button @click=${() => this._copy(text)}>
-                ${this.copied === text ? "Copied" : "Copy"}
-            </button>
-        </div>
-    `;
+    private _snippet = (text: string) => html`<ak-code-copy .text=${text}></ak-code-copy>`;
 
     render() {
         const c = this.selected;
 
         return html`
-            <div class="section">
-                <div class="section-title">MCP Server</div>
+            ${pageHeader(
+                "MCP",
+                html`The authentik CLI includes an MCP server (<code>ak mcp</code>) that lets AI
+                    agents access your applications on your behalf.`,
+            )}
+            <details class="section" open>
+                <summary>
+                    ${chevron}
+                    <h2 class="section-title">Connect a client</h2>
+                </summary>
                 <p class="intro">
-                    The authentik CLI includes an MCP server (<code>ak mcp</code>) that lets AI
-                    agents access your applications on your behalf. Make sure <code>ak</code> is on
-                    your <code>PATH</code>, then add it to your client:
+                    Make sure <code>ak</code> is on your <code>PATH</code>, then add it to your
+                    client:
                 </p>
                 <p class="intro">
                     To use a specific profile, add <code>-p &lt;profile&gt;</code> to the command
                     (e.g. <code>ak mcp -p work</code>). Without <code>-p</code>, the currently
                     active profile is used.
                 </p>
-                <div class="tabs" role="tablist">
+                <div class="filters" role="tablist">
                     ${CLIENTS.map(
                         (client) => html`
                             <button
@@ -277,7 +224,7 @@ export class McpInstructions extends LitElement {
                           </p>`
                         : null
                 }
-            </div>
+            </details>
         `;
     }
 }

@@ -1,9 +1,12 @@
-use ak_platform::generated::sys_directory::{
-    GetRequest, Group as AKGroup, User, system_directory_client::SystemDirectoryClient,
-};
-use ak_platform::grpc::{Code, GrpcError, GrpcResult, grpc_request_timeout};
-use libnss::interop::Response;
 use std::time::Duration;
+
+use ak_platform::{
+    generated::sys_directory::{
+        GetRequest, Group as AKGroup, User, system_directory_client::SystemDirectoryClient,
+    },
+    grpc::{Code, GrpcError, GrpcResult, grpc_request_timeout},
+};
+use libnss::interop::Response;
 use tokio::runtime::Handle;
 
 /// A hung sysd must not hang every user lookup on the system.
@@ -106,8 +109,9 @@ impl<T> ErrMap<T> for GrpcResult<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use ak_platform::grpc::Status;
+
+    use super::*;
 
     /// The whole point of the mapping: sysd's `Status::not_found` must reach NSS
     /// as NOTFOUND. It used to arrive as UNAVAIL, i.e. "this backend is broken".

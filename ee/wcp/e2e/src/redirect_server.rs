@@ -1,29 +1,31 @@
-//! Local stand-in for the authentik sign-in page: one HTML document that
-//! navigates to the `goauthentik.io://` redirect `browser-host`'s navigation
+//! Local stand-in for the authentik sign-in page.
+//!
+//! One HTML document that navigates to the `goauthentik.io://` redirect `browser-host`'s navigation
 //! handler watches for. Records the auth header on every request, so a test can
 //! assert `browser-host` injects it rather than only that the flow ended well.
 
-use std::io::{BufRead, BufReader, Write};
-
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::{
+    io::{BufRead as _, BufReader, Write as _},
+    net::{TcpListener, TcpStream},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 fn page(token: Option<&str>) -> String {
     // A plain top-level navigation, the shape the real flow ends with.
-    let script = token
-        .map(|token| {
-            let target = format!(
-                "{}callback?{}={token}",
-                ak_ee_wcp_wire::REDIRECT_PREFIX,
-                ak_ee_wcp_wire::TOKEN_QUERY_PARAM
-            );
-            format!("<script>location.href={target:?};</script>")
-        })
-        .unwrap_or_default();
+    let script = token.map_or_default(|token| {
+        let target = format!(
+            "{}callback?{}={token}",
+            ak_ee_wcp_wire::REDIRECT_PREFIX,
+            ak_ee_wcp_wire::TOKEN_QUERY_PARAM
+        );
+        format!("<script>location.href={target:?};</script>")
+    });
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>mock sign-in</title></head>\
-         <body>mock sign-in{script}</body></html>"
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>mock \
+         sign-in</title></head><body>mock sign-in{script}</body></html>"
     )
 }
 
@@ -56,8 +58,8 @@ impl RedirectServer {
         let shutdown = Arc::new(AtomicBool::new(false));
 
         let body = page(token);
-        let thread_headers = auth_headers.clone();
-        let thread_shutdown = shutdown.clone();
+        let thread_headers = Arc::clone(&auth_headers);
+        let thread_shutdown = Arc::clone(&shutdown);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 if thread_shutdown.load(Ordering::SeqCst) {
@@ -119,7 +121,7 @@ fn serve_one(
                 .trim()
                 .eq_ignore_ascii_case(ak_ee_wcp_wire::AUTH_HEADER_NAME)
         {
-            auth_header = Some(value.trim().to_string());
+            auth_header = Some(value.trim().to_owned());
         }
     }
     auth_headers
@@ -129,11 +131,8 @@ fn serve_one(
 
     write!(
         stream,
-        "HTTP/1.1 200 OK\r\n\
-         Content-Type: text/html; charset=utf-8\r\n\
-         Content-Length: {}\r\n\
-         Connection: close\r\n\
-         \r\n{body}",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \
+         {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )?;
     stream.flush()
@@ -142,8 +141,9 @@ fn serve_one(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::*;
     use std::io::Read;
+
+    use super::*;
 
     #[test]
     fn serves_a_page_that_navigates_to_the_token_redirect() {

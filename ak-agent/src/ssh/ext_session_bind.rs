@@ -1,7 +1,7 @@
-use ssh_agent_lib::ssh_encoding::{Decode as _, Encode as _};
 use ssh_agent_lib::{
     error::AgentError,
     proto::{Extension, extension::message::SessionBind},
+    ssh_encoding::{Decode as _, Encode as _},
 };
 
 use crate::ssh::txn::SSHAgentTransaction;
@@ -10,7 +10,7 @@ pub const EXT_OPENSSH_SESSION_BIND: &str = "session-bind@openssh.com";
 const SSH_MSG_USERAUTH_REQUEST: u8 = 50;
 
 impl SSHAgentTransaction {
-    pub async fn handle_session_bind(
+    pub fn handle_session_bind(
         &mut self,
         ext: &Extension,
     ) -> Result<Option<Extension>, AgentError> {

@@ -3,6 +3,7 @@ name = "ak-macos-touchid"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [lib]
 crate-type = ["staticlib", "rlib"]
@@ -12,6 +13,10 @@ name = "touchid"
 
 [dependencies]
 swift-bridge = "0.1"
+
+[dev-dependencies]
+objc2-app-kit = { workspace = true, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
+objc2-foundation = { workspace = true, features = ["std"] }
 
 [build-dependencies]
 swift-bridge-build = "0.1"

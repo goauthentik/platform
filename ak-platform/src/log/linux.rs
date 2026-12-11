@@ -1,11 +1,9 @@
-use eyre::Context;
-use eyre::Result;
-use log::LevelFilter;
-use log::Log;
-use simplelog::{Config, WriteLogger};
 use std::fs::File;
-use syslog::BasicLogger;
-use syslog::Formatter3164;
+
+use eyre::{Context as _, Result};
+use log::{LevelFilter, Log};
+use simplelog::{Config, WriteLogger};
+use syslog::{BasicLogger, Formatter3164};
 
 pub fn init_log(name: &str) -> Result<Box<dyn Log>> {
     let formatter = Formatter3164 {
@@ -16,13 +14,13 @@ pub fn init_log(name: &str) -> Result<Box<dyn Log>> {
         Ok(logger) => Ok(Box::new(BasicLogger::new(logger))),
         Err(e) => {
             log::warn!("unable to connect to syslog: {e:?}");
-            build_file_log(format!("/var/log/authentik/{}.log", name))
+            build_file_log(&format!("/var/log/authentik/{name}.log"))
         }
     }
 }
 
-fn build_file_log(path: String) -> Result<Box<dyn Log>> {
-    let file = File::create(path.clone()).context(format!("Failed to open {path}"))?;
+fn build_file_log(path: &str) -> Result<Box<dyn Log>> {
+    let file = File::create(path).with_context(|| format!("Failed to open {path}"))?;
     Ok(WriteLogger::new(
         LevelFilter::Trace,
         Config::default(),

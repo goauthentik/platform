@@ -18,7 +18,7 @@ static POLICY: LazyLock<std::result::Result<Settings, String>> = LazyLock::new(|
 static NO_POLICY: LazyLock<Settings> = LazyLock::new(Settings::default);
 
 impl Settings {
-    pub fn policy() -> &'static Settings {
+    pub fn policy() -> &'static Self {
         POLICY.as_ref().unwrap_or(&NO_POLICY)
     }
 

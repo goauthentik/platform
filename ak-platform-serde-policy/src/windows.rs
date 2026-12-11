@@ -2,13 +2,13 @@ use std::io::ErrorKind;
 
 use eyre::Result;
 use serde_json::{Map, Value};
-use winreg::RegKey;
-use winreg::enums::{
-    HKEY_LOCAL_MACHINE, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ, REG_QWORD, REG_SZ,
+use winreg::{
+    RegKey,
+    enums::{HKEY_LOCAL_MACHINE, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ, REG_QWORD, REG_SZ},
+    types::FromRegValue as _,
 };
-use winreg::types::FromRegValue;
 
-pub fn read(key: &str) -> Result<Option<Value>> {
+pub(crate) fn read(key: &str) -> Result<Option<Value>> {
     match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(key) {
         Ok(k) => Ok(Some(to_json(&k)?)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -43,12 +43,13 @@ mod tests {
     use std::borrow::Cow;
 
     use serde_json::json;
-    use winreg::RegValue;
-    use winreg::enums::REG_BINARY;
+    use winreg::{RegValue, enums::REG_BINARY};
 
     use super::*;
-    use crate::tests::{Policy, expected};
-    use crate::{PolicySource, load};
+    use crate::{
+        PolicySource, load,
+        tests::{Policy, expected},
+    };
 
     const TEST_ROOT: &str = r"SOFTWARE\authentik Security Inc.\Platform-testing";
 

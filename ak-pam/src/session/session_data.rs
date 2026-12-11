@@ -1,32 +1,34 @@
+use std::{
+    fs::{File, OpenOptions, remove_file},
+    io::Write as _,
+    os::unix::fs::OpenOptionsExt as _,
+};
+
+use eyre::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
-use eyre::{Context, Result};
-use std::fs::{File, OpenOptions, remove_file};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct SessionData {
+pub(crate) struct SessionData {
     pub username: String,
     pub local_socket: String,
 }
 
 impl SessionData {
-    pub fn read(id: String) -> Result<SessionData> {
+    pub(crate) fn read(id: &str) -> Result<Self> {
         let path = Self::session_file(id);
         let file = File::open(path)?;
 
-        let sd: SessionData = serde_json::from_reader(file)?;
+        let sd: Self = serde_json::from_reader(file)?;
         Ok(sd)
     }
 
-    pub fn delete(id: String) -> Result<()> {
+    pub(crate) fn delete(id: &str) -> Result<()> {
         let path = Self::session_file(id);
         remove_file(path)?;
         Ok(())
     }
 
-    pub fn write(&self, id: String) -> Result<()> {
+    pub(crate) fn write(&self, id: &str) -> Result<()> {
         let json_data = serde_json::to_string(self).context("failed to json encode")?;
         let path = Self::session_file(id);
         // create_new(true) sets O_EXCL, preventing symlink attacks on the predictable path.
@@ -42,7 +44,7 @@ impl SessionData {
         Ok(())
     }
 
-    pub fn session_file(id: String) -> String {
+    pub(crate) fn session_file(id: &str) -> String {
         format!("/tmp/.aksm-{id}")
     }
 }

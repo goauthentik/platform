@@ -20,8 +20,8 @@ libc = { workspace = true }
 core-foundation = { workspace = true }
 core-foundation-sys = { workspace = true }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "NSBitmapImageRep", "NSGraphicsContext", "NSImage", "NSImageRep", "NSWorkspace"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSDictionary", "NSFileManager", "NSGeometry", "NSString"] }
+objc2-app-kit = { workspace = true, features = ["std", "objc2-core-graphics", "NSBitmapImageRep", "NSGraphicsContext", "NSImage", "NSImageRep", "NSWorkspace"] }
+objc2-foundation = { workspace = true, features = ["std", "NSBundle", "NSDictionary", "NSFileManager", "NSGeometry", "NSString"] }
 security-framework = { workspace = true }
 security-framework-sys = "2.17"
 

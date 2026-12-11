@@ -52,7 +52,7 @@ enum Commands {
     Troubleshoot(TroubleshootCommands),
     /// Version of authentik Agent components
     Version,
-    /// Used as an OpenSSH AuthorizedPrincipalsCommand
+    /// Used as an OpenSSH `AuthorizedPrincipalsCommand`
     #[command(hide = true)]
     SshVerify {
         user: String,
@@ -112,37 +112,37 @@ pub async fn main() -> Result<()> {
 
     match cli.command {
         Commands::Agent => {
-            self::runner::run(cli.config).await?;
+            runner::run(cli.config).await?;
         }
         Commands::Domains(DomainsCommands::Join {
             domain_name,
             authentik_url,
         }) => {
-            self::cli::domains::join(domain_name, authentik_url).await?;
+            cli::domains::join(domain_name, authentik_url).await?;
         }
         Commands::Domains(DomainsCommands::List) => {
-            self::cli::domains::list().await?;
+            cli::domains::list().await?;
         }
         Commands::Troubleshoot(TroubleshootCommands::Check) => {
-            self::cli::troubleshoot::check().await?;
+            cli::troubleshoot::check().await?;
         }
         Commands::Troubleshoot(TroubleshootCommands::Facts) => {
-            self::cli::troubleshoot::facts().await?;
+            cli::troubleshoot::facts()?;
         }
         Commands::Troubleshoot(TroubleshootCommands::Inspect) => {
-            self::cli::troubleshoot::inspect().await?;
+            cli::troubleshoot::inspect().await?;
         }
         Commands::Version => {
-            self::cli::version::print_version().await?;
+            cli::version::print_version().await?;
         }
         Commands::SshVerify {
             user,
             b64key,
             r#type,
         } => {
-            self::cli::ssh_verify::verify(user, b64key, r#type).await;
+            cli::ssh_verify::verify(user, b64key, r#type).await;
         }
-        Commands::Completion { shell } => self::cli::completions::completions(shell).await?,
+        Commands::Completion { shell } => cli::completions::completions(shell)?,
     }
     Ok(())
 }

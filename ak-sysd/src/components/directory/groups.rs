@@ -1,8 +1,8 @@
-use crate::components::directory::{DirectoryComponent, PAGE_SIZE, attr_number};
 use ak_platform::generated::sys_directory::Group;
-use authentik_client::apis::configuration::Configuration;
-use authentik_client::models;
+use authentik_client::{apis::configuration::Configuration, models};
 use eyre::Result;
+
+use crate::components::directory::{DirectoryComponent, PAGE_SIZE, attr_number};
 
 impl DirectoryComponent {
     pub fn convert_group(&self, raw_group: &models::Group) -> Group {
@@ -16,18 +16,19 @@ impl DirectoryComponent {
                 .into_iter()
                 .map(|u| self.clean_name(&u.username))
                 .collect(),
-            passwd: "x".to_string(),
+            passwd: "x".to_owned(),
         }
     }
 
     pub fn group_gid(&self, g: &models::Group) -> u32 {
-        attr_number(&g.attributes, "gidNumber").unwrap_or((self.nss_gid_offset + g.num_pk) as u32)
+        attr_number(&g.attributes, "gidNumber")
+            .unwrap_or_else(|| (self.nss_gid_offset + g.num_pk).cast_unsigned())
     }
 
     #[tracing::instrument(skip_all)]
     pub async fn fetch_all_groups(&self, api: &Configuration) -> Result<Vec<models::Group>> {
         let mut all = vec![];
-        let mut page = 1;
+        let mut page = 1_i32;
         loop {
             let res = authentik_client::apis::core_api::core_groups_list(
                 api,
@@ -47,10 +48,16 @@ impl DirectoryComponent {
             .await
             .map_err(|e| eyre::eyre!("core_groups_list failed: {e}"))?;
             all.extend(res.results);
-            if res.pagination.next == 0.0 {
+            if res.pagination.next == 0.0_f64 {
                 break;
             }
-            page = res.pagination.next as i32;
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                reason = "the API reports the next page number as a float"
+            )]
+            let next = res.pagination.next as i32;
+            page = next;
         }
         Ok(all)
     }
@@ -61,8 +68,10 @@ mod tests {
     use ak_platform::generated::sys_directory::{
         GetRequest, Group, system_directory_server::SystemDirectory,
     };
-    use authentik_client::apis::configuration::Configuration;
-    use authentik_client::models::{PaginatedGroupList, Pagination};
+    use authentik_client::{
+        apis::configuration::Configuration,
+        models::{PaginatedGroupList, Pagination},
+    };
     use httptest::{Expectation, Server, matchers::*, responders::json_encoded};
     use tonic::Request;
 

@@ -34,8 +34,10 @@ pub(crate) fn parse_unverified(token: &str) -> Result<AuthentikClaims> {
 /// semantics.
 #[cfg(test)]
 pub(crate) mod testutils {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
 
     /// Binds to an ephemeral loopback port, accepts exactly one connection,
     /// ignores whatever request it sends, and writes back a fixed response.
@@ -48,7 +50,8 @@ pub(crate) mod testutils {
                 let mut buf = [0u8; 4096];
                 let _ = socket.read(&mut buf).await;
                 let resp = format!(
-                    "{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    "{status_line}\r\nContent-Type: application/json\r\nContent-Length: \
+                     {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 let _ = socket.write_all(resp.as_bytes()).await;

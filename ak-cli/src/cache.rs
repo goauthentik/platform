@@ -1,3 +1,5 @@
+use std::marker::PhantomData;
+
 use ak_platform::{
     client::user::{AnyService, Client},
     generated::{
@@ -6,11 +8,10 @@ use ak_platform::{
     },
     grpc::assert_response_valid,
 };
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr as _};
 use pbjson_types::Timestamp;
 use serde::{Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
-use std::marker::PhantomData;
+use sha2::{Digest as _, Sha256};
 
 pub trait CacheData {
     fn expiry(&self) -> Timestamp;
@@ -27,7 +28,7 @@ pub struct ClientCache<T: CacheData> {
 
 impl<T> ClientCache<T>
 where
-    T: CacheData + Serialize + DeserializeOwned,
+    T: CacheData + Serialize + DeserializeOwned + Send + Sync,
 {
     pub fn new(
         c: Client<AnyService>,
@@ -51,7 +52,7 @@ where
         }
         vec![
             // v2 to discern the new format which always contains the client_id at the start
-            "v2".to_string(),
+            "v2".to_owned(),
             self.client_id.clone(),
             hex::encode(hasher.finalize()),
         ]

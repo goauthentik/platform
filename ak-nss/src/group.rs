@@ -1,12 +1,15 @@
 use ak_platform::generated::sys_directory::GetRequest;
 use libc::gid_t;
-use libnss::group::{Group, GroupHooks};
-use libnss::interop::Response;
+use libnss::{
+    group::{Group, GroupHooks},
+    interop::Response,
+};
 
-use crate::AuthentikNSS;
-use crate::backend::ErrMap;
-use crate::backend::{DirectoryBridge, GrpcDirectoryBridge};
-use crate::mapping::ak_group_to_group_entry;
+use crate::{
+    AuthentikNSS,
+    backend::{DirectoryBridge, ErrMap as _, GrpcDirectoryBridge},
+    mapping::ak_group_to_group_entry,
+};
 
 impl GroupHooks for AuthentikNSS {
     #[tracing::instrument]
@@ -21,7 +24,7 @@ impl GroupHooks for AuthentikNSS {
 
     #[tracing::instrument(fields(name))]
     fn get_entry_by_name(name: String) -> Response<Group> {
-        get_entry_by_name_with(&GrpcDirectoryBridge, name)
+        get_entry_by_name_with(&GrpcDirectoryBridge, &name)
     }
 }
 
@@ -42,10 +45,10 @@ fn get_entry_by_gid_with(bridge: &impl DirectoryBridge, gid: gid_t) -> Response<
         .to_response(format!("failed to get group by ID '{gid}'"))
 }
 
-fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: String) -> Response<Group> {
+fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: &str) -> Response<Group> {
     bridge
         .get_group(GetRequest {
-            name: Some(name.clone()),
+            name: Some(name.to_owned()),
             id: None,
         })
         .map(ak_group_to_group_entry)
@@ -54,9 +57,12 @@ fn get_entry_by_name_with(bridge: &impl DirectoryBridge, name: String) -> Respon
 
 #[cfg(test)]
 mod tests {
+    use ak_platform::{
+        generated::sys_directory::{Group as AKGroup, User},
+        grpc::{GrpcResult, Status},
+    };
+
     use super::*;
-    use ak_platform::generated::sys_directory::{Group as AKGroup, User};
-    use ak_platform::grpc::{GrpcResult, Status};
 
     struct MockBridge {
         groups: Vec<AKGroup>,
@@ -66,12 +72,15 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             unreachable!()
         }
+
         fn get_user(&self, _req: GetRequest) -> GrpcResult<User> {
             unreachable!()
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             Ok(self.groups.clone())
         }
+
         fn get_group(&self, req: GetRequest) -> GrpcResult<AKGroup> {
             self.groups
                 .iter()
@@ -89,12 +98,15 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             unreachable!()
         }
+
         fn get_user(&self, _: GetRequest) -> GrpcResult<User> {
             unreachable!()
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             Err(Status::unavailable("connect failed").into())
         }
+
         fn get_group(&self, _: GetRequest) -> GrpcResult<AKGroup> {
             Err(Status::unavailable("connect failed").into())
         }
@@ -106,12 +118,15 @@ mod tests {
         fn list_users(&self) -> GrpcResult<Vec<User>> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn get_user(&self, _: GetRequest) -> GrpcResult<User> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn list_groups(&self) -> GrpcResult<Vec<AKGroup>> {
             Err(Status::not_found("no such entry").into())
         }
+
         fn get_group(&self, _: GetRequest) -> GrpcResult<AKGroup> {
             Err(Status::not_found("no such entry").into())
         }
@@ -174,7 +189,7 @@ mod tests {
         let bridge = MockBridge {
             groups: vec![admins()],
         };
-        match get_entry_by_name_with(&bridge, "admins".to_owned()) {
+        match get_entry_by_name_with(&bridge, "admins") {
             Response::Success(g) => assert_eq!(g.gid, 200),
             _ => panic!("expected Response::Success"),
         }
@@ -183,7 +198,7 @@ mod tests {
     #[test]
     fn get_entry_by_name_unavail_on_error() {
         assert!(matches!(
-            get_entry_by_name_with(&UnavailBridge, "admins".to_owned()),
+            get_entry_by_name_with(&UnavailBridge, "admins"),
             Response::Unavail
         ));
     }
@@ -211,11 +226,11 @@ mod tests {
             groups: vec![admins()],
         };
         assert!(matches!(
-            get_entry_by_name_with(&bridge, "nosuchgroup".to_owned()),
+            get_entry_by_name_with(&bridge, "nosuchgroup"),
             Response::NotFound
         ));
         assert!(matches!(
-            get_entry_by_name_with(&NotFoundBridge, "nosuchgroup".to_owned()),
+            get_entry_by_name_with(&NotFoundBridge, "nosuchgroup"),
             Response::NotFound
         ));
     }

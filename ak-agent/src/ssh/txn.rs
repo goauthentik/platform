@@ -1,20 +1,23 @@
-use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use ak_platform::{
-    http::ReqwestResponseError, net::server::creds::ProcCredentials, string::PlatformString,
+    http::ReqwestResponseError as _, net::server::creds::ProcCredentials, string::PlatformString,
 };
 use ak_platform_authz::{AuthorizeAction, Operation};
 use authentik_client::apis::endpoints_api::endpoints_agents_connectors_auth_fed_create;
-use eyre::{OptionExt as _, Result, WrapErr, bail};
+use eyre::{OptionExt as _, Result, WrapErr as _, bail};
 use serde::Deserialize;
 use ssh_agent_lib::agent::Session;
 use ssh_key::{Certificate, PrivateKey, public::KeyData};
 use uuid::Uuid;
 
-use crate::Agent;
-use crate::ssh::passthrough::is_passthrough_host;
-use crate::ssh::txn_keys::generate_cert;
+use crate::{
+    Agent,
+    ssh::{passthrough::is_passthrough_host, txn_keys::generate_cert},
+};
 
 pub struct SSHAgentTransaction {
     pub agent: Arc<Agent>,
@@ -42,28 +45,24 @@ impl SSHAgentTransaction {
     }
 
     pub(crate) async fn ensure_cert(&mut self) -> Option<Arc<Certificate>> {
-        if let Some(ref c) = self.cert {
+        if let Some(c) = &self.cert {
             return Some(Arc::clone(c));
         }
 
-        let host_key = match &self.host_key {
-            Some(k) => k.clone(),
-            None => {
-                tracing::debug!("ssh-agent: ensure_cert: no host key set yet");
-                return None;
-            }
+        let host_key = if let Some(k) = &self.host_key {
+            k.clone()
+        } else {
+            tracing::debug!("ssh-agent: ensure_cert: no host key set yet");
+            return None;
         };
 
         let profile = self.profile().await;
-        let token_mgr = match self.agent.gtm.for_profile(profile.clone()).await {
-            Some(m) => m,
-            None => {
-                tracing::warn!(
-                    profile = profile,
-                    "ssh-agent: ensure_cert: profile not found"
-                );
-                return None;
-            }
+        let Some(token_mgr) = self.agent.gtm.for_profile(profile.clone()).await else {
+            tracing::warn!(
+                profile = profile,
+                "ssh-agent: ensure_cert: profile not found"
+            );
+            return None;
         };
 
         let root_token = match token_mgr.token().await {
@@ -84,7 +83,8 @@ impl SSHAgentTransaction {
                     Ok(username) => username,
                     Err(userinfo_error) => {
                         tracing::warn!(
-                            "ssh-agent: ensure_cert: failed to get username from userinfo: {userinfo_error:?}"
+                            "ssh-agent: ensure_cert: failed to get username from userinfo: \
+                             {userinfo_error:?}"
                         );
                         return None;
                     }
@@ -102,9 +102,8 @@ impl SSHAgentTransaction {
 
         let now_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let valid_before = now_secs.saturating_add(expires_in as u64);
+            .map_or(0, |d| d.as_secs());
+        let valid_before = now_secs.saturating_add(u64::try_from(expires_in).unwrap_or(0));
 
         let cert = match generate_cert(
             &self.priv_key,
@@ -196,22 +195,22 @@ impl SSHAgentTransaction {
         let host_key_str = pk
             .to_openssh()
             .wrap_err("failed to serialize host public key")?;
-        let host_key_trimmed = host_key_str.trim().to_string();
+        let host_key_trimmed = host_key_str.trim().to_owned();
 
         self.authorize(&host_key_trimmed).await?;
 
-        let device_name = format!("localhost {}", host_key_trimmed);
+        let device_name = format!("localhost {host_key_trimmed}");
         let api_config = profile.api_config()?;
 
         let dt = endpoints_agents_connectors_auth_fed_create(&api_config, &device_name)
             .await
             .map_err(|e| eyre::eyre!("{e}"))?;
 
-        Ok((dt.token, dt.expires_in.unwrap_or(0) as i64))
+        Ok((dt.token, i64::from(dt.expires_in.unwrap_or_default())))
     }
 
     async fn authorize(&self, host_key_str: &str) -> Result<()> {
-        let hk1 = host_key_str.to_string();
+        let hk1 = host_key_str.to_owned();
 
         let settings = self.agent.settings().await;
         let account = self.agent.prompt_account(&self.profile().await).await;

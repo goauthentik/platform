@@ -1,20 +1,22 @@
-use core_foundation::array::CFArray;
-use core_foundation::base::TCFType;
-use core_foundation::boolean::CFBoolean;
-use core_foundation::dictionary::CFDictionary;
-use core_foundation::number::CFNumber;
-use core_foundation::propertylist::CFPropertyList;
-use core_foundation::string::{CFString, CFStringRef};
+use core_foundation::{
+    array::CFArray, base::TCFType as _, boolean::CFBoolean, dictionary::CFDictionary,
+    number::CFNumber, propertylist::CFPropertyList, string::CFString,
+};
 use core_foundation_sys::preferences::{CFPreferencesAppValueIsForced, CFPreferencesCopyAppValue};
 use eyre::Result;
 use serde_json::{Map, Number, Value};
 
 /// Only forced values come from a configuration profile; anything else the user can set.
-pub fn read(domain: &str, fields: &[&str]) -> Result<Option<Value>> {
+pub(crate) fn read(domain: &str, fields: &[&str]) -> Result<Option<Value>> {
     read_values(domain, fields, true)
 }
 
 /// Without `forced_only`, also returns values from `defaults write`, for tests.
+#[expect(unsafe_code, reason = "CFPreferences FFI")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "keeps `read`'s signature in line with the other platforms"
+)]
 fn read_values(domain: &str, fields: &[&str], forced_only: bool) -> Result<Option<Value>> {
     let domain = CFString::new(domain);
     let mut map = Map::new();
@@ -45,6 +47,10 @@ fn read_values(domain: &str, fields: &[&str], forced_only: bool) -> Result<Optio
 }
 
 /// Dates and data have no JSON equivalent and are dropped.
+#[expect(
+    unsafe_code,
+    reason = "wrapping CF references retained by their container"
+)]
 fn to_json(p: &CFPropertyList) -> Option<Value> {
     if let Some(b) = p.downcast::<CFBoolean>() {
         return Some(Value::Bool(b.into()));
@@ -77,7 +83,7 @@ fn to_json(p: &CFPropertyList) -> Option<Value> {
                 // the dictionary.
                 let (k, v) = unsafe {
                     (
-                        CFString::wrap_under_get_rule(k as CFStringRef),
+                        CFString::wrap_under_get_rule(k.cast()),
                         CFPropertyList::wrap_under_get_rule(v),
                     )
                 };
@@ -98,8 +104,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::tests::{Policy, expected};
-    use crate::{Lenient, struct_fields};
+    use crate::{
+        Lenient, struct_fields,
+        tests::{Policy, expected},
+    };
 
     /// Deleted again on drop.
     struct TestDomain(String);

@@ -1,5 +1,4 @@
-use eyre::{Result, WrapErr};
-
+use eyre::{Result, WrapErr as _};
 use serde_json::{Value, to_value};
 
 use crate::{
@@ -8,7 +7,7 @@ use crate::{
 };
 
 impl PathHandler {
-    pub async fn handle_list_profiles(&self, msg: Message) -> Result<Response> {
+    pub(crate) async fn handle_list_profiles(&self, msg: Message) -> Result<Response> {
         let uc = self
             .user_client
             .as_ref()
@@ -20,7 +19,7 @@ impl PathHandler {
             .await
             .wrap_err("failed to list profiles")?
             .into_inner();
-        let mut res = Response::in_response_to(msg);
+        let mut res = Response::in_response_to(&msg);
         let c = profiles
             .profiles
             .iter()

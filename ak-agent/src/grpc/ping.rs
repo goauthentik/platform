@@ -30,16 +30,16 @@ impl AgentGRPCServer {
 impl Ping for AgentGRPCServer {
     async fn ping(&self, _request: Request<()>) -> Result<Response<PingResponse>, Status> {
         let mut res = PingResponse {
-            component: "agent".to_string(),
+            component: "agent".to_owned(),
             version: full_version(),
-            server_version: "".to_string(),
+            server_version: String::new(),
         };
         match self.server_version().await {
             Ok(v) => res.server_version = v.version_current,
             Err(e) => {
                 tracing::warn!("Failed to get server version: {e:?}");
             }
-        };
+        }
         Ok(Response::new(res))
     }
 

@@ -19,7 +19,8 @@ pub fn set_static_serial(serial: Option<String>) {
 }
 
 pub(crate) fn static_serial() -> Option<String> {
-    STATIC_SERIAL.read().ok().and_then(|guard| guard.clone())
+    let guard = STATIC_SERIAL.read().ok()?;
+    guard.clone()
 }
 
 #[derive(Deserialize)]
@@ -56,7 +57,7 @@ fn native_serial(row: &SystemInfoRow) -> Result<String> {
             use std::fs;
 
             let contents = fs::read_to_string("/etc/machine-id")?;
-            return Ok(contents.trim().to_string());
+            return Ok(contents.trim().to_owned());
         }
     }
 
@@ -73,8 +74,10 @@ fn native_serial(row: &SystemInfoRow) -> Result<String> {
 
 #[cfg(target_os = "windows")]
 fn machine_guid() -> Result<String> {
-    use winreg::RegKey;
-    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY};
+    use winreg::{
+        RegKey,
+        enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY},
+    };
 
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     // KEY_WOW64_64KEY so a 32-bit build isn't redirected into Wow6432Node,
@@ -84,7 +87,7 @@ fn machine_guid() -> Result<String> {
         KEY_READ | KEY_WOW64_64KEY,
     )?;
     let guid: String = key.get_value("MachineGuid")?;
-    non_empty(guid.trim().to_string()).ok_or_else(|| eyre::eyre!("MachineGuid missing or empty"))
+    non_empty(guid.trim().to_owned()).ok_or_else(|| eyre::eyre!("MachineGuid missing or empty"))
 }
 
 pub fn gather() -> Result<HardwareRequest> {

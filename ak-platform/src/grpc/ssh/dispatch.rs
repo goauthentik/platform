@@ -1,9 +1,13 @@
 use ssh_agent_lib::proto::Extension;
 use tonic::Code;
 
-use crate::grpc::method_caller::MethodCaller;
-use crate::grpc::ssh::SSH_EXT_AUTHENTIK_AGENT_TUNNEL;
-use crate::grpc::ssh::ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse};
+use crate::grpc::{
+    method_caller::MethodCaller,
+    ssh::{
+        SSH_EXT_AUTHENTIK_AGENT_TUNNEL,
+        ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse},
+    },
+};
 
 /// The agent side of the tunnel: decode a request, run it against `caller`, and encode
 /// what came back — a response payload, or the gRPC status that replaced it.
@@ -14,9 +18,9 @@ use crate::grpc::ssh::ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnel
 pub async fn dispatch_tunnel_request(caller: &mut MethodCaller, raw: &[u8]) -> Extension {
     let Some(req) = ExtAuthentikAgentTunnelData::deserialize(raw) else {
         tracing::warn!("agent-tunnel: failed to decode request");
-        return tunnel_response(ExtAuthentikAgentTunnelResponse::error(
+        return tunnel_response(&ExtAuthentikAgentTunnelResponse::error(
             String::new(),
-            Code::Internal as i32,
+            i32::from(Code::Internal),
             "failed to decode tunnel request",
         ));
     };
@@ -33,14 +37,18 @@ pub async fn dispatch_tunnel_request(caller: &mut MethodCaller, raw: &[u8]) -> E
         },
         Err(e) => {
             tracing::warn!(method = method.as_str(), "agent-tunnel: call failed: {e:?}");
-            ExtAuthentikAgentTunnelResponse::error(method, Code::Internal as i32, format!("{e}"))
+            ExtAuthentikAgentTunnelResponse::error(
+                method,
+                i32::from(Code::Internal),
+                format!("{e}"),
+            )
         }
     };
 
-    tunnel_response(res)
+    tunnel_response(&res)
 }
 
-fn tunnel_response(res: ExtAuthentikAgentTunnelResponse) -> Extension {
+fn tunnel_response(res: &ExtAuthentikAgentTunnelResponse) -> Extension {
     Extension {
         name: SSH_EXT_AUTHENTIK_AGENT_TUNNEL.into(),
         details: res.serialize().into(),

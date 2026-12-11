@@ -1,22 +1,23 @@
 use std::time::Duration;
 
-use crate::components::SysdContext;
-use crate::util::to_status;
-use ak_platform::generated::agent_auth::AuthorizeRequest;
-use ak_platform::generated::agent_auth::agent_auth_client::AgentAuthClient;
-use ak_platform::generated::sys_auth::{
-    InteractiveAuthResult, SystemAuthorizeRequest, SystemAuthorizeResponse,
+use ak_platform::{
+    generated::{
+        agent_auth::{AuthorizeRequest, agent_auth_client::AgentAuthClient},
+        sys_auth::{InteractiveAuthResult, SystemAuthorizeRequest, SystemAuthorizeResponse},
+    },
+    grpc::ssh::{SSH_AUTHORIZE_SIG_NAMESPACE, SSHTunnel},
+    net::server::creds::ProcCredentials,
 };
-use ak_platform::grpc::ssh::{SSH_AUTHORIZE_SIG_NAMESPACE, SSHTunnel};
-use ak_platform::net::server::creds::ProcCredentials;
-use rand::Rng;
+use rand::Rng as _;
 use ssh_key::{PublicKey, SshSig};
 use tonic::{Code, Status};
+
+use crate::{components::SysdContext, util::to_status};
 
 /// How long the user has to answer the prompt on their machine.
 const TUNNEL_TIMEOUT: Duration = Duration::from_secs(120);
 
-pub async fn authorize(
+pub(super) async fn authorize(
     ctx: &SysdContext,
     caller: Option<ProcCredentials>,
     req: SystemAuthorizeRequest,
@@ -65,9 +66,9 @@ pub async fn authorize(
     Ok(SystemAuthorizeResponse {
         response: None,
         code: if approved {
-            InteractiveAuthResult::PamSuccess as i32
+            i32::from(InteractiveAuthResult::PamSuccess)
         } else {
-            InteractiveAuthResult::PamPermDenied as i32
+            i32::from(InteractiveAuthResult::PamPermDenied)
         },
     })
 }
@@ -99,7 +100,7 @@ pub(crate) async fn authorize_via_tunnel(
     key: &PublicKey,
     mut authz_req: AuthorizeRequest,
 ) -> Result<bool, Status> {
-    let mut nonce = vec![0u8; 32];
+    let mut nonce = vec![0_u8; 32];
     rand::rng().fill_bytes(&mut nonce);
     authz_req.nonce = nonce;
     let payload = authz_req.sig_payload();
@@ -143,23 +144,28 @@ pub(crate) async fn authorize_via_tunnel(
 // The tunnel path is only taken on Linux, and these tests need unix sockets.
 #[cfg(all(test, unix))]
 mod tests {
-    use std::error::Error;
-    use std::sync::{Arc, Mutex};
+    use std::{
+        error::Error,
+        sync::{Arc, Mutex},
+    };
 
-    use ak_platform::generated::agent::ResponseHeader;
-    use ak_platform::generated::agent_auth::{
-        AuthorizeContext, AuthorizeRequest, AuthorizeResponse,
+    use ak_platform::{
+        generated::{
+            agent::ResponseHeader,
+            agent_auth::{AuthorizeContext, AuthorizeRequest, AuthorizeResponse},
+        },
+        grpc::ssh::{
+            SSH_AUTHORIZE_SIG_NAMESPACE, SSH_EXT_AUTHENTIK_AGENT_TUNNEL,
+            ext::{ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse},
+        },
     };
-    use ak_platform::grpc::ssh::ext::{
-        ExtAuthentikAgentTunnelData, ExtAuthentikAgentTunnelResponse,
-    };
-    use ak_platform::grpc::ssh::{SSH_AUTHORIZE_SIG_NAMESPACE, SSH_EXT_AUTHENTIK_AGENT_TUNNEL};
     use prost::Message;
-    use ssh_agent_lib::agent::{Session, listen};
-    use ssh_agent_lib::error::AgentError;
-    use ssh_agent_lib::proto::{Extension, Unparsed};
-    use ssh_key::rand_core::OsRng;
-    use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
+    use ssh_agent_lib::{
+        agent::{Session, listen},
+        error::AgentError,
+        proto::{Extension, Unparsed},
+    };
+    use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey, rand_core::OsRng};
     use tonic::Code;
 
     use super::authorize_via_tunnel;

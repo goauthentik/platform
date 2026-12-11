@@ -1,6 +1,5 @@
 use std::fmt::Debug;
 
-use crate::grpc::AgentGRPCServer;
 use ak_platform::generated::{
     agent::ResponseHeader,
     agent_cache::{
@@ -12,6 +11,8 @@ use ak_platform_keyring::cache::{Cache, CacheData, CacheError};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tonic::{Request, Response, Status};
+
+use crate::grpc::AgentGRPCServer;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AgentCacheEntry {
@@ -41,27 +42,18 @@ impl AgentCache for AgentGRPCServer {
         request: Request<CacheGetRequest>,
     ) -> Result<Response<CacheGetResponse>, Status> {
         let b = request.into_inner();
-        let header = match b.header {
-            Some(h) => h,
-            None => return Err(Status::invalid_argument("missing header")),
+        let Some(header) = b.header else {
+            return Err(Status::invalid_argument("missing header"));
         };
         let cache: Cache<AgentCacheEntry> = Cache::new(header.profile, b.keys);
         let res = match cache.get().await {
             Ok(r) => r,
-            Err(CacheError::NotFound()) => {
+            Err(CacheError::NotFound() | CacheError::Expired()) => {
                 return Ok(Response::new(CacheGetResponse {
                     header: Some(ResponseHeader { successful: false }),
                     status: CacheStatus::NotFound.into(),
                     expiry: None,
-                    value: "".to_string(),
-                }));
-            }
-            Err(CacheError::Expired()) => {
-                return Ok(Response::new(CacheGetResponse {
-                    header: Some(ResponseHeader { successful: false }),
-                    status: CacheStatus::NotFound.into(),
-                    expiry: None,
-                    value: "".to_string(),
+                    value: String::new(),
                 }));
             }
             Err(CacheError::Other(e)) => {
@@ -81,9 +73,8 @@ impl AgentCache for AgentGRPCServer {
         request: Request<CacheSetRequest>,
     ) -> Result<Response<CacheSetResponse>, Status> {
         let b = request.into_inner();
-        let header = match b.header {
-            Some(h) => h,
-            None => return Err(Status::invalid_argument("missing header")),
+        let Some(header) = b.header else {
+            return Err(Status::invalid_argument("missing header"));
         };
         let cache: Cache<AgentCacheEntry> = Cache::new(header.profile, b.keys);
         match cache
@@ -109,17 +100,19 @@ impl AgentCache for AgentGRPCServer {
 mod tests {
     use std::sync::Arc;
 
-    use ak_platform::generated::agent::RequestHeader;
-    use ak_platform::storage::cfgmgr::testutils::test_config_manager;
+    use ak_platform::{
+        events::EventBus, generated::agent::RequestHeader,
+        storage::cfgmgr::testutils::test_config_manager,
+    };
     use ak_platform_keyring::cache::EXPIRY_MARGIN;
     use chrono::TimeDelta;
 
     use super::*;
-    use crate::Agent;
-    use crate::config::ConfigV1;
-    use crate::token::global::GlobalTokenManager;
-    use crate::token::testutils::gtm_test_lock;
-    use ak_platform::events::EventBus;
+    use crate::{
+        Agent,
+        config::ConfigV1,
+        token::{global::GlobalTokenManager, testutils::gtm_test_lock},
+    };
 
     fn header() -> Option<RequestHeader> {
         Some(RequestHeader {
@@ -165,9 +158,7 @@ mod tests {
             cfg,
             gtm: Arc::new(gtm),
             bus: EventBus::new(),
-        }))
-        .await
-        .unwrap();
+        }));
 
         let exp = Utc::now() + TimeDelta::hours(1);
         let res = set_then_get(&server, "valid", exp).await;

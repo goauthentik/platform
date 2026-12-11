@@ -2,7 +2,9 @@ use proc_macro::TokenStream;
 use quote::quote;
 use syn::{ItemFn, LitStr, parse_macro_input};
 
-/// Like `#[tokio::main]`, but also initializes Sentry (via `ak_meta::sentry_init`)
+/// Like `#[tokio::main]`, but also initializes Sentry.
+///
+/// Sentry is initialized (via `ak_meta::sentry_init`)
 /// before the multi-threaded tokio runtime is built, so the runtime setup and the
 /// annotated function body both run under Sentry's error/panic capture.
 ///

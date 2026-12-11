@@ -23,6 +23,11 @@ struct AuthenticationView: View {
             onDeny: onDeny,
             onUsePassword: onUsePassword,
         )
+        // The card's shadow is drawn by SwiftUI inside the (borderless, clear) window;
+        // without room around the card it is clipped at the window's rectangle, which
+        // shows as faint square edges over white backgrounds. Extra room at the bottom
+        // for the shadow's downward offset. Transparent pixels don't take clicks.
+        .padding(EdgeInsets(top: 32, leading: 40, bottom: 56, trailing: 40))
     }
 }
 

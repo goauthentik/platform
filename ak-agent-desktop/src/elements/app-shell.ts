@@ -20,18 +20,24 @@ import {
 
 import { SessionUser } from "@goauthentik/api";
 
+import aiAgentIcon from "@carbon/icons/svg/32/ai-agent.svg?raw";
+import keyIcon from "@carbon/icons/svg/32/password.svg?raw";
+import securityIcon from "@carbon/icons/svg/32/security.svg?raw";
+import settingsIcon from "@carbon/icons/svg/32/settings.svg?raw";
+import userIcon from "@carbon/icons/svg/32/user--avatar.svg?raw";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { unsafeHTML } from "lit/directives/unsafe-html.js";
 
 const PAGES = [
-    ["authorizations", "Authorizations"],
-    ["profiles", "Profiles"],
-    ["ssh", "SSH Agent"],
-    ["mcp", "MCP Server"],
-    ["settings", "Settings"],
+    ["authorizations", "Authorizations", securityIcon],
+    ["profiles", "Profiles", userIcon],
+    ["ssh", "SSH Agent", keyIcon],
+    ["mcp", "MCP", aiAgentIcon],
+    ["settings", "Settings", settingsIcon],
 ] as const;
 
 type Page = (typeof PAGES)[number][0];
@@ -46,27 +52,29 @@ export class AppShell extends LitElement {
             overflow: hidden;
             background: var(--ak-global--color--surface--muted);
         }
+        .dev-banner,
+        .reauth-banner {
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            gap: var(--ak-global--spacer--sm);
+            min-height: 2.5rem;
+            padding: 0 var(--ak-global--spacer--md);
+            font-size: var(--ak-global--font-size--xs);
+            border-bottom: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
+        }
         .dev-banner {
-            padding: var(--ak-global--spacer--xs) var(--ak-global--spacer--md);
             background: color-mix(
                 in oklch,
                 var(--ak-global--color--warning--deep) 15%,
                 transparent
             );
             color: var(--ak-global--color--warning--deep);
-            font-size: var(--ak-global--font-size--xs);
-            border-bottom: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
         }
         .reauth-banner {
-            display: flex;
-            align-items: center;
             justify-content: space-between;
-            gap: var(--ak-global--spacer--sm);
-            padding: var(--ak-global--spacer--xs) var(--ak-global--spacer--md);
             background: color-mix(in oklch, var(--ak-global--color--danger) 15%, transparent);
             color: var(--ak-global--color--danger);
-            font-size: var(--ak-global--font-size--xs);
-            border-bottom: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
         }
         .body {
             flex: 1;
@@ -74,40 +82,50 @@ export class AppShell extends LitElement {
             min-height: 0;
         }
         nav {
-            width: 190px;
+            width: 14.5rem;
             flex-shrink: 0;
-            padding: 12px 8px;
+            padding: var(--ak-global--spacer--md) var(--ak-global--spacer--sm);
             display: flex;
             flex-direction: column;
-            gap: 2px;
+            gap: var(--ak-global--spacer--xs);
             background: var(--ak-global--color--surface);
-            border-right: 1px solid var(--ak-global--color--border);
-        }
-        nav button {
-            font: inherit;
-            border: none;
-            border-radius: var(--ak-global--radius--sm);
-            padding: 6px 12px;
-            text-align: left;
-            font-size: var(--ak-global--font-size--sm);
-            cursor: pointer;
-            background: transparent;
-            color: var(--ak-global--color--ink);
+            border-right: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
         }
         nav button {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: var(--ak-global--spacer--xs);
+            gap: var(--ak-global--spacer--sm);
+            height: 2.5rem;
+            padding: 0 var(--ak-global--spacer--sm);
+            border: none;
+            border-radius: var(--ak-global--radius--sm);
+            font: inherit;
+            font-size: var(--ak-global--font-size--sm);
+            text-align: left;
+            cursor: pointer;
+            background: transparent;
+            color: var(--ak-global--color--ink--muted);
+        }
+        nav button svg {
+            width: var(--ak-global--icon--font-size--md);
+            height: var(--ak-global--icon--font-size--md);
+            flex-shrink: 0;
+            fill: currentColor;
+        }
+        nav button .label {
+            flex: 1;
         }
         nav button:hover {
             background: var(--ak-global--color--surface--muted);
+            color: var(--ak-global--color--ink);
         }
         nav button[aria-current="page"] {
             background: var(--ak-global--color--surface--muted);
+            color: var(--ak-global--color--ink);
+            font-weight: var(--ak-global--font-weight--semi-bold);
+        }
+        nav button[aria-current="page"] svg {
             color: var(--ak-global--color--active);
-            box-shadow: inset 3px 0 0 var(--ak-global--color--active);
-            font-weight: 600;
         }
         .content {
             flex: 1;
@@ -210,7 +228,6 @@ export class AppShell extends LitElement {
             case "authorizations":
                 return html`<ak-authorizations
                     .profile=${this.profiles?.find((p) => p.name === this.activeProfile)}
-                    .user=${this.user}
                 ></ak-authorizations>`;
         }
     }
@@ -218,10 +235,8 @@ export class AppShell extends LitElement {
     render() {
         return html`
             <ak-platform-header
-                .avatar=${
-                    this.user?.user.avatar ||
-                    this.profiles?.find((p) => p.name === this.activeProfile)?.avatar
-                }
+                .profile=${this.profiles?.find((p) => p.name === this.activeProfile)}
+                .user=${this.user}
                 @mousedown=${(ev: MouseEvent) => {
                     const appWindow = getCurrentWindow();
 
@@ -262,12 +277,13 @@ export class AppShell extends LitElement {
             >
                 <nav>
                     ${PAGES.map(
-                        ([page, label]) => html`
+                        ([page, label, pageIcon]) => html`
                             <button
                                 aria-current=${this.page === page ? "page" : "false"}
                                 @click=${() => (this.page = page)}
                             >
-                                ${label}
+                                ${unsafeHTML(pageIcon)}
+                                <span class="label">${label}</span>
                                 ${
                                     page === "ssh"
                                         ? html`<ak-ssh-status-badge

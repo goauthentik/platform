@@ -14,7 +14,8 @@
         "tauri": "tauri"
     },
     "dependencies": {
-        "@goauthentik/api": "^2026.8.7",
+        "@carbon/icons": "~11.92.0",
+        "@goauthentik/api": "^2026.11.0",
         "@goauthentik/brand-assets": "^2.0.0",
         "@goauthentik/fonts": "^2.2.0",
         "@goauthentik/oxfmt-config": "^9.1.0",

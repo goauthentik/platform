@@ -1,6 +1,6 @@
 //! A minimal RFC 8628 OAuth 2.0 Device Authorization Grant client.
 //!
-//! Hand-rolled rather than pulled from a third-party crate because DPoP
+//! Hand-rolled rather than pulled from a third-party crate because `DPoP`
 //! (RFC 9449) needs to inject a `dpop_jkt` form parameter into the initial
 //! device-authorization request and a freshly-signed `DPoP` header into every
 //! token poll — neither of which a generic device-flow crate exposes a hook
@@ -12,7 +12,10 @@ use eyre::{Result, bail, eyre};
 use serde::Deserialize;
 use url::Url;
 
-use crate::dpop::{DpopKeyPair, build_proof};
+use crate::{
+    dpop::{DpopKeyPair, build_proof},
+    http::error_message,
+};
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const SLOW_DOWN_INCREMENT: Duration = Duration::from_secs(5);
@@ -20,7 +23,7 @@ const SLOW_DOWN_INCREMENT: Duration = Duration::from_secs(5);
 /// The result of a successful device authorization request (RFC 8628 section 3.2).
 pub struct DeviceAuthorization {
     /// Never shown to the user; used to poll the token endpoint and, when
-    /// DPoP is enabled, as the input to the proof's `c_s256` claim.
+    /// `DPoP` is enabled, as the input to the proof's `c_s256` claim.
     pub device_code: String,
     pub user_code: String,
     pub verification_uri: Url,
@@ -74,11 +77,13 @@ pub async fn request_device_authorization(
         .await?;
 
     if !res.status().is_success() {
+        let headers = res.headers().clone();
         let body = res.text().await.unwrap_or_default();
+        let message = error_message(&headers, &body);
         if let Ok(err) = serde_json::from_str::<TokenErrorResponse>(&body) {
-            return Err(OAuthError(err.error).into());
+            return Err(OAuthError(err.error, message).into());
         }
-        bail!("device authorization request failed: {body}");
+        bail!("device authorization request failed: {message}");
     }
 
     let parsed: DeviceAuthorizationResponse = res.json().await?;
@@ -92,23 +97,24 @@ pub async fn request_device_authorization(
             .transpose()?,
         interval: parsed
             .interval
-            .map(Duration::from_secs)
-            .unwrap_or(DEFAULT_POLL_INTERVAL),
+            .map_or(DEFAULT_POLL_INTERVAL, Duration::from_secs),
         expires_at: Instant::now() + Duration::from_secs(parsed.expires_in),
     })
 }
 
 /// An OAuth error code (RFC 6749 section 5.2) returned by the server, so
-/// callers can react to specific codes via `Report::downcast_ref`.
+/// callers can react to specific codes via `Report::downcast_ref`. The second
+/// field is the message shown to users (see [`error_message`]).
 #[derive(Debug)]
-pub struct OAuthError(pub String);
+pub struct OAuthError(pub String, String);
 
 impl std::fmt::Display for OAuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "device authorization request failed: {}", self.0)
+        write!(f, "device authorization request failed: {}", self.1)
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl std::error::Error for OAuthError {}
 
 /// The token response of a completed device authorization grant.
@@ -175,6 +181,7 @@ pub async fn poll_for_device_token(
 
         let res = req.body(body).send().await?;
         let status = res.status();
+        let headers = res.headers().clone();
         let text = res.text().await?;
 
         if status.is_success() {
@@ -188,28 +195,35 @@ pub async fn poll_for_device_token(
             });
         }
 
-        let error: TokenErrorResponse = serde_json::from_str(&text)
-            .map_err(|_| eyre!("device token poll failed with status {status}: {text}"))?;
+        let error: TokenErrorResponse = serde_json::from_str(&text).map_err(|_| {
+            eyre!(
+                "device token poll failed with status {status}: {}",
+                error_message(&headers, &text)
+            )
+        })?;
 
         match error.error.as_str() {
-            "authorization_pending" => continue,
-            "slow_down" => {
-                interval += SLOW_DOWN_INCREMENT;
-                continue;
-            }
+            "authorization_pending" => {}
+            "slow_down" => interval += SLOW_DOWN_INCREMENT,
             "access_denied" => bail!("authorization was denied"),
             "expired_token" => bail!("device code expired before authorization was completed"),
-            other => bail!("device token poll failed: {other}"),
+            _ => bail!(
+                "device token poll failed: {}",
+                error_message(&headers, &text)
+            ),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    use super::*;
 
     fn test_auth(interval: Duration) -> Result<DeviceAuthorization> {
         Ok(DeviceAuthorization {
@@ -306,6 +320,34 @@ mod tests {
 
         assert_eq!(result.access_token, "at123");
         assert_eq!(result.refresh_token.as_deref(), Some("rt123"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn poll_error_includes_description_and_request_id() -> Result<()> {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/token/"))
+            .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+                "error": "invalid_dpop_proof",
+                "error_description": "DPoP proof iat outside acceptable clock skew",
+                "request_id": "abc123"
+            })))
+            .mount(&server)
+            .await;
+
+        let url = Url::parse(&format!("{}/token/", server.uri()))?;
+        let auth = test_auth(Duration::from_millis(10))?;
+        let err = poll_for_device_token(&url, "client-id", &auth, None, "test-agent")
+            .await
+            .err()
+            .ok_or_else(|| eyre!("expected error"))?;
+
+        assert_eq!(
+            err.to_string(),
+            "device token poll failed: invalid_dpop_proof: DPoP proof iat outside acceptable \
+             clock skew (request ID abc123: give this to your authentik administrator)"
+        );
         Ok(())
     }
 

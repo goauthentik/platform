@@ -1,16 +1,24 @@
-use crate::state::StateStore;
+use std::{
+    str::FromStr as _,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
 use ak_meta::user_agent;
 use ak_platform::generated::sys_ctrl::Domain;
-use ak_platform_keyring::KeyringStore;
-use authentik_client::apis::configuration::Configuration;
-use authentik_client::models::{AgentConfig, CurrentBrand, EnrollRequest};
-use eyre::{Context, Result, bail, eyre};
+use ak_platform_keyring::KeyringStore as _;
+use authentik_client::{
+    apis::configuration::Configuration,
+    models::{AgentConfig, CurrentBrand, EnrollRequest},
+};
+use eyre::{Context as _, Result, bail, eyre};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use std::str::FromStr;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
+
+use crate::state::StateStore;
 
 /// Domain tokens are stored in the keyring under this service name, scoped
 /// per-domain via the `user` field (the domain name).
@@ -63,6 +71,7 @@ impl From<&LoadedDomain> for Domain {
     }
 }
 
+#[derive(Clone, Copy)]
 enum TokenFormat {
     Bearer,
     BearerAgent,
@@ -74,8 +83,8 @@ fn build_api_client(
     format: TokenFormat,
 ) -> Result<Configuration> {
     let header_value = match format {
-        TokenFormat::Bearer => format!("Bearer {}", token,),
-        TokenFormat::BearerAgent => format!("Bearer+agent {}", token,),
+        TokenFormat::Bearer => format!("Bearer {token}"),
+        TokenFormat::BearerAgent => format!("Bearer+agent {token}"),
     };
     Ok(Configuration {
         base_path: format!("{}/api/v3", authentik_url.trim_end_matches('/')),
@@ -140,7 +149,7 @@ impl DomainManager {
         let mut loaded = Vec::new();
 
         if !self.domain_dir.is_empty() {
-            std::fs::create_dir_all(&self.domain_dir).ok();
+            let _ = std::fs::create_dir_all(&self.domain_dir);
             let entries = std::fs::read_dir(&self.domain_dir)
                 .map_err(|e| eyre!("failed to read domain_dir {}: {e}", self.domain_dir))?;
             for entry in entries.flatten() {
@@ -309,9 +318,9 @@ impl DomainManager {
         let mut refresh_interval: Option<u64> = None;
         for d in self.domains().await {
             if let Some(remote) = d.remote.read().await.as_ref()
-                && remote.refresh_interval > 0
+                && let Ok(secs) = u64::try_from(remote.refresh_interval)
+                && secs > 0
             {
-                let secs = remote.refresh_interval as u64;
                 refresh_interval = Some(refresh_interval.map_or(secs, |m| m.min(secs)));
             }
         }
@@ -359,7 +368,7 @@ impl DomainManager {
             )
             .await
         {
-            Ok(_) => on_disk.fallback_token = String::new(),
+            Ok(()) => on_disk.fallback_token = String::new(),
             Err(e) => {
                 on_disk.fallback_token = cfg.token.clone();
                 tracing::warn!(
@@ -540,7 +549,7 @@ impl DomainManager {
         // expired registration token) doesn't leave the device with no domain.
         let mut cfg = self
             .enroll(
-                MANAGED_DOMAIN_NAME.to_string(),
+                MANAGED_DOMAIN_NAME.to_owned(),
                 managed.url,
                 managed.registration_token,
             )
@@ -560,17 +569,18 @@ impl DomainManager {
 }
 
 #[cfg(any(test, debug_assertions))]
-#[allow(clippy::unwrap_used)]
+#[expect(clippy::unwrap_used, reason = "test helpers")]
 pub mod testutils {
     use std::sync::Arc;
 
-    use crate::{cfg::domain::DomainManager, state::StateStore};
     use tempfile::TempDir;
+
+    use crate::{cfg::domain::DomainManager, state::StateStore};
 
     pub async fn test_manager(state: Arc<StateStore>) -> Arc<DomainManager> {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("ak-sysd-domains");
-        DomainManager::new(path.to_str().unwrap().to_string(), state)
+        DomainManager::new(path.to_str().unwrap().to_owned(), state)
             .await
             .unwrap()
     }
@@ -579,11 +589,13 @@ pub mod testutils {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    use std::sync::Arc;
+
+    use authentik_client::models::{AgentConfig, CurrentBrand};
+    use tempfile::TempDir;
+
     use super::*;
     use crate::state::testutils::test_store;
-    use authentik_client::models::{AgentConfig, CurrentBrand};
-    use std::sync::Arc;
-    use tempfile::TempDir;
 
     /// Regression test for the domain_cache write/read round trip: a value
     /// written via `domain_cache_set` must come back out through

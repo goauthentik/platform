@@ -1,6 +1,7 @@
+use std::{fs, sync::LazyLock};
+
 use eyre::Result;
 use serde::{Deserialize, Serialize};
-use std::{fs, sync::LazyLock};
 
 use crate::{
     paths::{SysdSocketID, sysd_socket_path},
@@ -18,7 +19,7 @@ static GLOBAL_DATA: LazyLock<Config> = LazyLock::new(|| Config::from_default().u
 
 impl Default for Config {
     fn default() -> Self {
-        Config {
+        Self {
             debug: false,
             socket_default: sysd_socket_path(SysdSocketID::Default),
             socket_ctrl: sysd_socket_path(SysdSocketID::CTRL),
@@ -32,12 +33,12 @@ impl Config {
     }
 
     pub fn from_default() -> Result<Self> {
-        Config::from_file("/etc/authentik/config.json")
+        Self::from_file("/etc/authentik/config.json")
     }
 
     pub fn from_file(path: &str) -> Result<Self> {
         let content = fs::read_to_string(path)?;
-        let config: Config = serde_json::from_str(&content)?;
+        let config: Self = serde_json::from_str(&content)?;
         Ok(config)
     }
 }

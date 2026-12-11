@@ -1,5 +1,17 @@
+#![expect(
+    unsafe_code,
+    clippy::missing_trait_methods,
+    clippy::ref_as_ptr,
+    trivial_casts,
+    clippy::as_pointer_underscore,
+    clippy::inline_always,
+    reason = "COM calls and out-parameters, plus lints fired inside `windows::core::implement`'s \
+              expansion"
+)]
+
 use std::sync::Mutex;
 
+use ak_ee_wcp_wire::{FieldKind, TILE_FIELDS};
 use windows::{
     Win32::{
         Foundation::{E_FAIL, E_INVALIDARG, E_NOTIMPL, FALSE, NTSTATUS},
@@ -25,12 +37,13 @@ use windows::{
     core::{BOOL, PCWSTR, PWSTR, Ref, Result, implement, w},
 };
 
-use crate::helpers;
-use crate::ipc::{AuthFlow, AuthResult};
-use crate::strings::cotask_pwstr;
-use crate::syscalls::{AuthPackageLookup, LocalAccountPassword, PasswordCheck, PasswordStore};
-use crate::tile;
-use ak_ee_wcp_wire::{FieldKind, TILE_FIELDS};
+use crate::{
+    helpers,
+    ipc::{AuthFlow, AuthResult},
+    strings::cotask_pwstr,
+    syscalls::{AuthPackageLookup, LocalAccountPassword, PasswordCheck, PasswordStore},
+    tile,
+};
 
 /// Outcome of `Connect`'s browser flow, consumed by `GetSerialization`:
 /// `Connect` always succeeds and defers the decision to it.
@@ -42,11 +55,11 @@ enum Outcome {
 
 /// The seams a `Credential` reaches the outside world through, so the sign-in
 /// logic can be driven without LSA or the account database.
-pub struct CredentialDeps {
-    pub auth_flow: Box<dyn AuthFlow>,
-    pub password: Box<dyn LocalAccountPassword>,
-    pub auth_package: Box<dyn AuthPackageLookup>,
-    pub store: Box<dyn PasswordStore>,
+pub(crate) struct CredentialDeps {
+    pub(crate) auth_flow: Box<dyn AuthFlow>,
+    pub(crate) password: Box<dyn LocalAccountPassword>,
+    pub(crate) auth_package: Box<dyn AuthPackageLookup>,
+    pub(crate) store: Box<dyn PasswordStore>,
 }
 
 #[implement(
@@ -55,7 +68,7 @@ pub struct CredentialDeps {
     IConnectableCredentialProviderCredential,
     ICredentialProviderCredentialWithFieldOptions
 )]
-pub struct Credential {
+pub(crate) struct Credential {
     sid: String,
     qualified_username: String,
     is_local_user: bool,
@@ -68,7 +81,7 @@ pub struct Credential {
 }
 
 impl Credential {
-    pub fn new(
+    pub(crate) fn new(
         sid: String,
         qualified_username: String,
         is_local_user: bool,
@@ -180,7 +193,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
         Ok(())
     }
 
-    /// Starts the browser host now, so WebView2's several seconds of startup
+    /// Starts the browser host now, so `WebView2`'s several seconds of startup
     /// happen while the person is still deciding to click. No sign-in begins
     /// here — see `AuthFlow::preload`.
     fn SetSelected(&self) -> Result<BOOL> {
@@ -195,6 +208,10 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
         Ok(())
     }
 
+    #[expect(
+        clippy::similar_names,
+        reason = "parameter names from the ICredentialProviderCredential definition"
+    )]
     fn GetFieldState(
         &self,
         dwfieldid: u32,
@@ -202,6 +219,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
         pcpfis: *mut CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE,
     ) -> Result<()> {
         let (state, interactive) = tile::field_state_at(dwfieldid)?;
+        // SAFETY: `LogonUI` passes valid, writable out-parameters.
         unsafe {
             *pcpfs = state;
             *pcpfis = interactive;
@@ -211,8 +229,8 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
 
     fn GetStringValue(&self, dwfieldid: u32) -> Result<PWSTR> {
         let field = TILE_FIELDS
-            .get(dwfieldid as usize)
-            .ok_or(windows::core::Error::from(E_INVALIDARG))?;
+            .get(usize::try_from(dwfieldid).unwrap_or(usize::MAX))
+            .ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
         Ok(match field.kind {
             FieldKind::TileImage => PWSTR::null(),
             _ => cotask_pwstr(field.text),
@@ -221,8 +239,8 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
 
     fn GetBitmapValue(&self, dwfieldid: u32) -> Result<HBITMAP> {
         let field = TILE_FIELDS
-            .get(dwfieldid as usize)
-            .ok_or(windows::core::Error::from(E_INVALIDARG))?;
+            .get(usize::try_from(dwfieldid).unwrap_or(usize::MAX))
+            .ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
         if field.kind != FieldKind::TileImage {
             return Err(E_NOTIMPL.into());
         }
@@ -240,8 +258,8 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
 
     fn GetSubmitButtonValue(&self, dwfieldid: u32) -> Result<u32> {
         let field = TILE_FIELDS
-            .get(dwfieldid as usize)
-            .ok_or(windows::core::Error::from(E_INVALIDARG))?;
+            .get(usize::try_from(dwfieldid).unwrap_or(usize::MAX))
+            .ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
         if field.kind == FieldKind::SubmitButton {
             Ok(dwfieldid)
         } else {
@@ -291,6 +309,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             .unwrap_or_else(|e| e.into_inner())
             .take();
 
+        // SAFETY: `LogonUI` passes valid, writable out-parameters.
         unsafe {
             *ppszoptionalstatustext = PWSTR::null();
             *pcpsioptionalstatusicon = CPSI_NONE;
@@ -307,6 +326,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
                 } else {
                     log::warn!("GetSerialization: no outcome recorded; Connect did not run");
                 }
+                // SAFETY: as above.
                 unsafe {
                     *pcpgsr = CPGSR_NO_CREDENTIAL_FINISHED;
                     *ppszoptionalstatustext = cotask_pwstr("Login attempt cancelled");
@@ -316,6 +336,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             }
             Some(Outcome::Failed { reason }) => {
                 log::error!("GetSerialization: sign-in failed: {reason}");
+                // SAFETY: as above.
                 unsafe {
                     *pcpgsr = CPGSR_NO_CREDENTIAL_FINISHED;
                     *ppszoptionalstatustext = cotask_pwstr("Sign-in failed. Please try again.");
@@ -328,7 +349,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
         let packed = if self.is_local_user {
             // Win32 reads "." as this machine, so an unset COMPUTERNAME still
             // scopes the logon to the local account database.
-            let domain = std::env::var("COMPUTERNAME").unwrap_or_else(|_| ".".to_string());
+            let domain = std::env::var("COMPUTERNAME").unwrap_or_else(|_| ".".to_owned());
             helpers::pack_kerb_interactive_unlock_logon(&domain, &username, &password, self.cpus)
         } else {
             helpers::pack_authentication_buffer(&username, &password)
@@ -338,7 +359,10 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             Ok(v) => v,
             Err(e) => {
                 log::error!("failed to pack credential serialization: {e}");
-                unsafe { *pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED };
+                // SAFETY: as above.
+                unsafe {
+                    *pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
+                }
                 return Ok(());
             }
         };
@@ -347,14 +371,20 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             Ok(pkg) => pkg,
             Err(e) => {
                 log::error!("failed to resolve Negotiate auth package: {e}");
+                // SAFETY: `buf` came from `CoTaskMemAlloc` in the packing call and
+                // is not handed out; the out-parameter is valid as above.
                 unsafe {
-                    windows::Win32::System::Com::CoTaskMemFree(Some(buf as *const _));
+                    windows::Win32::System::Com::CoTaskMemFree(Some(
+                        buf.cast_const().cast::<std::ffi::c_void>(),
+                    ));
                     *pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
                 }
                 return Ok(());
             }
         };
 
+        // SAFETY: `LogonUI` passes valid, writable out-parameters, and takes
+        // ownership of `buf` with the serialization.
         unsafe {
             (*pcpcs).rgbSerialization = buf;
             (*pcpcs).cbSerialization = len;
@@ -385,7 +415,7 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
 
         // STATUS_SUCCESS: the logon session exists, so the submitted password
         // is cached in it and can be changed rather than reset.
-        if ntsstatus.0 == 0
+        if ntsstatus.0 == 0_i32
             && self.is_local_user
             && let Some((username, old)) = submitted
         {
@@ -400,8 +430,9 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             _ => (None, CPSI_NONE),
         };
 
+        // SAFETY: `LogonUI` passes valid, writable out-parameters.
         unsafe {
-            *ppszoptionalstatustext = text.map(cotask_pwstr).unwrap_or(PWSTR::null());
+            *ppszoptionalstatustext = text.map_or(PWSTR::null(), cotask_pwstr);
             *pcpsioptionalstatusicon = icon;
         }
         Ok(())
@@ -437,8 +468,10 @@ impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
         // Only a hint: `usernames_match` below is what decides whether whoever
         // authenticated is this tile's user.
         let login_hint = expected_username(&self.qualified_username, self.is_local_user);
-        let login_hint = (!login_hint.is_empty()).then(|| login_hint.to_string());
+        let login_hint = (!login_hint.is_empty()).then(|| login_hint.to_owned());
         if let Some(q) = pqcws.as_ref() {
+            // SAFETY: `q` is the live callback `LogonUI` passed for this call,
+            // and `w!` yields a static NUL-terminated string.
             unsafe {
                 let _ = q.SetStatusMessage(w!("Please sign in to your authentik account..."));
             }
@@ -446,6 +479,7 @@ impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
 
         let mut should_continue = || -> bool {
             match pqcws.as_ref() {
+                // SAFETY: `q` is the live callback `LogonUI` passed for this call.
                 Some(q) => unsafe { q.QueryContinue() }.is_ok(),
                 None => true,
             }
@@ -460,7 +494,8 @@ impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
             AuthResult::Completed { username } => {
                 if !usernames_match(&username, &self.qualified_username, self.is_local_user) {
                     log::warn!(
-                        "Connect: authenticated username '{username}' does not match tile user '{}'",
+                        "Connect: authenticated username '{username}' does not match tile user \
+                         '{}'",
                         self.qualified_username
                     );
                     // Failing `Connect` directly rather than deferring to
@@ -513,17 +548,23 @@ fn usernames_match(authenticated: &str, qualified: &str, is_local_user: bool) ->
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use std::{collections::HashMap, sync::Arc};
+
+    use windows::{
+        Win32::{
+            Security::Authentication::Identity::KERB_INTERACTIVE_UNLOCK_LOGON,
+            System::Com::CoTaskMemFree,
+            UI::Shell::{
+                CPGSR_RETURN_CREDENTIAL_FINISHED, CPUS_LOGON,
+                CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION,
+                CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE, CREDENTIAL_PROVIDER_STATUS_ICON,
+            },
+        },
+        core::Interface,
+    };
+
     use super::*;
     use crate::syscalls::PasswordCheck;
-    use std::collections::HashMap;
-    use std::sync::Arc;
-    use windows::Win32::Security::Authentication::Identity::KERB_INTERACTIVE_UNLOCK_LOGON;
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{
-        CPGSR_RETURN_CREDENTIAL_FINISHED, CPUS_LOGON, CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION,
-        CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE, CREDENTIAL_PROVIDER_STATUS_ICON,
-    };
-    use windows::core::Interface;
 
     const SID: &str = "S-1-5-21-1-2-3-1001";
     const AUTH_PACKAGE: u32 = 7;

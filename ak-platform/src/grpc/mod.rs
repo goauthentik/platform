@@ -1,36 +1,32 @@
-use base64::{Engine, prelude::BASE64_STANDARD};
-use eyre::Report;
-use eyre::Result;
-use eyre::bail;
-use std::error::Error;
-use std::fmt::Display;
-use std::fmt::Formatter;
-use std::future::Future;
-use std::io::ErrorKind;
-use std::time::Duration;
+use std::{
+    error::Error,
+    fmt::{Display, Formatter},
+    io::ErrorKind,
+    time::Duration,
+};
+
+use base64::{Engine as _, prelude::BASE64_STANDARD};
+use eyre::{Report, Result, bail};
 use tokio::runtime::{Builder, Runtime};
-use tonic::transport::Uri;
-use tonic::transport::{Channel, Endpoint};
+use tonic::transport::{Channel, Endpoint, Uri};
 use tower::service_fn;
 
-use crate::config::Config;
-use crate::generated::agent::ResponseHeader;
-use crate::grpc::ssh::SSHService;
-use crate::net;
-use crate::string::PlatformString;
+use crate::{
+    config::Config, generated::agent::ResponseHeader, grpc::ssh::SSHService, net,
+    string::PlatformString,
+};
 
 pub mod log;
 pub mod method_caller;
 pub mod ssh;
 
-pub use tonic::Code;
-pub use tonic::Status;
+pub use tonic::{Code, Status};
 
 pub type GrpcResult<T> = std::result::Result<T, GrpcError>;
 
 #[derive(Debug)]
 pub enum GrpcError {
-    Status(tonic::Status),
+    Status(Status),
     Transport(tonic::transport::Error, String),
     SocketNotFound(),
     Other(Report),
@@ -39,20 +35,21 @@ pub enum GrpcError {
 impl Display for GrpcError {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         match self {
-            GrpcError::Status(s) => s.fmt(f),
-            GrpcError::Transport(error, path) => {
-                write!(f, "error connecting to {}: {:?}", path, error)
+            Self::Status(s) => s.fmt(f),
+            Self::Transport(error, path) => {
+                write!(f, "error connecting to {path}: {error:?}")
             }
-            GrpcError::SocketNotFound() => write!(f, "socket not found"),
-            GrpcError::Other(report) => report.fmt(f),
+            Self::SocketNotFound() => write!(f, "socket not found"),
+            Self::Other(report) => report.fmt(f),
         }
     }
 }
-impl std::error::Error for GrpcError {}
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
+impl Error for GrpcError {}
 
-impl From<tonic::Status> for GrpcError {
-    fn from(value: tonic::Status) -> Self {
-        GrpcError::Status(value)
+impl From<Status> for GrpcError {
+    fn from(value: Status) -> Self {
+        Self::Status(value)
     }
 }
 
@@ -78,10 +75,10 @@ impl GrpcError {
     /// Prefer this over `From<tonic::transport::Error>` wherever the path is
     /// known — the `From` impl has to leave it blank.
     fn from_dial(e: tonic::transport::Error, path: String) -> Self {
-        if GrpcError::socket_missing(&e) {
-            GrpcError::SocketNotFound()
+        if Self::socket_missing(&e) {
+            Self::SocketNotFound()
         } else {
-            GrpcError::Transport(e, path)
+            Self::Transport(e, path)
         }
     }
 }
@@ -117,17 +114,17 @@ async fn grpc_dial(
         .await;
 }
 
-pub fn grpc_request<T, F: Future<Output = GrpcResult<T>>>(
-    future: impl Fn(Channel) -> F,
+pub fn grpc_request<T, F: Future<Output = GrpcResult<T>>, C: Fn(Channel) -> F>(
+    future: C,
 ) -> GrpcResult<T> {
     let config = Config::get();
 
-    grpc_request_path(config.socket_default.for_current().to_owned(), future)
+    grpc_request_path(config.socket_default.for_current(), future)
 }
 
-pub fn grpc_request_path<T, F: Future<Output = GrpcResult<T>>>(
+pub fn grpc_request_path<T, F: Future<Output = GrpcResult<T>>, C: Fn(Channel) -> F>(
     path: String,
-    future: impl Fn(Channel) -> F,
+    future: C,
 ) -> GrpcResult<T> {
     let rt = Builder::new_current_thread()
         .thread_name("ak-grpc")
@@ -143,11 +140,11 @@ pub fn grpc_request_path<T, F: Future<Output = GrpcResult<T>>>(
 
 /// Like [`grpc_request`], but fails with `DeadlineExceeded` if connecting and
 /// the request together take longer than `timeout`.
-pub fn grpc_request_timeout<T, F: Future<Output = GrpcResult<T>>>(
+pub fn grpc_request_timeout<T, F: Future<Output = GrpcResult<T>>, C: Fn(Channel) -> F>(
     timeout: Duration,
-    future: impl Fn(Channel) -> F,
+    future: C,
 ) -> GrpcResult<T> {
-    let path = Config::get().socket_default.for_current().to_owned();
+    let path = Config::get().socket_default.for_current();
     let rt = Builder::new_current_thread()
         .thread_name("ak-grpc")
         .enable_all()
@@ -164,9 +161,13 @@ pub fn grpc_request_timeout<T, F: Future<Output = GrpcResult<T>>>(
     })
 }
 
-pub fn grpc_request_tunnel<T, F: Future<Output = GrpcResult<T>>>(
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "public API, callers pass owned String"
+)]
+pub fn grpc_request_tunnel<T, F: Future<Output = GrpcResult<T>>, C: Fn(SSHService) -> F>(
     path: String,
-    future: impl Fn(SSHService) -> F,
+    future: C,
 ) -> GrpcResult<T> {
     let rt = Builder::new_current_thread()
         .thread_name("ak-grpc-tunnel")
@@ -215,7 +216,7 @@ impl SysdBridge for Bridge {
     ) -> GrpcResult<T> {
         let config = Config::get();
 
-        self.grpc_request_path(config.socket_default.for_current().to_owned(), future)
+        self.grpc_request_path(config.socket_default.for_current(), future)
     }
 
     fn grpc_request_path<T, F: Future<Output = GrpcResult<T>>>(
@@ -240,6 +241,10 @@ pub fn decode_pb<T: ::prost::Message + Default>(token: String) -> Result<T> {
     Ok(msg)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "public API, callers pass owned messages"
+)]
 pub fn encode_pb<T: ::prost::Message>(msg: T) -> Result<String> {
     let raw = msg.encode_to_vec();
     Ok(BASE64_STANDARD.encode(raw))

@@ -1,15 +1,19 @@
-use ak_platform::client::sysd::Client;
-use ak_platform::generated::sys_ctrl::TroubleshootInspectResponse;
-use ak_platform::paths::SysdSocketID;
-use ak_platform::tui::{TreeNode, value_to_tree_node};
+use std::io::IsTerminal as _;
+
+use ak_platform::{
+    client::sysd::Client,
+    generated::sys_ctrl::TroubleshootInspectResponse,
+    paths::SysdSocketID,
+    tui::{TreeNode, value_to_tree_node},
+};
 use eyre::Result;
-use std::io::IsTerminal;
 
 pub async fn check() -> Result<()> {
     crate::check::run_checks().await
 }
 
-pub async fn facts() -> Result<()> {
+#[expect(clippy::print_stdout, reason = "CLI output")]
+pub fn facts() -> Result<()> {
     let facts = ak_platform_facts::gather();
     if std::io::stdout().is_terminal() {
         let value = serde_json::to_value(&facts)?;
@@ -37,6 +41,7 @@ fn inspect_to_tree_node(r: &TroubleshootInspectResponse) -> TreeNode {
     node
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn inspect() -> Result<()> {
     let ctrl_client = Client::new(SysdSocketID::CTRL).await?;
     let inspect = ctrl_client

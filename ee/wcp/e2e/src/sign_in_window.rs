@@ -5,9 +5,12 @@
 //! about it has to be seen from another thread. Windows belong to a desktop
 //! rather than a thread, and under `CPUS_CREDUI` the child is spawned into this
 //! same session, so any thread here can see it.
+#![expect(unsafe_code, reason = "Win32 window enumeration FFI")]
 
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::{
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 use windows::Win32::{
     Foundation::{HWND, LPARAM, RECT},
@@ -37,8 +40,12 @@ pub fn watch(timeout: Duration) -> mpsc::Receiver<Option<Observation>> {
         let started = Instant::now();
         let found = loop {
             if let Some(hwnd) = find() {
+                // SAFETY: plain query on a window handle; a handle that has since
+                // been destroyed just makes the call return 0.
+                let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
                 break Some(Observation {
-                    extended_style: unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32,
+                    // Extended styles are a 32-bit `DWORD` widened to `LONG_PTR`.
+                    extended_style: u32::try_from(style).unwrap_or_default(),
                     appeared_after: started.elapsed(),
                 });
             }
@@ -59,13 +66,19 @@ struct Search {
 /// The visible sign-in window of an `ak_browser.exe`.
 ///
 /// Matched on the title rather than on enumeration order: the window is only
-/// revealed seconds after the spawn, and the WebView2 helper that beats it to
+/// revealed seconds after the spawn, and the `WebView2` helper that beats it to
 /// the desktop is neither message-only nor zero-size, so the visibility and
 /// size filters do not rule that one out.
+#[expect(
+    clippy::as_conversions,
+    reason = "`LPARAM` carries a pointer to `search`"
+)]
 fn find() -> Option<HWND> {
     let mut search = Search { found: 0 };
     // Reports failure when the callback stops the walk early — which is what a
     // match does — so `found` is the answer rather than the result.
+    // SAFETY: `visit` only dereferences `lparam` as the `Search` it points to,
+    // and `search` outlives the synchronous `EnumWindows` walk.
     let _ = unsafe {
         EnumWindows(
             Some(visit),
@@ -75,29 +88,40 @@ fn find() -> Option<HWND> {
     (search.found != 0).then_some(HWND(search.found as *mut std::ffi::c_void))
 }
 
+#[expect(clippy::as_conversions, reason = "`LPARAM` and `HWND` plumbing")]
 unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `find` passes a pointer to a live, exclusively borrowed `Search`
+    // as `lparam` for the duration of `EnumWindows`.
     let search = unsafe { &mut *(lparam.0 as *mut Search) };
 
+    // SAFETY: `hwnd` comes from `EnumWindows`; a stale handle only yields false.
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
         return true.into();
     }
     let mut rect = RECT::default();
-    if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err()
+    // SAFETY: `rect` is a local out-parameter that outlives the call.
+    if unsafe { GetWindowRect(hwnd, &raw mut rect) }.is_err()
         || rect.right <= rect.left
         || rect.bottom <= rect.top
     {
         return true.into();
     }
 
-    let mut title = [0u16; 128];
+    let mut title = [0_u16; 128];
+    // SAFETY: `title` is a local buffer; the slice carries its length.
     let len = unsafe { GetWindowTextW(hwnd, &mut title) };
-    if len <= 0 || String::from_utf16_lossy(&title[..len as usize]) != ak_ee_wcp_wire::WINDOW_TITLE
+    if len <= 0_i32
+        || String::from_utf16_lossy(&title[..usize::try_from(len).unwrap_or_default()])
+            != ak_ee_wcp_wire::WINDOW_TITLE
     {
         return true.into();
     }
 
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    let mut pid = 0_u32;
+    // SAFETY: `pid` is a local out-parameter that outlives the call.
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&raw mut pid));
+    }
     if !is_browser_host(pid) {
         return true.into();
     }
@@ -110,21 +134,25 @@ fn is_browser_host(pid: u32) -> bool {
     if pid == 0 {
         return false;
     }
+    // SAFETY: plain call with by-value arguments; the handle is closed below.
     let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
     else {
         return false;
     };
 
-    let mut buf = [0u16; 512];
-    let mut len = buf.len() as u32;
+    let mut buf = [0_u16; 512];
+    let mut len = u32::try_from(buf.len()).unwrap_or(u32::MAX);
+    // SAFETY: `process` is open, `buf` is writable for `len` `u16`s, and `len`
+    // is a local in/out parameter; all outlive the call.
     let named = unsafe {
         QueryFullProcessImageNameW(
             process,
             PROCESS_NAME_FORMAT(0),
             PWSTR(buf.as_mut_ptr()),
-            &mut len,
+            &raw mut len,
         )
     };
+    // SAFETY: `process` was opened above and is not used after this.
     unsafe {
         let _ = windows::Win32::Foundation::CloseHandle(process);
     }
@@ -132,7 +160,7 @@ fn is_browser_host(pid: u32) -> bool {
         return false;
     }
 
-    String::from_utf16_lossy(&buf[..len as usize])
+    String::from_utf16_lossy(&buf[..usize::try_from(len).unwrap_or_default()])
         .to_ascii_lowercase()
         .ends_with("ak_browser.exe")
 }

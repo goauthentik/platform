@@ -6,7 +6,6 @@
 //! `AsyncHttpClient` for `Fn(HttpRequest) -> Future<Output = Result<HttpResponse, E>>`
 //! so callers can keep using the workspace's reqwest client instead.
 
-use std::future::Future;
 use std::pin::Pin;
 
 type HttpFuture = Pin<
@@ -31,7 +30,7 @@ pub fn adapter(client: reqwest::Client) -> impl Fn(oauth2::HttpRequest) -> HttpF
                 .await
                 .map_err(|e| oauth2::HttpClientError::Reqwest(Box::new(e)))?;
 
-            let mut resp_builder = oauth2::http::Response::builder().status(response.status());
+            let mut resp_builder = http::Response::builder().status(response.status());
             for (name, value) in response.headers() {
                 resp_builder = resp_builder.header(name.clone(), value.clone());
             }

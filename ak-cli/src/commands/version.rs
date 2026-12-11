@@ -1,4 +1,3 @@
-use crate::{App, format};
 use ak_meta::full_version;
 use ak_platform::{
     generated::ping::ping_client::PingClient,
@@ -9,6 +8,9 @@ use ak_platform::{
 use eyre::Result;
 use ratatui::text::Line;
 
+use crate::{App, format};
+
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn version(app: App) -> Result<()> {
     let user_version = agent_version(PlatformString::new_with_default(
         app.args
@@ -23,7 +25,7 @@ pub async fn version(app: App) -> Result<()> {
         format!("System: {}", system_version),
     ];
     for line in &versions {
-        println!("{}", Line::styled(line, format::inline_style()))
+        println!("{}", Line::styled(line, format::inline_style()));
     }
     Ok(())
 }

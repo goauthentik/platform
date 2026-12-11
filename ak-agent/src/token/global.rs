@@ -1,15 +1,16 @@
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
+use ak_platform::{events::EventBus, storage::cfgmgr::ConfigManager};
+use eyre::{Result, bail};
 use tokio::sync::{Notify, RwLock};
 
-use ak_platform::events::EventBus;
-use ak_platform::storage::cfgmgr::ConfigManager;
-use eyre::{Result, bail};
-
-use crate::config::ConfigV1;
-use crate::token::profile::ProfileTokenManager;
+use crate::{config::ConfigV1, token::profile::ProfileTokenManager};
 
 /// Dispatched once a config reload has been reconciled into the manager map,
 /// so listeners only see profiles whose token manager exists (or failed).
@@ -34,7 +35,7 @@ impl GlobalTokenManager {
         if GLOBAL_CREATED.swap(true, Ordering::SeqCst) {
             bail!("only a single global token manager can be used");
         }
-        let gtm = GlobalTokenManager {
+        let gtm = Self {
             cfg: Arc::clone(&cfg),
             managers: Arc::new(RwLock::new(HashMap::new())),
             failed: Arc::new(RwLock::new(HashMap::new())),
@@ -80,6 +81,10 @@ impl GlobalTokenManager {
         });
     }
 
+    #[expect(
+        clippy::infinite_loop,
+        reason = "background task for the lifetime of the agent"
+    )]
     async fn watch_config_changes(
         cfg: Arc<ConfigManager<ConfigV1>>,
         managers: Arc<RwLock<HashMap<String, Arc<ProfileTokenManager>>>>,
@@ -113,7 +118,8 @@ impl GlobalTokenManager {
 
             for name in known.difference(&current) {
                 tracing::debug!(profile = name, "removing profile");
-                if let Some(m) = managers.write().await.remove(name) {
+                let removed = managers.write().await.remove(name);
+                if let Some(m) = removed {
                     m.stop();
                 }
                 failed.write().await.remove(name);
@@ -164,8 +170,7 @@ mod tests {
     use ak_platform::storage::cfgmgr::testutils::test_config_manager;
 
     use super::*;
-    use crate::config::ConfigV1Profile;
-    use crate::token::testutils::spawn_http_once;
+    use crate::{config::ConfigV1Profile, token::testutils::spawn_http_once};
 
     #[tokio::test]
     async fn one_profile_failing_does_not_block_others() {

@@ -1,32 +1,35 @@
+use std::collections::BTreeMap;
+
 use eyre::Result;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 /// A simple tree node that owns its rendered (plain, ANSI-colored) lines.
+///
 /// Shared between CLI tools that need to render a JSON-like structure or an
 /// RPC response as a tree — ported from `pkg/agent_system`'s Go lipgloss
 /// tree helpers (`tui.AddNodeToTree`/`tui.RenderMapAsTree`).
 #[derive(Debug)]
 pub struct TreeNode {
     pub label: String,
-    pub children: Vec<TreeNode>,
+    pub children: Vec<Self>,
 }
 
 impl TreeNode {
-    pub fn new(label: impl Into<String>) -> Self {
+    pub fn new<S: Into<String>>(label: S) -> Self {
         Self {
             label: label.into(),
             children: Vec::new(),
         }
     }
 
-    pub fn child(mut self, node: TreeNode) -> Self {
+    #[must_use]
+    pub fn child(mut self, node: Self) -> Self {
         self.children.push(node);
         self
     }
 
-    pub fn push_child(&mut self, node: TreeNode) {
+    pub fn push_child(&mut self, node: Self) {
         self.children.push(node);
     }
 
@@ -51,7 +54,7 @@ impl TreeNode {
     }
 }
 
-/// Build a TreeNode from a `serde_json::Value`, mirroring `AddNodeToTree`.
+/// Build a `TreeNode` from a `serde_json::Value`, mirroring `AddNodeToTree`.
 pub fn value_to_tree_node(label: &str, value: &Value) -> TreeNode {
     match value {
         Value::Object(map) => {
@@ -92,7 +95,7 @@ pub fn value_to_tree_node(label: &str, value: &Value) -> TreeNode {
 /// Render a `serde_json::Value` (expected to be an Object) as a tree,
 /// mirroring `RenderMapAsTree`.
 pub fn render_map_as_tree(data: &Value, root_title: &str) -> Vec<String> {
-    let mut root = TreeNode::new(root_title.to_string());
+    let mut root = TreeNode::new(root_title.to_owned());
 
     if let Value::Object(map) = data {
         let sorted: BTreeMap<_, _> = map.iter().collect();
@@ -104,6 +107,7 @@ pub fn render_map_as_tree(data: &Value, root_title: &str) -> Vec<String> {
     root.render()
 }
 
+#[expect(clippy::print_stdout, reason = "renders CLI output")]
 pub fn render_json<T>(raw: T, title: &str, json: bool) -> Result<()>
 where
     T: Serialize,
@@ -144,8 +148,9 @@ fn ansi_color(s: &str, code: u8) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
+
+    use super::*;
 
     #[test]
     fn renders_without_panic() {

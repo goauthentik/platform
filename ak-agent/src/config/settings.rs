@@ -1,5 +1,6 @@
-//! Settings users set in their config file and admins enforce with a policy (see
-//! [`super::policy`]). Both use the same schema (`settings.schema.json`): anything set in
+//! Settings users set in their config file and admins enforce with a policy.
+//!
+//! See [`super::policy`]. Both use the same schema (`settings.schema.json`): anything set in
 //! the policy wins over the user's value, except durations, where the shorter one applies.
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Settings of the authentik agent. Unset values use their defaults.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 #[schemars(title = concat!("authentik Agent Settings Schema (", env!("CARGO_PKG_VERSION"), ")"))]
 pub struct Settings {
@@ -34,7 +35,7 @@ pub struct Settings {
     pub experimental: ExperimentalSettings,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SshFallbackAgentConfig {
     /// Path to the fallback SSH agent socket (e.g. the system's original
     /// `SSH_AUTH_SOCK`, or a hardware-key agent) used for hosts not managed
@@ -47,7 +48,7 @@ pub struct SshFallbackAgentConfig {
     pub extra_passthrough_hosts: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ProfileManagementSettings {
     /// authentik URLs profiles may be set up for. Default: any URL.
@@ -60,7 +61,7 @@ pub struct ProfileManagementSettings {
     /// available. Default: true.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_plaintext_tokens: Option<bool>,
-    /// Only allow profiles whose tokens are bound to a key on this device (DPoP). Needs a
+    /// Only allow profiles whose tokens are bound to a key on this device (`DPoP`). Needs a
     /// provider that supports key binding. Default: false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub require_dpop: Option<bool>,
@@ -89,7 +90,7 @@ impl ProfileManagementSettings {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AuthorizationSettings {
     /// How long answers to authorization prompts are remembered for the same caller.
@@ -117,7 +118,7 @@ impl AuthorizationSettings {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct RememberSettings {
     /// Reading account info. Default: 0s allowed, 0s denied.
@@ -137,7 +138,7 @@ pub struct RememberSettings {
     pub authorize: Remember,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Remember {
     /// Seconds an allowed request isn't prompted for again.
@@ -148,7 +149,7 @@ pub struct Remember {
     pub deny: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct SshSettings {
     /// Serve the SSH agent. Takes effect after a restart. Default: true.
@@ -163,7 +164,7 @@ pub struct SshSettings {
     pub builtin_passthrough_hosts: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct TelemetrySettings {
     /// Check for new releases. Default: true.
@@ -174,7 +175,7 @@ pub struct TelemetrySettings {
     pub error_reporting: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ExperimentalSettings {
     /// Show authentik's own authorization prompt with the requesting app instead of the
@@ -184,17 +185,18 @@ pub struct ExperimentalSettings {
 }
 
 impl Settings {
-    pub fn effective(&self) -> Settings {
-        self.with_policy(Settings::policy())
+    #[must_use]
+    pub fn effective(&self) -> Self {
+        self.with_policy(Self::policy())
     }
 
-    fn with_policy(&self, policy: &Settings) -> Settings {
+    fn with_policy(&self, policy: &Self) -> Self {
         let (Ok(mut user), Ok(policy_v)) =
             (serde_json::to_value(self), serde_json::to_value(policy))
         else {
             return policy.clone();
         };
-        Settings::enforce(&mut user, policy_v);
+        Self::enforce(&mut user, policy_v);
         serde_json::from_value(user).unwrap_or_else(|_| policy.clone())
     }
 
@@ -205,7 +207,7 @@ impl Settings {
             (Value::Object(user), Value::Object(policy)) => {
                 for (k, p) in policy {
                     match user.get_mut(&k) {
-                        Some(u) => Settings::enforce(u, p),
+                        Some(u) => Self::enforce(u, p),
                         None => {
                             user.insert(k, p);
                         }

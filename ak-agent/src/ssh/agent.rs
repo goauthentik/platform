@@ -12,6 +12,7 @@ use crate::ssh::{
 };
 
 #[ssh_agent_lib::async_trait]
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Session for SSHAgentTransaction {
     async fn request_identities(&mut self) -> Result<Vec<Identity>, AgentError> {
         tracing::trace!("ssh-agent: request_identities()");
@@ -20,7 +21,7 @@ impl Session for SSHAgentTransaction {
         }
         match self.ensure_cert().await {
             Some(cert) => {
-                let comment = cert.key_id().to_string();
+                let comment = cert.key_id().to_owned();
                 Ok(vec![Identity {
                     credential: PublicCredential::Cert(Box::new((*cert).clone())),
                     comment,
@@ -47,7 +48,7 @@ impl Session for SSHAgentTransaction {
     async fn extension(&mut self, extension: Extension) -> Result<Option<Extension>, AgentError> {
         tracing::trace!("ssh-agent: extension({})", extension.name);
         match extension.name.as_str() {
-            EXT_OPENSSH_SESSION_BIND => self.handle_session_bind(&extension).await,
+            EXT_OPENSSH_SESSION_BIND => self.handle_session_bind(&extension),
             SSH_EXT_AUTHENTIK_AGENT_TUNNEL => self.handle_agent_tunnel(&extension).await,
             _ => Ok(None),
         }

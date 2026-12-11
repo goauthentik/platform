@@ -1,22 +1,24 @@
 //! Code signatures via the Security framework, app names and icons via
-//! AppKit, and process identity via `proc_pidinfo`.
+//! `AppKit`, and process identity via `proc_pidinfo`.
 
-use std::ffi::c_void;
-use std::path::PathBuf;
+use std::{ffi::c_void, path::PathBuf};
 
 use base64::Engine as _;
-use core_foundation::array::CFArray;
-use core_foundation::base::{CFType, TCFType as _};
-use core_foundation::data::CFData;
-use core_foundation::dictionary::CFDictionary;
-use core_foundation::string::{CFString, CFStringRef};
+use core_foundation::{
+    array::CFArray,
+    base::{CFType, TCFType as _},
+    data::CFData,
+    dictionary::CFDictionary,
+    string::{CFString, CFStringRef},
+};
 use core_foundation_sys::dictionary::CFDictionaryRef;
-use objc2::AnyThread as _;
-use objc2::rc::autoreleasepool;
+use objc2::{AnyThread as _, rc::autoreleasepool};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
 use objc2_foundation::{NSBundle, NSDictionary, NSFileManager, NSPoint, NSRect, NSSize, NSString};
-use security_framework::certificate::SecCertificate;
-use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode};
+use security_framework::{
+    certificate::SecCertificate,
+    os::macos::code_signing::{Flags, GuestAttributes, SecCode},
+};
 use security_framework_sys::code_signing::SecCodeCheckValidity;
 use sysinfo::{Pid, Process};
 
@@ -29,6 +31,7 @@ const SIGNING_INFORMATION: u32 = 1 << 1;
 const ICON_SIZE: f64 = 64.0;
 
 #[link(name = "Security", kind = "framework")]
+#[expect(unsafe_code, reason = "Security.framework functions and constants")]
 unsafe extern "C" {
     fn SecCodeCopySigningInformation(
         code: *const c_void,
@@ -43,6 +46,7 @@ unsafe extern "C" {
 /// Signature of the running process, as the kernel sees it. With an audit
 /// token this is exactly the process that connected, even if its pid was
 /// reused since.
+#[expect(unsafe_code, reason = "Security.framework FFI")]
 pub(crate) fn signature(pid: u32, audit_token: Option<[u32; 8]>) -> Option<CodeSignature> {
     let mut attrs = GuestAttributes::new();
     let token_bytes: Option<Vec<u8>> =
@@ -50,37 +54,45 @@ pub(crate) fn signature(pid: u32, audit_token: Option<[u32; 8]>) -> Option<CodeS
     let token_data = token_bytes.as_deref().map(CFData::from_buffer);
     match &token_data {
         Some(data) => attrs.set_audit_token(data.as_concrete_TypeRef()),
-        None => attrs.set_pid(pid as i32),
+        None => attrs.set_pid(pid.cast_signed()),
     }
     // The misspelling is security-framework's.
     // cspell:disable-next-line
     let code = SecCode::copy_guest_with_attribues(None, &attrs, Flags::NONE).ok()?;
     // Default flags: dynamic flags don't take the static ones like
     // kSecCSDoNotValidateResources (errSecCSInvalidFlags). ~7ms for a full app.
+    // SAFETY: `code` is a valid `SecCode` for the call; a null requirement is allowed.
     let valid =
-        unsafe { SecCodeCheckValidity(code.as_concrete_TypeRef(), 0, std::ptr::null_mut()) } == 0;
+        unsafe { SecCodeCheckValidity(code.as_concrete_TypeRef(), 0, std::ptr::null_mut()) }
+            == 0_i32;
     let mut sig = CodeSignature {
         valid,
         ..Default::default()
     };
 
     let mut info: CFDictionaryRef = std::ptr::null();
+    // SAFETY: `code` is a valid `SecCode` and `info` a valid out-pointer.
     let status = unsafe {
-        SecCodeCopySigningInformation(code.as_CFTypeRef(), SIGNING_INFORMATION, &mut info)
+        SecCodeCopySigningInformation(code.as_CFTypeRef(), SIGNING_INFORMATION, &raw mut info)
     };
-    if status != 0 || info.is_null() {
+    if status != 0_i32 || info.is_null() {
         return Some(sig);
     }
+    // SAFETY: `info` is non-null and a +1 reference from a Copy function, which we take over.
     let info: CFDictionary<CFString, CFType> =
         unsafe { CFDictionary::wrap_under_create_rule(info) };
     let string = |key: CFStringRef| {
+        // SAFETY: `key` is one of Security.framework's static `CFString` constants.
         let key = unsafe { CFString::wrap_under_get_rule(key) };
         info.find(&key)
             .and_then(|v| v.downcast::<CFString>())
             .map(|s| s.to_string())
     };
+    // SAFETY: immutable constant exported by Security.framework.
     sig.identifier = string(unsafe { kSecCodeInfoIdentifier });
+    // SAFETY: immutable constant exported by Security.framework.
     sig.team_id = string(unsafe { kSecCodeInfoTeamIdentifier });
+    // SAFETY: immutable `CFString` constant exported by Security.framework.
     let certs_key = unsafe { CFString::wrap_under_get_rule(kSecCodeInfoCertificates) };
     sig.signer = info
         .find(&certs_key)
@@ -88,7 +100,17 @@ pub(crate) fn signature(pid: u32, audit_token: Option<[u32; 8]>) -> Option<CodeS
         .and_then(|certs| {
             // Leaf first; the array holds `SecCertificateRef`s.
             let leaf = *certs.get(0)?;
-            Some(unsafe { SecCertificate::wrap_under_get_rule(leaf as _) }.subject_summary())
+            Some(
+                // SAFETY: the certificates array holds `SecCertificateRef`s it keeps alive;
+                // the get rule retains the leaf for the wrapper.
+                unsafe {
+                    SecCertificate::wrap_under_get_rule(
+                        leaf.cast_mut()
+                            .cast::<security_framework_sys::base::OpaqueSecCertificateRef>(),
+                    )
+                }
+                .subject_summary(),
+            )
         });
     Some(sig)
 }
@@ -114,11 +136,14 @@ pub(crate) fn app(pid: u32, bundle: PathBuf) -> CallerApp {
     })
 }
 
+#[expect(unsafe_code, reason = "AppKit image FFI")]
 fn icon_png(path: &NSString) -> Option<String> {
     let image = NSWorkspace::sharedWorkspace().iconForFile(path);
     let mut rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(ICON_SIZE, ICON_SIZE));
-    let cg = unsafe { image.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
+    // SAFETY: `rect` is a valid `NSRect` for the duration of the call.
+    let cg = unsafe { image.CGImageForProposedRect_context_hints(&raw mut rect, None, None) }?;
     let rep = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &cg);
+    // SAFETY: `PNG` with an empty properties dictionary is a valid request.
     let png = unsafe {
         rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
     }?;
@@ -158,10 +183,10 @@ pub(crate) fn ident(pid: u32, p: Option<&Process>) -> Ident {
 
 /// Version of `pid`, bumped on exec and pid reuse; the audit token's `val[7]`.
 pub(crate) fn pid_version(pid: u32) -> Option<u32> {
-    uniq_info(pid).map(|u| u.pid_version as u32)
+    uniq_info(pid).map(|u| u.pid_version.cast_unsigned())
 }
 
-/// `struct proc_uniqidentifierinfo` (sys/proc_info.h, private, not in libc).
+/// `struct proc_uniqidentifierinfo` (`sys/proc_info.h`, private, not in libc).
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct UniqIdentifierInfo {
@@ -176,14 +201,16 @@ struct UniqIdentifierInfo {
 const PROC_PIDUNIQIDENTIFIERINFO: i32 = 17;
 
 /// `proc_pidinfo` into a plain C struct; `None` unless it filled all of it.
+#[expect(unsafe_code, reason = "proc_pidinfo FFI")]
 fn pidinfo<T: Copy>(pid: u32, flavor: i32, mut out: T) -> Option<T> {
-    let size = std::mem::size_of::<T>() as i32;
+    let size = i32::try_from(size_of::<T>()).ok()?;
+    // SAFETY: `out` is a writable `T` of exactly `size` bytes.
     let rc = unsafe {
         libc::proc_pidinfo(
-            pid as i32,
+            pid.cast_signed(),
             flavor,
             0,
-            &mut out as *mut T as *mut c_void,
+            (&raw mut out).cast::<c_void>(),
             size,
         )
     };
@@ -198,11 +225,15 @@ fn uniq_info(pid: u32) -> Option<UniqIdentifierInfo> {
     )
 }
 
+#[expect(unsafe_code, reason = "zeroed C struct")]
 fn full_bsd_info(pid: u32) -> Option<libc::proc_bsdinfo> {
+    // SAFETY: `proc_bsdinfo` is plain C data for which all-zero is a valid value.
     pidinfo(pid, libc::PROC_PIDTBSDINFO, unsafe { std::mem::zeroed() })
 }
 
+#[expect(unsafe_code, reason = "zeroed C struct")]
 fn short_bsd_info(pid: u32) -> Option<libc::proc_bsdshortinfo> {
+    // SAFETY: `proc_bsdshortinfo` is plain C data for which all-zero is a valid value.
     pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, unsafe {
         std::mem::zeroed()
     })

@@ -16,12 +16,16 @@ impl Default for PlatformString {
 }
 
 impl PlatformString {
-    pub fn new() -> PlatformString {
-        PlatformString::new_with_default("")
+    pub fn new() -> Self {
+        Self::new_with_default("")
     }
 
-    pub fn new_with_default<T: ToString>(fallback: T) -> PlatformString {
-        PlatformString {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API, callers pass owned and borrowed values alike"
+    )]
+    pub fn new_with_default<T: ToString>(fallback: T) -> Self {
+        Self {
             windows: None,
             darwin: None,
             linux: None,
@@ -30,22 +34,42 @@ impl PlatformString {
         }
     }
 
-    pub fn with_windows<T: ToString>(mut self, windows: T) -> PlatformString {
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API, callers pass owned and borrowed values alike"
+    )]
+    pub fn with_windows<T: ToString>(mut self, windows: T) -> Self {
         self.windows = Some(windows.to_string());
         self
     }
 
-    pub fn with_darwin<T: ToString>(mut self, darwin: T) -> PlatformString {
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API, callers pass owned and borrowed values alike"
+    )]
+    pub fn with_darwin<T: ToString>(mut self, darwin: T) -> Self {
         self.darwin = Some(darwin.to_string());
         self
     }
 
-    pub fn with_linux<T: ToString>(mut self, linux: T) -> PlatformString {
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API, callers pass owned and borrowed values alike"
+    )]
+    pub fn with_linux<T: ToString>(mut self, linux: T) -> Self {
         self.linux = Some(linux.to_string());
         self
     }
 
-    pub fn with_android<T: ToString>(mut self, android: T) -> PlatformString {
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API, callers pass owned and borrowed values alike"
+    )]
+    pub fn with_android<T: ToString>(mut self, android: T) -> Self {
         self.android = Some(android.to_string());
         self
     }

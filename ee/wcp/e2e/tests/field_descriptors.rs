@@ -6,12 +6,17 @@
 //! seeding. Unlike `sign_in_flow.rs`, these run on every `cargo test`.
 #![allow(clippy::expect_used, clippy::panic)]
 
-use ak_ee_wcp_e2e::dll::LoadedProvider;
-use ak_ee_wcp_e2e::user_array::{TestUser, user_array};
-use windows::Win32::Graphics::Gdi::DeleteObject;
-use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::UI::Shell::ICredentialProviderSetUserArray;
-use windows::core::Interface;
+use ak_ee_wcp_e2e::{
+    dll::LoadedProvider,
+    user_array::{TestUser, user_array},
+};
+use windows::{
+    Win32::{
+        Graphics::Gdi::DeleteObject, System::Com::CoTaskMemFree,
+        UI::Shell::ICredentialProviderSetUserArray,
+    },
+    core::Interface,
+};
 
 #[test]
 fn tile_fields_match_wire_layout() {

@@ -1,5 +1,3 @@
-use eyre::{Result, bail};
-
 use ak_platform::{
     generated::ic_pam_fido::{FidoRequest, FidoResponse},
     grpc::decode_pb,
@@ -7,11 +5,12 @@ use ak_platform::{
 use ctap_hid_fido2::{
     Cfg, FidoKeyHidFactory, fidokey::get_assertion::get_assertion_params::GetAssertionArgs,
 };
+use eyre::{Result, bail};
 use pam::{constants::PAM_PROMPT_ECHO_OFF, conv::Conv};
 
 use crate::pam_print_user;
 
-pub fn fido2(raw: String, conv: &Conv<'_>) -> Result<FidoResponse> {
+pub(crate) fn fido2(raw: String, conv: &Conv<'_>) -> Result<FidoResponse> {
     let req = decode_pb::<FidoRequest>(raw)?;
 
     let mut cfg = Cfg::init();
@@ -32,26 +31,27 @@ pub fn fido2(raw: String, conv: &Conv<'_>) -> Result<FidoResponse> {
 
     let pin_cstring: Option<String> = if req.uv {
         match conv.send(PAM_PROMPT_ECHO_OFF, "Input Security key PIN: ") {
-            Ok(c) => match c {
-                Some(c) => match c.as_str() {
-                    Ok(d) => Some(d.to_string()),
-                    Err(e) => {
-                        tracing::warn!("failed to convert pin to string: {e:?}");
-                        return Err(e.into());
+            Ok(c) => {
+                if let Some(c) = c {
+                    match c.as_str() {
+                        Ok(d) => Some(d.to_owned()),
+                        Err(e) => {
+                            tracing::warn!("failed to convert pin to string: {e:?}");
+                            return Err(e.into());
+                        }
                     }
-                },
-                None => {
+                } else {
                     tracing::warn!("Failed to get PIN");
                     bail!("failed to get pin");
                 }
-            },
+            }
             Err(_) => bail!("failed to get pin"),
         }
     } else {
         None
     };
 
-    if let Some(ref pc) = pin_cstring {
+    if let Some(pc) = &pin_cstring {
         assertion_args.pin = Some(pc);
         assertion_args.uv = None;
     }

@@ -1,10 +1,17 @@
-//! Serves the skills bundled with `ak` over the MCP Skills extension (SEP-2640). rmcp handles the
-//! protocol; this builds the entries for `skills/list` and `skills/get` and serves the files
-//! through `resources/read`.
+//! Serves the skills bundled with `ak` over the MCP Skills extension (SEP-2640).
+//!
+//! rmcp handles the protocol; this builds the entries for `skills/list` and `skills/get` and serves
+//! the files through `resources/read`.
 
 use std::sync::LazyLock;
 
-use rmcp::{ErrorData as McpError, model::*};
+use rmcp::{
+    ErrorData as McpError,
+    model::{
+        CacheScope, GetSkillResult, ListSkillsResult, ReadResourceResult, Resource,
+        ResourceContents, SKILL_MD, Skill, SkillFrontmatter, SkillResource, SkillResources,
+    },
+};
 
 const TTL_MS: u64 = 300_000;
 
@@ -66,7 +73,7 @@ pub fn resources() -> Vec<Resource> {
             Resource::new(&skill.uri, &skill.frontmatter.name)
                 .with_description(&skill.frontmatter.description)
                 .with_mime_type("text/markdown")
-                .with_size(content.len() as u64)
+                .with_size(u64::try_from(content.len()).unwrap_or(u64::MAX))
         })
         .collect()
 }
@@ -83,6 +90,8 @@ pub fn read(uri: &str) -> Result<ReadResourceResult, McpError> {
 
 #[cfg(test)]
 mod tests {
+    use rmcp::model::{ErrorCode, validate_skills};
+
     use super::*;
 
     #[test]

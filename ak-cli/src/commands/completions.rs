@@ -1,11 +1,12 @@
-use clap::CommandFactory;
-use clap_complete::{Shell, generate};
 use std::io;
 
-use crate::CliArgs;
+use clap::CommandFactory as _;
+use clap_complete::{Shell, generate};
 use eyre::Result;
 
-pub async fn completions(shell: Shell) -> Result<()> {
+use crate::CliArgs;
+
+pub fn completions(shell: Shell) -> Result<()> {
     generate(shell, &mut CliArgs::command(), "ak", &mut io::stdout());
     Ok(())
 }

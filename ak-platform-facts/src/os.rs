@@ -34,7 +34,7 @@ fn go_style_arch() -> String {
         "powerpc64" => "ppc64",
         other => other,
     }
-    .to_string()
+    .to_owned()
 }
 
 pub fn gather() -> Result<OperatingSystemRequest> {

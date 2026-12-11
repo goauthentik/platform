@@ -1,7 +1,8 @@
-use crate::components::session::SessionOpened;
-use crate::components::{Component, SysdContext};
-use eyre::Result;
 use std::time::Duration;
+
+use eyre::Result;
+
+use crate::components::{Component, SysdContext, session::SessionOpened};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -30,7 +31,7 @@ pub struct AgentStarterComponent {
 }
 
 impl AgentStarterComponent {
-    pub fn new(ctx: SysdContext) -> AgentStarterComponent {
+    pub fn new(ctx: SysdContext) -> Self {
         let hctx = ctx.clone();
         ctx.events.on(move |_: SessionOpened| {
             let ctx = hctx.clone();
@@ -47,11 +48,12 @@ impl AgentStarterComponent {
             ctx.events.clone(),
             ctx.cancel.clone(),
         ));
-        AgentStarterComponent { ctx }
+        Self { ctx }
     }
 }
 
 #[tonic::async_trait]
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Component for AgentStarterComponent {
     fn id() -> &'static str {
         "agent_starter"
@@ -86,8 +88,8 @@ async fn start(ctx: SysdContext) {
             return;
         }
         tokio::select! {
-            _ = ctx.cancel.cancelled() => return,
-            _ = tokio::time::sleep(RETRY_DELAY) => {}
+            () = ctx.cancel.cancelled() => return,
+            () = tokio::time::sleep(RETRY_DELAY) => {}
         }
     }
 }
@@ -112,6 +114,10 @@ fn start_once(exec_path: &str, debug: bool) -> Result<()> {
     platform::run(exec_path, &user, &env)
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "returns None on platforms without a desktop agent"
+)]
 fn agent_exec_path() -> Option<&'static str> {
     #[cfg(target_os = "macos")]
     return Some("/Applications/authentik Agent.app");

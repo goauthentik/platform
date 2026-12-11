@@ -1,13 +1,13 @@
 use ak_agent::{Agent, config::ConfigV1Profile};
 use ak_platform::{generated::agent_ctrl::Profile, setup};
 use authentik_client::{apis::core_api::core_users_me_retrieve, models::SessionUser};
-use tauri::Emitter;
+use tauri::Emitter as _;
 use url::Url;
 
 use super::Result;
 
 #[derive(serde::Serialize)]
-pub struct DesktopProfile {
+pub(crate) struct DesktopProfile {
     #[serde(flatten)]
     profile: Profile,
     /// Cached, so it's still shown when the session can't renew.
@@ -15,7 +15,7 @@ pub struct DesktopProfile {
 }
 
 #[tauri::command]
-pub async fn list_profiles(state: tauri::State<'_, Agent>) -> Result<Vec<DesktopProfile>> {
+pub(crate) async fn list_profiles(state: tauri::State<'_, Agent>) -> Result<Vec<DesktopProfile>> {
     let profiles = state.list_profiles().await;
     let cfg = state.cfg.read().await;
     Ok(profiles
@@ -24,15 +24,17 @@ pub async fn list_profiles(state: tauri::State<'_, Agent>) -> Result<Vec<Desktop
             avatar: cfg
                 .profiles
                 .get(&profile.name)
-                .map(|p| p.avatar.clone())
-                .unwrap_or_default(),
+                .map_or_default(|p| p.avatar.clone()),
             profile,
         })
         .collect())
 }
 
 #[tauri::command]
-pub async fn get_user_info(profile: String, state: tauri::State<'_, Agent>) -> Result<SessionUser> {
+pub(crate) async fn get_user_info(
+    profile: String,
+    state: tauri::State<'_, Agent>,
+) -> Result<SessionUser> {
     let prof = state
         .cfg
         .read()
@@ -40,14 +42,14 @@ pub async fn get_user_info(profile: String, state: tauri::State<'_, Agent>) -> R
         .profiles
         .get(&profile)
         .cloned()
-        .ok_or_else(|| "profile not found".to_string())?;
+        .ok_or_else(|| "profile not found".to_owned())?;
     let cached_avatar = prof.avatar.clone();
     let me = core_users_me_retrieve(&prof.api_config().map_err(|e| e.to_string())?)
         .await
         .map_err(|e| e.to_string())?;
     if cached_avatar != me.user.avatar {
         if let Some(p) = state.cfg.write().await.profiles.get_mut(&profile) {
-            p.avatar = me.user.avatar.clone();
+            p.avatar.clone_from(&me.user.avatar);
         }
         if let Err(e) = state.cfg.save().await {
             tracing::warn!(profile, "failed to cache avatar: {e:?}");
@@ -57,12 +59,12 @@ pub async fn get_user_info(profile: String, state: tauri::State<'_, Agent>) -> R
 }
 
 #[tauri::command]
-pub async fn active_profile(state: tauri::State<'_, Agent>) -> Result<String> {
+pub(crate) async fn active_profile(state: tauri::State<'_, Agent>) -> Result<String> {
     Ok(state.cfg.read().await.active_profile.clone())
 }
 
 #[tauri::command]
-pub async fn setup_profile(
+pub(crate) async fn setup_profile(
     app: tauri::AppHandle,
     state: tauri::State<'_, Agent>,
     name: String,
@@ -75,7 +77,7 @@ pub async fn setup_profile(
 
 /// Sign in again with an existing profile's settings, e.g. after its refresh token expired.
 #[tauri::command]
-pub async fn reauth_profile(
+pub(crate) async fn reauth_profile(
     app: tauri::AppHandle,
     state: tauri::State<'_, Agent>,
     name: String,
@@ -87,7 +89,7 @@ pub async fn reauth_profile(
         .profiles
         .get(&name)
         .cloned()
-        .ok_or_else(|| "profile not found".to_string())?;
+        .ok_or_else(|| "profile not found".to_owned())?;
     device_flow(
         &app,
         &state,
@@ -125,7 +127,7 @@ async fn device_flow(
     .await
     .map_err(|e| format!("device flow setup failed: {e:#}"))?;
     let (Some(at), Some(rt)) = (prof.access_token, prof.refresh_token) else {
-        return Err("device flow setup did not return access/refresh token".to_string());
+        return Err("device flow setup did not return access/refresh token".to_owned());
     };
     agent
         .setup_profile(
@@ -144,7 +146,7 @@ async fn device_flow(
 }
 
 #[tauri::command]
-pub async fn delete_profile(state: tauri::State<'_, Agent>, name: String) -> Result<()> {
+pub(crate) async fn delete_profile(state: tauri::State<'_, Agent>, name: String) -> Result<()> {
     state
         .delete_profile(&name)
         .await

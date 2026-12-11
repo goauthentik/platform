@@ -1,14 +1,17 @@
+use std::{
+    any::Any,
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
+
+use ak_platform::{events::EventBus, storage::cfgmgr::ConfigManager};
 use eyre::Result;
-use std::any::Any;
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
 use tokio_util::sync::CancellationToken;
 
-use crate::cfg::Config;
-use crate::cfg::domain::DomainManager;
-use crate::state::StateStore;
-use ak_platform::events::EventBus;
-use ak_platform::storage::cfgmgr::ConfigManager;
+use crate::{
+    cfg::{Config, domain::DomainManager},
+    state::StateStore,
+};
 
 /// Maps component id -> concrete component instance, downcast on lookup.
 /// Mirrors Go's `component.Get[T]` helper (`pkg/agent_system/component/component.go`).
@@ -23,12 +26,12 @@ pub struct ComponentRegistry {
 impl ComponentRegistry {
     pub fn insert<T: Any + Send + Sync + 'static>(&self, id: &'static str, comp: Arc<T>) {
         let mut map = self.inner.write().unwrap_or_else(|e| e.into_inner());
-        map.insert(id, comp as Arc<dyn Any + Send + Sync>);
+        map.insert(id, comp);
     }
 
     pub fn get<T: Any + Send + Sync + 'static>(&self, id: &str) -> Option<Arc<T>> {
         let map = self.inner.read().unwrap_or_else(|e| e.into_inner());
-        map.get(id)?.clone().downcast::<T>().ok()
+        Arc::clone(map.get(id)?).downcast::<T>().ok()
     }
 }
 
@@ -63,7 +66,7 @@ impl SysdContext {
 }
 
 #[cfg(any(test, debug_assertions))]
-#[allow(clippy::unwrap_used)]
+#[expect(clippy::unwrap_used, reason = "test helpers")]
 pub mod testutils {
     use std::sync::Arc;
 

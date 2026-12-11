@@ -1,25 +1,27 @@
 use std::sync::Arc;
 
 use ak_flow_executor::executor::FlowExecutor;
-use ak_platform::generated::sys_auth::system_auth_token_server::SystemAuthToken;
 use ak_platform::generated::sys_auth::{
     InteractiveAuthResult, InteractiveChallenge, TokenAuthRequest,
-    interactive_challenge::PromptMeta,
+    interactive_challenge::PromptMeta, system_auth_token_server::SystemAuthToken as _,
 };
-use authentik_client::apis::endpoints_api::endpoints_agents_connectors_auth_ia_create;
-use authentik_client::models::{
-    ChallengeTypes, DeviceClassesEnum, FlowChallengeResponseRequest,
-    IdentificationChallengeResponseRequest, PasswordChallengeResponseRequest,
+use authentik_client::{
+    apis::endpoints_api::endpoints_agents_connectors_auth_ia_create,
+    models::{
+        ChallengeTypes, DeviceClassesEnum, FlowChallengeResponseRequest,
+        IdentificationChallengeResponseRequest, PasswordChallengeResponseRequest,
+    },
 };
 use hex::encode as hex_encode;
-use sha2::{Digest, Sha256};
+use sha2::{Digest as _, Sha256};
 use tonic::{Request, Status};
 
 use super::{fido, redirect_scheme};
-use crate::cfg::domain::LoadedDomain;
-use crate::components::SysdContext;
-use crate::components::auth::AuthComponent;
-use crate::util::to_status;
+use crate::{
+    cfg::domain::LoadedDomain,
+    components::{SysdContext, auth::AuthComponent},
+    util::to_status,
+};
 
 const QS_TOKEN: &str = "ak-auth-ia-token";
 const PASSWORD_PROMPT: &str = "authentik Password: ";
@@ -31,7 +33,7 @@ pub(super) fn device_token_hash(token: &str) -> String {
     hex_encode(hasher.finalize())
 }
 
-pub struct InteractiveAuthTransaction {
+pub(crate) struct InteractiveAuthTransaction {
     pub id: String,
     pub result: Option<InteractiveAuthResult>,
     pub session_id: Option<String>,
@@ -43,7 +45,7 @@ pub struct InteractiveAuthTransaction {
 }
 
 impl InteractiveAuthTransaction {
-    pub async fn new(
+    pub(crate) async fn new(
         id: String,
         ctx: SysdContext,
         domain: Arc<LoadedDomain>,
@@ -73,7 +75,7 @@ impl InteractiveAuthTransaction {
 
     /// Advances the flow, auto-solving identification/password where possible,
     /// until it produces a challenge for the client (or finishes).
-    pub async fn get_next_challenge(&mut self) -> Result<InteractiveChallenge, Status> {
+    pub(crate) async fn get_next_challenge(&mut self) -> Result<InteractiveChallenge, Status> {
         let Some(ch) = self.fex.challenge() else {
             return Err(Status::internal("no current flow challenge"));
         };
@@ -85,10 +87,10 @@ impl InteractiveAuthTransaction {
                 Ok(InteractiveChallenge {
                     txid: self.id.clone(),
                     finished: true,
-                    result: InteractiveAuthResult::PamPermDenied as i32,
+                    result: i32::from(InteractiveAuthResult::PamPermDenied),
                     prompt: c.error_message.unwrap_or_default(),
-                    prompt_meta: PromptMeta::PamErrorMsg as i32,
-                    component: "ak-stage-access-denied".to_string(),
+                    prompt_meta: i32::from(PromptMeta::PamErrorMsg),
+                    component: "ak-stage-access-denied".to_owned(),
                     ..Default::default()
                 })
             }
@@ -108,9 +110,9 @@ impl InteractiveAuthTransaction {
             }
             ChallengeTypes::AkStagePassword(_) => Ok(InteractiveChallenge {
                 txid: self.id.clone(),
-                prompt: PASSWORD_PROMPT.to_string(),
-                prompt_meta: PromptMeta::PamPromptEchoOff as i32,
-                component: "ak-stage-password".to_string(),
+                prompt: PASSWORD_PROMPT.to_owned(),
+                prompt_meta: i32::from(PromptMeta::PamPromptEchoOff),
+                component: "ak-stage-password".to_owned(),
                 ..Default::default()
             }),
             ChallengeTypes::AkStageAuthenticatorValidate(c) => {
@@ -168,7 +170,7 @@ impl InteractiveAuthTransaction {
             Err(e) => Ok(Some(InteractiveChallenge {
                 txid: self.id.clone(),
                 prompt: e.to_string(),
-                prompt_meta: PromptMeta::PamErrorMsg as i32,
+                prompt_meta: i32::from(PromptMeta::PamErrorMsg),
                 ..Default::default()
             })),
         }
@@ -224,7 +226,7 @@ impl InteractiveAuthTransaction {
         Ok(InteractiveChallenge {
             txid: self.id.clone(),
             finished: true,
-            result: InteractiveAuthResult::PamSuccess as i32,
+            result: i32::from(InteractiveAuthResult::PamSuccess),
             session_id,
             ..Default::default()
         })
@@ -236,17 +238,18 @@ impl InteractiveAuthTransaction {
 mod tests {
     use std::collections::HashMap;
 
-    use authentik_client::apis::configuration::Configuration;
-    use authentik_client::models::{
-        AccessDeniedChallenge, AuthenticatorValidationChallenge, ChallengeTypes, DeviceChallenge,
-        DeviceClassesEnum, IdentificationChallenge, PasswordChallenge,
+    use authentik_client::{
+        apis::configuration::Configuration,
+        models::{
+            AccessDeniedChallenge, AuthenticatorValidationChallenge, ChallengeTypes,
+            DeviceChallenge, DeviceClassesEnum, IdentificationChallenge, PasswordChallenge,
+        },
     };
     use httptest::{Expectation, Server, matchers::*, responders::json_encoded};
     use tokio::sync::RwLock;
 
     use super::*;
-    use crate::cfg::domain::DomainConfig;
-    use crate::context::testutils::test_context;
+    use crate::{cfg::domain::DomainConfig, context::testutils::test_context};
 
     fn test_domain(server: &Server) -> Arc<LoadedDomain> {
         let mut api = Configuration::new();
@@ -335,7 +338,10 @@ mod tests {
         assert!(!challenge.finished);
         assert_eq!(challenge.component, "ak-stage-password");
         assert_eq!(challenge.prompt, PASSWORD_PROMPT);
-        assert_eq!(challenge.prompt_meta, PromptMeta::PamPromptEchoOff as i32);
+        assert_eq!(
+            challenge.prompt_meta,
+            i32::from(PromptMeta::PamPromptEchoOff)
+        );
 
         let err = txn.solve_challenge("hunter2".to_string()).await.unwrap();
         assert!(err.is_none());
@@ -345,10 +351,10 @@ mod tests {
         assert!(challenge.finished);
         assert_eq!(
             challenge.result,
-            InteractiveAuthResult::PamPermDenied as i32
+            i32::from(InteractiveAuthResult::PamPermDenied)
         );
         assert_eq!(challenge.prompt, "Invalid credentials");
-        assert_eq!(challenge.prompt_meta, PromptMeta::PamErrorMsg as i32);
+        assert_eq!(challenge.prompt_meta, i32::from(PromptMeta::PamErrorMsg));
     }
 
     #[tokio::test]
@@ -388,7 +394,10 @@ mod tests {
         assert!(!challenge.finished);
         assert_eq!(challenge.component, "ak-stage-password");
         assert_eq!(challenge.prompt, PASSWORD_PROMPT);
-        assert_eq!(challenge.prompt_meta, PromptMeta::PamPromptEchoOff as i32);
+        assert_eq!(
+            challenge.prompt_meta,
+            i32::from(PromptMeta::PamPromptEchoOff)
+        );
 
         let err = txn.solve_challenge("hunter2".to_string()).await.unwrap();
         assert!(err.is_none());
@@ -396,7 +405,10 @@ mod tests {
         let challenge = txn.get_next_challenge().await.unwrap();
 
         assert!(!challenge.finished);
-        assert_eq!(challenge.prompt_meta, PromptMeta::PamBinaryPrompt as i32);
+        assert_eq!(
+            challenge.prompt_meta,
+            i32::from(PromptMeta::PamBinaryPrompt)
+        );
     }
 
     #[tokio::test]
@@ -423,6 +435,9 @@ mod tests {
         assert!(!challenge.finished);
         assert_eq!(challenge.component, "ak-stage-password");
         assert_eq!(challenge.prompt, PASSWORD_PROMPT);
-        assert_eq!(challenge.prompt_meta, PromptMeta::PamPromptEchoOff as i32);
+        assert_eq!(
+            challenge.prompt_meta,
+            i32::from(PromptMeta::PamPromptEchoOff)
+        );
     }
 }

@@ -1,6 +1,17 @@
-//! Stand-in for the `ICredentialProviderUserArray` LogonUI passes to
-//! `SetUserArray`, so a test pins the SID, qualified username and provider ID a
-//! `Credential` is built from rather than depending on the machine's accounts.
+//! Stand-in for the `ICredentialProviderUserArray` `LogonUI` passes to
+//! `SetUserArray`.
+//!
+//! Lets a test pin the SID, qualified username and provider ID a `Credential`
+//! is built from rather than depending on the machine's accounts.
+#![expect(
+    unsafe_code,
+    clippy::missing_trait_methods,
+    clippy::ref_as_ptr,
+    trivial_casts,
+    clippy::as_pointer_underscore,
+    clippy::inline_always,
+    reason = "fired inside `windows::core::implement`'s expansion, not code written here"
+)]
 
 use std::cell::RefCell;
 
@@ -27,11 +38,16 @@ pub const NON_LOCAL_USER_PROVIDER: GUID = GUID::from_u128(0x2a1b3c4d_5e6f_4a8b_9
 fn cotask_pwstr(value: &str) -> PWSTR {
     let wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
     let bytes = wide.len() * 2;
-    let ptr = unsafe { CoTaskMemAlloc(bytes) } as *mut u16;
+    // SAFETY: plain allocation; the result is checked for null below.
+    let ptr = unsafe { CoTaskMemAlloc(bytes) }.cast::<u16>();
     if ptr.is_null() {
         return PWSTR::null();
     }
-    unsafe { std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len()) };
+    // SAFETY: `ptr` is a fresh, non-null allocation of `wide.len()` `u16`s that
+    // cannot overlap `wide`.
+    unsafe {
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+    }
     PWSTR(ptr)
 }
 
@@ -46,7 +62,7 @@ impl TestUser {
     /// A local account, qualified `COMPUTER\name`.
     pub fn local(computer: &str, name: &str) -> Self {
         Self {
-            sid: "S-1-5-21-0-0-0-1001".to_string(),
+            sid: "S-1-5-21-0-0-0-1001".to_owned(),
             qualified_username: format!("{computer}\\{name}"),
             is_local: true,
         }
@@ -56,8 +72,8 @@ impl TestUser {
     /// through `CredPackAuthenticationBufferW`.
     pub fn non_local(upn: &str) -> Self {
         Self {
-            sid: "S-1-5-21-0-0-0-1002".to_string(),
-            qualified_username: upn.to_string(),
+            sid: "S-1-5-21-0-0-0-1002".to_owned(),
+            qualified_username: upn.to_owned(),
             is_local: false,
         }
     }
@@ -82,7 +98,10 @@ impl ICredentialProviderUser_Impl for FakeUser_Impl {
     }
 
     fn GetStringValue(&self, key: *const PROPERTYKEY) -> Result<PWSTR> {
-        let key = unsafe { key.as_ref() }.ok_or(windows::core::Error::from(E_INVALIDARG))?;
+        // SAFETY: the caller passes either null or a valid `PROPERTYKEY` that
+        // outlives this call.
+        let key =
+            unsafe { key.as_ref() }.ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
         if *key == PKEY_Identity_QualifiedUserName {
             Ok(cotask_pwstr(&self.user.qualified_username))
         } else {
@@ -118,15 +137,15 @@ impl ICredentialProviderUserArray_Impl for FakeUserArray_Impl {
     }
 
     fn GetCount(&self) -> Result<u32> {
-        Ok(self.users.borrow().len() as u32)
+        u32::try_from(self.users.borrow().len()).map_err(|_| E_INVALIDARG.into())
     }
 
     fn GetAt(&self, userindex: u32) -> Result<ICredentialProviderUser> {
         self.users
             .borrow()
-            .get(userindex as usize)
+            .get(usize::try_from(userindex).map_err(|_| E_INVALIDARG)?)
             .cloned()
             .map(|user| FakeUser { user }.into())
-            .ok_or(E_INVALIDARG.into())
+            .ok_or_else(|| E_INVALIDARG.into())
     }
 }

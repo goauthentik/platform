@@ -1,9 +1,10 @@
+use clap::Subcommand;
+use eyre::{Result, WrapErr as _};
+
 use crate::{
     App,
     auth::{aws, claude, k8s, raw, vault},
 };
-use clap::Subcommand;
-use eyre::{Result, WrapErr};
 
 #[derive(Subcommand, Clone)]
 pub enum AuthCommands {
@@ -56,7 +57,7 @@ pub enum AuthCommands {
         mount: String,
         #[arg(short, long, env = "VAULT_ADDR")]
         address: String,
-        /// CLI to run, e.g. `bao` for OpenBao
+        /// CLI to run, e.g. `bao` for `OpenBao`
         #[arg(short, long, default_value = "vault")]
         bin: String,
         /// Arguments passed to the CLI, after `--`
@@ -127,15 +128,17 @@ async fn vault(
         .env("BAO_TOKEN", &creds.client_token)
         .status()
         .wrap_err_with(|| format!("failed to run {bin}"))?;
-    std::process::exit(status.code().unwrap_or(1));
+    #[expect(clippy::exit, reason = "propagate the child's exit code")]
+    std::process::exit(status.code().unwrap_or(1_i32));
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 async fn raw(mut app: App, client_id: String) -> Result<()> {
     let creds = raw::get_credentials(
         app.clone().user().await?,
         raw::CredentialsOpts {
             profile: app.profile().await,
-            client_id: client_id.to_owned(),
+            client_id: client_id.clone(),
         },
     )
     .await?;
@@ -143,6 +146,7 @@ async fn raw(mut app: App, client_id: String) -> Result<()> {
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 async fn aws(mut app: App, provider: aws::AWSProviderArgs) -> Result<()> {
     let creds = aws::get_credentials(
         app.clone().user().await?,
@@ -156,6 +160,7 @@ async fn aws(mut app: App, provider: aws::AWSProviderArgs) -> Result<()> {
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 async fn aws_eks(mut app: App, provider: aws::AWSProviderArgs, cluster: String) -> Result<()> {
     let creds = aws::get_eks_credentials(
         app.clone().user().await?,
@@ -172,12 +177,13 @@ async fn aws_eks(mut app: App, provider: aws::AWSProviderArgs, cluster: String) 
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 async fn kubectl(mut app: App, client_id: String) -> Result<()> {
     let creds = k8s::get_credentials(
         app.clone().user().await?,
         k8s::CredentialsOpts {
             profile: app.profile().await,
-            client_id: client_id.to_owned(),
+            client_id: client_id.clone(),
         },
     )
     .await?;
@@ -185,6 +191,7 @@ async fn kubectl(mut app: App, client_id: String) -> Result<()> {
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "CLI output")]
 async fn claude(
     mut app: App,
     client_id: String,
@@ -197,11 +204,11 @@ async fn claude(
         app.clone().user().await?,
         claude::CredentialsOpts {
             profile: app.profile().await,
-            client_id: client_id.to_owned(),
-            federation_rule_id: federation_rule_id.to_owned(),
-            organization_id: organization_id.to_owned(),
-            service_account_id: service_account_id.to_owned(),
-            workspace_id: workspace_id.to_owned(),
+            client_id: client_id.clone(),
+            federation_rule_id: federation_rule_id.clone(),
+            organization_id: organization_id.clone(),
+            service_account_id: service_account_id.clone(),
+            workspace_id: workspace_id.clone(),
         },
     )
     .await?;

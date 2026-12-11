@@ -1,11 +1,12 @@
-use std::io::{IsTerminal, stdout};
+use std::io::{IsTerminal as _, stdout};
 
-use crate::string::PlatformString;
 use env_filter::FilteredLog;
 use eyre::Result;
 pub use log::LevelFilter;
 use log::Log;
 use simplelog::{ConfigBuilder, TermLogger};
+
+use crate::string::PlatformString;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -31,7 +32,7 @@ pub struct LogBuilder {
 
 impl LogBuilder {
     pub fn new(name: PlatformString) -> Self {
-        LogBuilder {
+        Self {
             name,
             filter: vec![],
             allow_platform: true,
@@ -41,21 +42,25 @@ impl LogBuilder {
         }
     }
 
+    #[must_use]
     pub fn allow_platform(mut self, allow_platform: bool) -> Self {
         self.allow_platform = allow_platform;
         self
     }
 
+    #[must_use]
     pub fn allow_stdout(mut self, allow_stdout: bool) -> Self {
         self.allow_stdout = allow_stdout;
         self
     }
 
+    #[must_use]
     pub fn force_stdout(mut self, force_stdout: bool) -> Self {
         self.force_stdout = force_stdout;
         self
     }
 
+    #[must_use]
     pub fn with_default_filters(mut self) -> Self {
         self.filter.push(("bollard".to_owned(), LevelFilter::Warn));
         self.filter.push(("h2".to_owned(), LevelFilter::Warn));
@@ -72,11 +77,17 @@ impl LogBuilder {
         self
     }
 
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API, callers pass string literals"
+    )]
     pub fn with_filter<T: ToString>(mut self, module: T, level: LevelFilter) -> Self {
         self.filter.push((module.to_string(), level));
         self
     }
 
+    #[must_use]
     pub fn default_level(mut self, level: LevelFilter) -> Self {
         self.default_level = level;
         self
@@ -85,13 +96,13 @@ impl LogBuilder {
     fn build_filter(&self) -> env_filter::Filter {
         let mut builder = env_filter::Builder::new();
         builder.filter_level(self.default_level);
-        for (_mod, filter) in self.filter.clone() {
-            builder.filter(Some(&_mod), filter);
+        for (module, filter) in self.filter.clone() {
+            builder.filter(Some(&module), filter);
         }
         builder.build()
     }
 
-    fn get_stdout_logger(&self) -> Box<dyn Log> {
+    fn get_stdout_logger() -> Box<dyn Log> {
         TermLogger::new(
             LevelFilter::Trace,
             ConfigBuilder::new()
@@ -106,7 +117,7 @@ impl LogBuilder {
 
     fn get_platform_logger(&self) -> Result<Box<dyn Log>> {
         #[cfg(target_os = "macos")]
-        return macos::init_log(&self.name.clone().for_current().to_owned());
+        return macos::init_log(&self.name.clone().for_current());
         #[cfg(target_os = "linux")]
         return linux::init_log(&self.name.clone().for_current());
         #[cfg(target_os = "windows")]
@@ -121,15 +132,15 @@ impl LogBuilder {
             .map(|(_, level)| *level)
             .fold(self.default_level, std::cmp::max);
         let inner: Box<dyn Log> = if self.allow_stdout && (env_interactive() || self.force_stdout) {
-            self.get_stdout_logger()
+            Self::get_stdout_logger()
         } else {
             match self.get_platform_logger() {
                 Ok(l) => l,
                 Err(_) => {
                     if self.allow_stdout {
-                        self.get_stdout_logger()
+                        Self::get_stdout_logger()
                     } else {
-                        void::VoidLogger::new()
+                        Box::new(void::VoidLogger)
                     }
                 }
             }
@@ -139,9 +150,10 @@ impl LogBuilder {
 
     pub fn enable(&self) {
         let (logger, max_level) = self.build();
-        log::set_boxed_logger(logger)
-            .map(|()| log::set_max_level(max_level))
-            .unwrap_or_else(|_| eprintln!("Failed to setup logger"));
+        log::set_boxed_logger(logger).map_or_else(
+            |_| eprintln!("Failed to setup logger"),
+            |()| log::set_max_level(max_level),
+        );
     }
 }
 

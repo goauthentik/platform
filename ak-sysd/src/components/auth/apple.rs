@@ -1,17 +1,17 @@
-use crate::components::SysdContext;
-use crate::util::to_status;
 use ak_platform::generated::sys_auth_apple::{
     RegisterDeviceRequest, RegisterDeviceResponse, RegisterUserRequest, RegisterUserResponse,
 };
-use authentik_client::apis::endpoints_api::{
-    endpoints_agents_psso_register_device_create, endpoints_agents_psso_register_user_create,
-};
-use authentik_client::models::{
-    AgentPssoDeviceRegistrationRequest, AgentPssoUserRegistrationRequest,
+use authentik_client::{
+    apis::endpoints_api::{
+        endpoints_agents_psso_register_device_create, endpoints_agents_psso_register_user_create,
+    },
+    models::{AgentPssoDeviceRegistrationRequest, AgentPssoUserRegistrationRequest},
 };
 use tonic::Status;
 
-pub async fn register_user(
+use crate::{components::SysdContext, util::to_status};
+
+pub(super) async fn register_user(
     ctx: &SysdContext,
     req: RegisterUserRequest,
 ) -> Result<RegisterUserResponse, Status> {
@@ -29,7 +29,7 @@ pub async fn register_user(
     })
 }
 
-pub async fn register_device(
+pub(super) async fn register_device(
     ctx: &SysdContext,
     req: RegisterDeviceRequest,
 ) -> Result<RegisterDeviceResponse, Status> {

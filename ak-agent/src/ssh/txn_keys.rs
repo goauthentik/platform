@@ -1,12 +1,11 @@
 use ak_platform::shared::{EXT_AUTHENTIK_PLATFORM_SSH_HOST_KEY, EXT_AUTHENTIK_PLATFORM_SSH_TOKEN};
+use eyre::{Result, WrapErr as _};
 use ssh_key::{
     Algorithm, PrivateKey,
     certificate::{Builder, CertType},
     public::KeyData,
     rand_core::OsRng,
 };
-
-use eyre::{Result, WrapErr};
 
 pub fn generate_ssh_private_key() -> Result<PrivateKey> {
     PrivateKey::random(&mut OsRng, Algorithm::Ed25519)

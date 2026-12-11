@@ -1,8 +1,13 @@
-use ak_platform::generated::ping::ping_client::PingClient;
-use ak_platform::generated::sys_directory::system_directory_client::SystemDirectoryClient;
-use ak_platform::paths::{SysdSocketID, sysd_socket_path};
-use eyre::{Result, bail};
 use std::collections::{BTreeMap, HashMap};
+
+use ak_platform::{
+    generated::{
+        ping::ping_client::PingClient,
+        sys_directory::system_directory_client::SystemDirectoryClient,
+    },
+    paths::{SysdSocketID, sysd_socket_path},
+};
+use eyre::{Result, bail};
 
 pub struct CheckResult {
     pub category: String,
@@ -12,7 +17,7 @@ pub struct CheckResult {
 
 fn result_from_error(category: &str, message: impl std::fmt::Display) -> CheckResult {
     CheckResult {
-        category: category.to_string(),
+        category: category.to_owned(),
         message: message.to_string(),
         success: false,
     }
@@ -21,6 +26,7 @@ fn result_from_error(category: &str, message: impl std::fmt::Display) -> CheckRe
 /// Runs setup diagnostics and prints a pass/fail tree, mirroring Go's
 /// `ak-sysd troubleshoot check` subcommand output
 /// (`pkg/agent_system/check/{check.go,check_nss.go,check_pam.go}`).
+#[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn run_checks() -> Result<()> {
     let mut results = vec![
         check_nss_passwd(),
@@ -65,7 +71,7 @@ fn read_nsswitch() -> Result<HashMap<String, String>> {
         let Some((db, sources)) = line.split_once(':') else {
             continue;
         };
-        dbs.insert(db.trim().to_string(), sources.trim().to_string());
+        dbs.insert(db.trim().to_owned(), sources.trim().to_owned());
     }
     Ok(dbs)
 }
@@ -82,8 +88,8 @@ fn check_nss_passwd() -> CheckResult {
         Ok(nss) => {
             if nss.get("passwd").is_some_and(|v| v.contains("authentik")) {
                 CheckResult {
-                    category: "NSS".to_string(),
-                    message: "nsswitch uses authentik for passwd lookups".to_string(),
+                    category: "NSS".to_owned(),
+                    message: "nsswitch uses authentik for passwd lookups".to_owned(),
                     success: true,
                 }
             } else {
@@ -99,8 +105,8 @@ fn check_nss_shadow() -> CheckResult {
         Ok(nss) => {
             if nss.get("shadow").is_some_and(|v| v.contains("authentik")) {
                 CheckResult {
-                    category: "NSS".to_string(),
-                    message: "nsswitch uses authentik for shadow lookups".to_string(),
+                    category: "NSS".to_owned(),
+                    message: "nsswitch uses authentik for shadow lookups".to_owned(),
                     success: true,
                 }
             } else {
@@ -116,8 +122,8 @@ fn check_nss_group() -> CheckResult {
         Ok(nss) => {
             if nss.get("group").is_some_and(|v| v.contains("authentik")) {
                 CheckResult {
-                    category: "NSS".to_string(),
-                    message: "nsswitch uses authentik for group lookups".to_string(),
+                    category: "NSS".to_owned(),
+                    message: "nsswitch uses authentik for group lookups".to_owned(),
                     success: true,
                 }
             } else {
@@ -133,8 +139,8 @@ fn check_pam_auth() -> CheckResult {
         Ok(cfg) => {
             if cfg.contains("pam_authentik.so") {
                 CheckResult {
-                    category: "PAM".to_string(),
-                    message: "PAM uses authentik for authentication".to_string(),
+                    category: "PAM".to_owned(),
+                    message: "PAM uses authentik for authentication".to_owned(),
                     success: true,
                 }
             } else {
@@ -150,8 +156,8 @@ fn check_pam_session() -> CheckResult {
         Ok(cfg) => {
             if cfg.contains("pam_authentik.so") {
                 CheckResult {
-                    category: "PAM".to_string(),
-                    message: "PAM uses authentik for sessions".to_string(),
+                    category: "PAM".to_owned(),
+                    message: "PAM uses authentik for sessions".to_owned(),
                     success: true,
                 }
             } else {
@@ -173,7 +179,7 @@ async fn check_nss_direct() -> CheckResult {
 
     match attempt.await {
         Ok(count) => CheckResult {
-            category: "NSS".to_string(),
+            category: "NSS".to_owned(),
             message: format!("Successfully listed {count} authentik users"),
             success: true,
         },
@@ -192,12 +198,12 @@ async fn check_agent_connectivity() -> CheckResult {
 
     match attempt.await {
         Ok(()) => CheckResult {
-            category: "Agent".to_string(),
-            message: "sysd is reachable on the default socket".to_string(),
+            category: "Agent".to_owned(),
+            message: "sysd is reachable on the default socket".to_owned(),
             success: true,
         },
         Err(e) => CheckResult {
-            category: "Agent".to_string(),
+            category: "Agent".to_owned(),
             message: format!("sysd is not reachable: {e}"),
             success: false,
         },

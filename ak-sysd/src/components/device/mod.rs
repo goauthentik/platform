@@ -1,27 +1,36 @@
-use crate::cfg::domain::LoadedDomain;
-use crate::components::auth::AuthComponent;
-use crate::components::{Component, SysdContext};
-use crate::util::to_status;
-use ak_platform::generated::agent::{RequestHeader, ResponseHeader};
-use ak_platform::generated::agent_auth::{
-    CurrentTokenRequest, agent_auth_client::AgentAuthClient, current_token_request,
+use std::sync::Arc;
+
+use ak_platform::{
+    generated::{
+        agent::{RequestHeader, ResponseHeader},
+        agent_auth::{
+            CurrentTokenRequest, agent_auth_client::AgentAuthClient, current_token_request,
+        },
+        sys_platform::{
+            PlatformEndpointRequest, PlatformEndpointResponse,
+            system_platform_server::{SystemPlatform, SystemPlatformServer},
+        },
+    },
+    net::server::creds::ProcCredentials,
+    paths::SysdSocketID,
+    shared::AuthentikClaims,
 };
-use ak_platform::generated::sys_platform::{
-    PlatformEndpointRequest, PlatformEndpointResponse,
-    system_platform_server::{SystemPlatform, SystemPlatformServer},
+use authentik_client::{
+    apis::Error as ApiError,
+    models::{AgentConfig, DeviceFactsRequest},
 };
-use ak_platform::net::server::creds::ProcCredentials;
-use ak_platform::paths::SysdSocketID;
-use ak_platform::shared::AuthentikClaims;
-use authentik_client::apis::Error as ApiError;
-use authentik_client::models::{AgentConfig, DeviceFactsRequest};
-use eyre::{Context, OptionExt, Result, bail};
+use eyre::{Context as _, OptionExt as _, Result, bail};
 use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use tonic::{Request, Response, Status};
+
+use crate::{
+    cfg::domain::LoadedDomain,
+    components::{Component, SysdContext, auth::AuthComponent},
+    util::to_status,
+};
 
 const DEFAULT_REFRESH_INTERVAL_SECS: u64 = 30 * 60;
 
@@ -36,8 +45,8 @@ pub struct DeviceComponent {
 }
 
 impl DeviceComponent {
-    pub fn new(ctx: SysdContext) -> DeviceComponent {
-        DeviceComponent { ctx }
+    pub fn new(ctx: SysdContext) -> Self {
+        Self { ctx }
     }
 
     /// Gathers device facts off the async runtime.
@@ -46,8 +55,13 @@ impl DeviceComponent {
     /// blocking C++ FFI and routinely takes several seconds (it runs ten
     /// tables, including the `processes`/`users`/`groups` ones), so calling it
     /// directly from a task stalls every other task on that worker thread.
-    async fn gather_facts() -> Result<DeviceFactsRequest> {
-        tokio::task::spawn_blocking(ak_platform_facts::gather)
+    ///
+    /// Which facts are gathered comes from the `facts` section of the sysd
+    /// config. It's read on every call, so a reloaded config applies from the
+    /// next checkin.
+    async fn gather_facts(ctx: &SysdContext) -> Result<DeviceFactsRequest> {
+        let opts = ctx.cfg.read().await.facts.clone();
+        tokio::task::spawn_blocking(move || ak_platform_facts::gather_with(&opts))
             .await
             .map_err(|e| eyre::eyre!("gathering device facts failed: {e}"))
     }
@@ -62,7 +76,7 @@ impl DeviceComponent {
         let Some(domain) = domains.iter().find(|d| d.cfg.domain == domain_name) else {
             bail!("domain not found: {domain_name}");
         };
-        let facts = Self::gather_facts().await?;
+        let facts = Self::gather_facts(&self.ctx).await?;
         checkin(&self.ctx, domain, facts).await
     }
 
@@ -84,7 +98,7 @@ impl DeviceComponent {
                 header: Some(RequestHeader {
                     profile: req.profile.clone(),
                 }),
-                r#type: current_token_request::Type::Verified as i32,
+                r#type: i32::from(current_token_request::Type::Verified),
                 caller_pid,
             })
             .await?
@@ -99,6 +113,7 @@ impl DeviceComponent {
 }
 
 #[tonic::async_trait]
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Component for DeviceComponent {
     fn id() -> &'static str {
         "device"
@@ -110,7 +125,7 @@ impl Component for DeviceComponent {
             loop {
                 let domains = ctx.domains.domains().await;
                 for d in domains {
-                    let facts = match DeviceComponent::gather_facts().await {
+                    let facts = match Self::gather_facts(&ctx).await {
                         Ok(facts) => facts,
                         Err(e) => {
                             tracing::warn!(domain = d.cfg.domain, "{e:?}");
@@ -130,8 +145,8 @@ impl Component for DeviceComponent {
                     + jitter;
                 tracing::info!(delay, "Waiting seconds before next checkin...");
                 tokio::select! {
-                    _ = tokio::time::sleep(std::time::Duration::from_secs(delay)) => {}
-                    _ = ctx.cancel.cancelled() => return,
+                    () = tokio::time::sleep(std::time::Duration::from_secs(delay)) => {}
+                    () = ctx.cancel.cancelled() => return,
                 }
             }
         });
@@ -176,7 +191,7 @@ async fn checkin(ctx: &SysdContext, d: &LoadedDomain, facts: DeviceFactsRequest)
 fn ensure_callers_socket(path: &str, caller: &ProcCredentials) -> Result<()> {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::MetadataExt;
+        use std::os::unix::fs::MetadataExt as _;
         let uid = caller.uid().ok_or_eyre("unknown caller uid")?;
         if std::fs::metadata(path)?.uid() != uid {
             bail!("agent socket is not owned by the caller");
@@ -224,9 +239,8 @@ impl SystemPlatform for DeviceComponent {
             let Some(jwks_challenge) = &remote.jwks_challenge else {
                 continue;
             };
-            let jwks_value = match serde_json::to_value(jwks_challenge) {
-                Ok(v) => v,
-                Err(_) => continue,
+            let Ok(jwks_value) = serde_json::to_value(jwks_challenge) else {
+                continue;
             };
             let jwks: jsonwebtoken::jwk::JwkSet = match serde_json::from_value(jwks_value) {
                 Ok(v) => v,
@@ -258,7 +272,7 @@ impl SystemPlatform for DeviceComponent {
             let now = chrono::Utc::now().timestamp();
             let claims = EndpointClaims {
                 iss: ak_platform_facts::serial().unwrap_or_default(),
-                aud: "goauthentik.io/platform/endpoint".to_string(),
+                aud: "goauthentik.io/platform/endpoint".to_owned(),
                 atc: req.challenge.clone(),
                 iat: now,
                 exp: now + 5 * 60,
@@ -292,9 +306,11 @@ impl SystemPlatform for DeviceComponent {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::ensure_callers_socket;
-    use ak_platform::net::server::creds::ProcCredentials;
     use std::os::unix::fs::MetadataExt;
+
+    use ak_platform::net::server::creds::ProcCredentials;
+
+    use super::ensure_callers_socket;
 
     #[test]
     fn callers_socket() {

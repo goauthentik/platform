@@ -1,5 +1,4 @@
-use ak_platform::log::LogBuilder;
-use ak_platform::string::PlatformString;
+use ak_platform::{log::LogBuilder, string::PlatformString};
 
 fn main() {
     LogBuilder::new(

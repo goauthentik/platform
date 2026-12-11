@@ -26,5 +26,3 @@ tokio = { workspace = true, features = [
 tower = { workspace = true }
 sentry = { workspace = true }
 
-[dev-dependencies]
-hyper-util = { workspace = true, features = ["tokio"] }

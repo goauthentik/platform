@@ -1,7 +1,8 @@
-use std::future::Future;
-use std::pin::Pin;
-use std::task::{Context, Poll};
-use std::time::Instant;
+use std::{
+    pin::Pin,
+    task::{Context, Poll},
+    time::Instant,
+};
 
 use tonic::{Code, Status};
 use tower::{Layer, Service};
@@ -39,9 +40,9 @@ where
     S::Future: Send + 'static,
     ReqBody: Send + 'static,
 {
-    type Response = S::Response;
     type Error = S::Error;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+    type Response = S::Response;
 
     fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         self.inner.poll_ready(cx)
@@ -52,8 +53,7 @@ where
         let peer_pid = req
             .extensions()
             .get::<ProcCredentials>()
-            .map(|c| c.pid())
-            .unwrap_or(-1);
+            .map_or(-1, |c| c.pid());
         let start = Instant::now();
 
         // Tower clone trick: swap the ready service out, put a fresh clone back.
@@ -70,7 +70,7 @@ where
             );
 
             let result = inner.call(req).await;
-            let time_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let time_ms = start.elapsed().as_secs_f64() * 1000.0_f64;
             // A trailers-only response (the common tonic error path) carries
             // `grpc-status`/`grpc-message` in the headers; a successful unary call
             // carries them in the trailers, so an absent header is treated as `Ok`.
@@ -101,7 +101,7 @@ where
 fn split_grpc_path(path: &str) -> (String, String) {
     let trimmed = path.trim_start_matches('/');
     match trimmed.split_once('/') {
-        Some((service, method)) => (service.to_string(), method.to_string()),
-        None => (trimmed.to_string(), String::new()),
+        Some((service, method)) => (service.to_owned(), method.to_owned()),
+        None => (trimmed.to_owned(), String::new()),
     }
 }

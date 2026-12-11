@@ -6,9 +6,11 @@
 //! its audit token (macOS) or pidfd (Linux), each parent link by kernel
 //! unique ids (macOS) or start time.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex},
+};
 #[cfg(target_os = "linux")]
 use std::{os::fd::OwnedFd, sync::Arc};
 
@@ -148,7 +150,7 @@ impl Caller {
     /// The peer's parent, or the peer itself when it was started directly by
     /// the session (e.g. an app launched from the Finder).
     fn parent(&self) -> Option<&CallerProcess> {
-        self.chain.get(1).or(self.chain.first())
+        self.chain.get(1).or_else(|| self.chain.first())
     }
 
     /// Command line of the peer's parent, shown in prompts.
@@ -286,8 +288,7 @@ impl Caller {
         let env = caller
             .chain
             .first()
-            .map(|p| environ(&mut sys, Pid::from_u32(p.pid)))
-            .unwrap_or_default();
+            .map_or_default(|p| environ(&mut sys, Pid::from_u32(p.pid)));
         caller.ai_agent = ai_agent::detect(&caller.chain, &|name| ai_agent::env_var(&env, name));
         caller.app = find_app(&caller.chain);
         if let Some(app) = &caller.app {
@@ -442,7 +443,7 @@ fn cached_signature_in(
     cache.lookups += 1;
     let now = cache.lookups;
     if cache.entries.len() >= MAX_SIGNATURES {
-        let cutoff = now.saturating_sub(MAX_SIGNATURES as u64 / 2);
+        let cutoff = now.saturating_sub(u64::try_from(MAX_SIGNATURES / 2).unwrap_or(u64::MAX));
         cache.entries.retain(|_, (used, _)| *used > cutoff);
     }
     let (used, sig) = cache
@@ -467,15 +468,20 @@ fn cached_user_name(user_id: &str) -> Option<String> {
 }
 
 #[cfg(unix)]
+#[expect(unsafe_code, reason = "getpwuid_r FFI")]
 fn user_name(user_id: &str) -> Option<String> {
     let uid: libc::uid_t = user_id.parse().ok()?;
+    // SAFETY: `passwd` is plain C data for which all-zero is a valid value.
     let mut pw: libc::passwd = unsafe { std::mem::zeroed() };
     let mut out: *mut libc::passwd = std::ptr::null_mut();
-    let mut buf = vec![0 as libc::c_char; 4096];
-    let rc = unsafe { libc::getpwuid_r(uid, &mut pw, buf.as_mut_ptr(), buf.len(), &mut out) };
-    if rc != 0 || out.is_null() || pw.pw_name.is_null() {
+    let mut buf: Vec<libc::c_char> = vec![0; 4096];
+    // SAFETY: all pointers are valid for the call and `buf.len()` is `buf`'s real size.
+    let rc =
+        unsafe { libc::getpwuid_r(uid, &raw mut pw, buf.as_mut_ptr(), buf.len(), &raw mut out) };
+    if rc != 0_i32 || out.is_null() || pw.pw_name.is_null() {
         return None;
     }
+    // SAFETY: on success `pw_name` is a NUL-terminated string inside `buf`, which is alive.
     let name = unsafe { std::ffi::CStr::from_ptr(pw.pw_name) };
     Some(name.to_string_lossy().into_owned())
 }
@@ -499,9 +505,7 @@ fn refresh(sys: &mut System, pid: Pid) -> Option<&Process> {
 fn environ(sys: &mut System, pid: Pid) -> Vec<std::ffi::OsString> {
     let kind = ProcessRefreshKind::nothing().with_environ(UpdateKind::OnlyIfNotSet);
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, kind);
-    sys.process(pid)
-        .map(|p| p.environ().to_vec())
-        .unwrap_or_default()
+    sys.process(pid).map_or_default(|p| p.environ().to_vec())
 }
 
 /// The outermost `.app` bundle an executable lives in (helpers are nested in
@@ -548,8 +552,7 @@ fn app_from_bundle(pid: u32, bundle: PathBuf) -> CallerApp {
         pid,
         name: bundle
             .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+            .map_or_default(|s| s.to_string_lossy().into_owned()),
         path: bundle,
         bundle_id: None,
         icon: None,
@@ -578,7 +581,8 @@ mod tests {
     #[test]
     fn outer_bundle_skips_nested_helpers() {
         let exe = Path::new(
-            "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper",
+            "/Applications/Visual Studio Code.app/Contents/Frameworks/Code \
+             Helper.app/Contents/MacOS/Code Helper",
         );
         assert_eq!(
             outer_bundle(exe),

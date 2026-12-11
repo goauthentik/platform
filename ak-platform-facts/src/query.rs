@@ -39,8 +39,8 @@ const QUERIES: &[NamedQuery] = &[
     },
     NamedQuery {
         name: "processes_with_user",
-        sql: "SELECT p.pid, p.name, p.path, p.cmdline, u.username FROM processes p \
-              LEFT JOIN users u ON p.uid = u.uid",
+        sql: "SELECT p.pid, p.name, p.path, p.cmdline, u.username FROM processes p LEFT JOIN \
+              users u ON p.uid = u.uid",
     },
     NamedQuery {
         name: "users",
@@ -82,12 +82,13 @@ const QUERIES: &[NamedQuery] = &[
         // WMI class; encryption_method is TEXT with unverified exact
         // string values, so it isn't used in the boolean "is encrypted"
         // logic.
-        sql: "SELECT drive_letter, protection_status, conversion_status, encryption_method \
-              FROM bitlocker_info",
+        sql: "SELECT drive_letter, protection_status, conversion_status, encryption_method FROM \
+              bitlocker_info",
     },
     NamedQuery {
         name: "default_gateway",
-        sql: "SELECT gateway, type, metric FROM routes WHERE destination = '0.0.0.0' AND netmask = 0",
+        sql: "SELECT gateway, type, metric FROM routes WHERE destination = '0.0.0.0' AND netmask \
+              = 0",
     },
     NamedQuery {
         name: "macos_firewall",
