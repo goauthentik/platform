@@ -14,6 +14,7 @@ members = [
     "ak-pam",
     "ak-platform-authz",
     "ak-platform-authz-caller",
+    "ak-platform-endpoint",
     "ak-platform-facts",
     "ak-platform-e2e",
     "ak-platform-keyring",
@@ -166,9 +167,10 @@ ak-meta = { path = "ak-meta" }
 ak-platform = { path = "ak-platform" }
 ak-platform-authz = { path = "ak-platform-authz" }
 ak-platform-authz-caller = { path = "ak-platform-authz-caller" }
+ak-platform-endpoint = { path = "ak-platform-endpoint" }
 ak-platform-keyring = { path = "ak-platform-keyring" }
 ak-platform-serde-policy = { path = "ak-platform-serde-policy" }
-authentik-client = { version = "2026.11.0", default-features = false, features = [
+authentik-client = { version = "2027.2.0-rc1", default-features = false, features = [
     "rustls",
 ] }
 base64 = "0.23.0"
@@ -213,6 +215,7 @@ sysinfo = { version = "0.40.4", default-features = false }
 tauri = "2"
 tauri-build = "2"
 tempfile = "3"
+thiserror = "2.0.21"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "sync"] }
 tokio-stream = "0.1.18"
 tokio-util = "0.7"
@@ -221,6 +224,7 @@ tonic-prost = { version = "0.14" }
 tower = { version = "0.5.3", features = ["util"] }
 tracing = { version = "0.1.44", features = ["log-always"] }
 tracing-subscriber = "0.3"
+uniffi = { version = "0.33.0", features = ["tokio"] }
 url = "2.5.8"
 uuid = { version = "1.23.3", features = ["v4"] }
 windows = { version = "0.62", features = [
@@ -263,3 +267,6 @@ windows-core = "0.62"
 winreg = { version = "0.56", features = ["serialization-serde"] }
 yaml_serde = "0.10.7"
 zbus = "5"
+
+[patch.crates-io]
+authentik-client = { path = "../ak/client-rust" }

@@ -125,6 +125,20 @@ public class SysdBridge {
         }
     }
 
+    /// A fresh device-signed token for `url`, or nil when `url` isn't a flow with an endpoint stage.
+    public func endpointFlowToken(url: URL) async throws -> String? {
+        return try await self.withClient { client in
+            let agentPlatform = SystemPlatform.Client(wrapping: client)
+            let reply = try await agentPlatform.endpointFlow(
+                request: ClientRequest(
+                    message: EndpointFlowRequest.with {
+                        $0.url = url.absoluteString
+                    })
+            )
+            return reply.token.isEmpty ? nil : reply.token
+        }
+    }
+
     public func interactiveAuthSupported() async throws -> Bool {
         return try await self.withClient { client in
             let c = Ping.Client(wrapping: client)

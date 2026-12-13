@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- TEMP: test instance; replace with mdm-managed associated domains before shipping -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>authsrv:ak.beryju.dev?mode=developer</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(AK_BUNDLE_PREFIX).platform.shared</string>
+	</array>
+</dict>
+</plist>

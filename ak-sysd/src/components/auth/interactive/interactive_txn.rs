@@ -5,6 +5,7 @@ use ak_platform::generated::sys_auth::{
     InteractiveAuthResult, InteractiveChallenge, TokenAuthRequest,
     interactive_challenge::PromptMeta, system_auth_token_server::SystemAuthToken as _,
 };
+use ak_platform_endpoint::device_token_hash;
 use authentik_client::{
     apis::endpoints_api::endpoints_agents_connectors_auth_ia_create,
     models::{
@@ -12,8 +13,6 @@ use authentik_client::{
         IdentificationChallengeResponseRequest, PasswordChallengeResponseRequest,
     },
 };
-use hex::encode as hex_encode;
-use sha2::{Digest as _, Sha256};
 use tonic::{Request, Status};
 
 use super::{fido, redirect_scheme};
@@ -25,13 +24,6 @@ use crate::{
 
 const QS_TOKEN: &str = "ak-auth-ia-token";
 const PASSWORD_PROMPT: &str = "authentik Password: ";
-
-// Value of the X-Authentik-Platform-Auth-DTH header.
-pub(super) fn device_token_hash(token: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(token.as_bytes());
-    hex_encode(hasher.finalize())
-}
 
 pub(crate) struct InteractiveAuthTransaction {
     pub id: String,

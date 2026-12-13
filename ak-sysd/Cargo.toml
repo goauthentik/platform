@@ -16,6 +16,7 @@ path = "src/main.rs"
 ak-flow-executor = { workspace = true }
 ak-meta = { workspace = true }
 ak-platform = { workspace = true }
+ak-platform-endpoint = { workspace = true }
 ak-platform-facts = { path = "../ak-platform-facts" }
 ak-platform-keyring = { workspace = true }
 ak-platform-serde-policy = { workspace = true }

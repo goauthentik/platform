@@ -7,7 +7,8 @@ use ak_platform::{
             CurrentTokenRequest, agent_auth_client::AgentAuthClient, current_token_request,
         },
         sys_platform::{
-            PlatformEndpointRequest, PlatformEndpointResponse,
+            EndpointFlowRequest, EndpointFlowResponse, PlatformEndpointRequest,
+            PlatformEndpointResponse,
             system_platform_server::{SystemPlatform, SystemPlatformServer},
         },
     },
@@ -15,6 +16,7 @@ use ak_platform::{
     paths::SysdSocketID,
     shared::AuthentikClaims,
 };
+use ak_platform_endpoint::{is_endpoint_flow, sign_endpoint_token};
 use authentik_client::{
     apis::Error as ApiError,
     models::{AgentConfig, DeviceFactsRequest},
@@ -301,6 +303,28 @@ impl SystemPlatform for DeviceComponent {
         Err(Status::permission_denied(
             "challenge did not validate against any loaded domain",
         ))
+    }
+
+    async fn endpoint_flow(
+        &self,
+        request: Request<EndpointFlowRequest>,
+    ) -> Result<Response<EndpointFlowResponse>, Status> {
+        let url = request.into_inner().url;
+        let mut token = String::new();
+        for d in self.ctx.domains.domains().await {
+            let matched = d.remote.read().await.as_ref().is_some_and(|remote| {
+                is_endpoint_flow(&url, &d.cfg.authentik_url, remote.endpoint_flows.clone())
+            });
+            if matched {
+                let serial = ak_platform_facts::serial().map_err(to_status)?;
+                token = sign_endpoint_token(&d.cfg.token, &serial).map_err(to_status)?;
+                break;
+            }
+        }
+        Ok(Response::new(EndpointFlowResponse {
+            header: Some(ResponseHeader { successful: true }),
+            token,
+        }))
     }
 }
 

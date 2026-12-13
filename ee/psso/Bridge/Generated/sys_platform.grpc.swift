@@ -33,9 +33,23 @@ internal enum SystemPlatform: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "EndpointFlow" metadata.
+        internal enum EndpointFlow: Sendable {
+            /// Request type for "EndpointFlow".
+            internal typealias Input = EndpointFlowRequest
+            /// Response type for "EndpointFlow".
+            internal typealias Output = EndpointFlowResponse
+            /// Descriptor for "EndpointFlow".
+            internal static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "sys_platform.SystemPlatform"),
+                method: "EndpointFlow",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "sys_platform.SystemPlatform" service.
         internal static let descriptors: [GRPCCore.MethodDescriptor] = [
-            SignedEndpointHeader.descriptor
+            SignedEndpointHeader.descriptor,
+            EndpointFlow.descriptor
         ]
     }
 }
@@ -72,6 +86,29 @@ extension SystemPlatform {
             deserializer: some GRPCCore.MessageDeserializer<PlatformEndpointResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<PlatformEndpointResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "EndpointFlow" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Checks whether a URL is a flow with an endpoint stage; if so returns a fresh device-signed token for it.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `EndpointFlowRequest` message.
+        ///   - serializer: A serializer for `EndpointFlowRequest` messages.
+        ///   - deserializer: A deserializer for `EndpointFlowResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func endpointFlow<Result>(
+            request: GRPCCore.ClientRequest<EndpointFlowRequest>,
+            serializer: some GRPCCore.MessageSerializer<EndpointFlowRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<EndpointFlowResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<EndpointFlowResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -120,6 +157,40 @@ extension SystemPlatform {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "EndpointFlow" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Checks whether a URL is a flow with an endpoint stage; if so returns a fresh device-signed token for it.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `EndpointFlowRequest` message.
+        ///   - serializer: A serializer for `EndpointFlowRequest` messages.
+        ///   - deserializer: A deserializer for `EndpointFlowResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        internal func endpointFlow<Result>(
+            request: GRPCCore.ClientRequest<EndpointFlowRequest>,
+            serializer: some GRPCCore.MessageSerializer<EndpointFlowRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<EndpointFlowResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<EndpointFlowResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: SystemPlatform.Method.EndpointFlow.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -146,6 +217,35 @@ extension SystemPlatform.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<PlatformEndpointRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<PlatformEndpointResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EndpointFlow" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Checks whether a URL is a flow with an endpoint stage; if so returns a fresh device-signed token for it.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `EndpointFlowRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    internal func endpointFlow<Result>(
+        request: GRPCCore.ClientRequest<EndpointFlowRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<EndpointFlowResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.endpointFlow(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<EndpointFlowRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<EndpointFlowResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -178,6 +278,39 @@ extension SystemPlatform.ClientProtocol {
             metadata: metadata
         )
         return try await self.signedEndpointHeader(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EndpointFlow" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Checks whether a URL is a flow with an endpoint stage; if so returns a fresh device-signed token for it.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    internal func endpointFlow<Result>(
+        _ message: EndpointFlowRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<EndpointFlowResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<EndpointFlowRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.endpointFlow(
             request: request,
             options: options,
             onResponse: handleResponse

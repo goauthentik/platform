@@ -40,7 +40,7 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
         //            self.logger.info("SSOE: Skipping due to mismatching base URL")
         //            return true
         //        }
-        if request.url.valueOf(AuthenticationViewController.queryResponse) == nil {
+        if request.url.valueOf(AuthenticationViewController.queryResponse) != nil {
             self.logger.info("SSOE: Skipping due to existing response")
             return true
         }
@@ -57,7 +57,7 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
         }
         // TODO: Subpath
         if request.url.path() != AuthenticationViewController.ssoExtURLPath {
-            request.doNotHandle()
+            Task { await self.beginEndpointFlow(request) }
             return
         }
         guard let challenge = request.url.valueOf(AuthenticationViewController.queryChallenge)
@@ -89,6 +89,37 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
                 self.logger.error("failed to register: \(String(describing: error), privacy: .public)")
                 request.doNotHandle()
                 return
+            }
+        }
+    }
+
+    /// Renders a flow with an endpoint stage in the web view (see `EndpointFlowSession`).
+    @MainActor
+    private func beginEndpointFlow(_ request: ASAuthorizationProviderExtensionAuthorizationRequest)
+        async
+    {
+        let mint: () async throws -> String = {
+            guard let token = try await SysdBridge.shared.endpointFlowToken(url: request.url) else {
+                throw URLError(.userAuthenticationRequired)
+            }
+            return token
+        }
+        // sysd only mints for endpoint flows; this token is unused and expires.
+        do {
+            _ = try await mint()
+        } catch {
+            self.logger.debug("SSOE: not an endpoint flow: \(error)")
+            request.doNotHandle()
+            return
+        }
+        self.logger.debug("SSOE: rendering endpoint flow \(request.url.absoluteString)")
+        self.endpointFlow = EndpointFlowSession(request: request, mintToken: mint)
+        request.presentAuthorizationViewController { _, error in
+            guard let error else { return }
+            Task { @MainActor in
+                self.logger.error("SSOE: failed to present: \(error)")
+                self.endpointFlow?.cancel()
+                self.endpointFlow = nil
             }
         }
     }

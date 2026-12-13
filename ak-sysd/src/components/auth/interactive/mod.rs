@@ -8,11 +8,12 @@ use ak_platform::generated::sys_auth::{
     InteractiveAuthAsyncResponse, InteractiveAuthContinueRequest, InteractiveAuthInitRequest,
     InteractiveAuthRequest, InteractiveChallenge, interactive_auth_request::InteractiveAuth,
 };
+use ak_platform_endpoint::device_token_hash;
 use authentik_client::{
     apis::endpoints_api::endpoints_agents_connectors_auth_ia_create, models::LicenseStatusEnum,
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
-use interactive_txn::{InteractiveAuthTransaction, device_token_hash};
+use interactive_txn::InteractiveAuthTransaction;
 use rand::Rng as _;
 use tokio::sync::{Mutex, RwLock};
 use tonic::Status;

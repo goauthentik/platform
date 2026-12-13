@@ -17,6 +17,20 @@ pub struct PlatformEndpointResponse {
     #[prost(string, tag="2")]
     pub message: ::prost::alloc::string::String,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EndpointFlowRequest {
+    #[prost(string, tag="1")]
+    pub url: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EndpointFlowResponse {
+    #[prost(message, optional, tag="1")]
+    pub header: ::core::option::Option<super::agent::ResponseHeader>,
+    /// JWT for the endpoint stage (see ak-platform-endpoint); empty when the URL isn't an endpoint
+    /// flow of any configured domain.
+    #[prost(string, tag="2")]
+    pub token: ::prost::alloc::string::String,
+}
 include!("sys_platform.tonic.rs");
 include!("sys_platform.serde.rs");
 // @@protoc_insertion_point(module)

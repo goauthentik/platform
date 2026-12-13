@@ -5,8 +5,11 @@ XCB_DEF_ARGS = -scheme PSSO \
 		-project authentikPlatform.xcodeproj \
 		-derivedDataPath "${TOP}/cache/${TARGET}"
 XCB_EXTRA_ARGS =
-SOURCES := "${PWD}/Bridge" \
-		"${PWD}/PSSO"
+SOURCES := "${PWD}/App" \
+		"${PWD}/Bridge" \
+		"${PWD}/PSSO" \
+		"${PWD}/SSOE" \
+		"${PWD}/SSOEShared"
 
 .PHONY: clean
 clean:
@@ -87,3 +90,30 @@ gen:
 		-I $(PROTO_DIR) \
 		$(PROTO_DIR)/**
 	$(SED_INPLACE) 's/@_implementationOnly import/internal import/g' ${PWD}/Bridge/Generated/*
+
+ENDPOINT_CRATE := ak-platform-endpoint
+ENDPOINT_LIB := libak_platform_endpoint
+ENDPOINT_GEN := ${PWD}/EndpointCore
+CARGO_TARGET := ${TOP}/cache/_local
+
+# Builds ak-platform-endpoint for the iOS SSO extension and its container app: a static
+# xcframework plus the uniffi Swift bindings, both under EndpointCore/ (not checked in).
+.PHONY: endpoint-core
+endpoint-core:
+	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios
+	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios-sim
+	# ponytail: arm64-only macOS slice (the container app links it); add x86_64 via lipo if needed.
+	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-darwin
+	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type cdylib
+	rm -rf $(ENDPOINT_GEN) && mkdir -p $(ENDPOINT_GEN)/Swift $(ENDPOINT_GEN)/headers
+	cargo run -p $(ENDPOINT_CRATE) --features bindgen --bin uniffi-bindgen -- generate \
+		--library $(CARGO_TARGET)/debug/$(ENDPOINT_LIB).dylib --language swift --out-dir $(ENDPOINT_GEN)/tmp
+	mv $(ENDPOINT_GEN)/tmp/*.swift $(ENDPOINT_GEN)/Swift/
+	mv $(ENDPOINT_GEN)/tmp/*.h $(ENDPOINT_GEN)/headers/
+	mv $(ENDPOINT_GEN)/tmp/*.modulemap $(ENDPOINT_GEN)/headers/module.modulemap
+	rm -rf $(ENDPOINT_GEN)/tmp
+	xcodebuild -create-xcframework \
+		-library $(CARGO_TARGET)/aarch64-apple-ios/release/$(ENDPOINT_LIB).a -headers $(ENDPOINT_GEN)/headers \
+		-library $(CARGO_TARGET)/aarch64-apple-ios-sim/release/$(ENDPOINT_LIB).a -headers $(ENDPOINT_GEN)/headers \
+		-library $(CARGO_TARGET)/aarch64-apple-darwin/release/$(ENDPOINT_LIB).a -headers $(ENDPOINT_GEN)/headers \
+		-output $(ENDPOINT_GEN)/AkPlatformEndpoint.xcframework
