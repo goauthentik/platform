@@ -93,7 +93,16 @@ final class EndpointFlowSession {
                 && self.request.url.host()?.hasSuffix($0.domain.trimmingCharacters(in: ["."]))
                     == true
         }) {
-            headers["Set-Cookie"] = "authentik_session=\(session.value); Path=/; Secure; HttpOnly"
+            var cookie = "authentik_session=\(session.value); Path=/; Secure; HttpOnly"
+            // Keep authentik's session lifetime; without it the browser drops the session
+            // when it closes.
+            if let expires = session.expiresDate {
+                cookie += "; Max-Age=\(max(0, Int(expires.timeIntervalSinceNow)))"
+            }
+            if let sameSite = session.sameSitePolicy {
+                cookie += "; SameSite=\(sameSite.rawValue)"
+            }
+            headers["Set-Cookie"] = cookie
         }
         guard
             let response = HTTPURLResponse(
