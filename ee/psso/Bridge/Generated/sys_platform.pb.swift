@@ -86,7 +86,7 @@ nonisolated struct EndpointFlowResponse: Sendable {
   /// Clears the value of `header`. Subsequent reads from it will return its default value.
   mutating func clearHeader() {self._header = nil}
 
-  /// JWT for the endpoint stage (see ak-platform-endpoint); empty when the URL isn't an endpoint
+  /// JWT for the endpoint stage (see ak-sysd-core); empty when the URL isn't an endpoint
   /// flow of any configured domain.
   var token: String = String()
 

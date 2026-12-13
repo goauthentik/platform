@@ -575,25 +575,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ak-platform-endpoint"
-version = "0.75.1"
-dependencies = [
- "ak-platform-facts",
- "authentik-client",
- "hex",
- "jsonwebtoken",
- "reqwest",
- "reqwest-middleware",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "thiserror 2.0.21",
- "uniffi",
- "url",
- "uuid",
-]
-
-[[package]]
 name = "ak-platform-facts"
 version = "0.75.1"
 dependencies = [
@@ -653,10 +634,10 @@ dependencies = [
  "ak-flow-executor",
  "ak-meta",
  "ak-platform",
- "ak-platform-endpoint",
  "ak-platform-facts",
  "ak-platform-keyring",
  "ak-platform-serde-policy",
+ "ak-sysd-core",
  "authentik-client",
  "base64 0.23.1",
  "chrono",
@@ -695,6 +676,27 @@ dependencies = [
  "windows-service",
  "windows_exe_info",
  "zbus",
+]
+
+[[package]]
+name = "ak-sysd-core"
+version = "0.75.1"
+dependencies = [
+ "ak-platform-facts",
+ "authentik-client",
+ "hex",
+ "jsonwebtoken",
+ "reqwest",
+ "reqwest-middleware",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uniffi",
+ "url",
+ "uuid",
 ]
 
 [[package]]

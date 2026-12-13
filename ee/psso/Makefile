@@ -91,29 +91,29 @@ gen:
 		$(PROTO_DIR)/**
 	$(SED_INPLACE) 's/@_implementationOnly import/internal import/g' ${PWD}/Bridge/Generated/*
 
-ENDPOINT_CRATE := ak-platform-endpoint
-ENDPOINT_LIB := libak_platform_endpoint
-ENDPOINT_GEN := ${PWD}/EndpointCore
+SYSD_CORE_CRATE := ak-sysd-core
+SYSD_CORE_LIB := libak_sysd_core
+SYSD_CORE_GEN := ${PWD}/SysdCore
 CARGO_TARGET := ${TOP}/cache/_local
 
-# Builds ak-platform-endpoint for the iOS SSO extension and its container app: a static
-# xcframework plus the uniffi Swift bindings, both under EndpointCore/ (not checked in).
-.PHONY: endpoint-core
-endpoint-core:
-	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios
-	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios-sim
+# Builds ak-sysd-core for the iOS SSO extension and its container app: a static
+# xcframework plus the uniffi Swift bindings, both under SysdCore/ (not checked in).
+.PHONY: sysd-core
+sysd-core:
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios-sim
 	# ponytail: arm64-only macOS slice (the container app links it); add x86_64 via lipo if needed.
-	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-darwin
-	cargo rustc -p $(ENDPOINT_CRATE) --lib --crate-type cdylib
-	rm -rf $(ENDPOINT_GEN) && mkdir -p $(ENDPOINT_GEN)/Swift $(ENDPOINT_GEN)/headers
-	cargo run -p $(ENDPOINT_CRATE) --features bindgen --bin uniffi-bindgen -- generate \
-		--library $(CARGO_TARGET)/debug/$(ENDPOINT_LIB).dylib --language swift --out-dir $(ENDPOINT_GEN)/tmp
-	mv $(ENDPOINT_GEN)/tmp/*.swift $(ENDPOINT_GEN)/Swift/
-	mv $(ENDPOINT_GEN)/tmp/*.h $(ENDPOINT_GEN)/headers/
-	mv $(ENDPOINT_GEN)/tmp/*.modulemap $(ENDPOINT_GEN)/headers/module.modulemap
-	rm -rf $(ENDPOINT_GEN)/tmp
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-darwin
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type cdylib
+	rm -rf $(SYSD_CORE_GEN) && mkdir -p $(SYSD_CORE_GEN)/Swift $(SYSD_CORE_GEN)/headers
+	cargo run -p $(SYSD_CORE_CRATE) --features bindgen --bin uniffi-bindgen -- generate \
+		--library $(CARGO_TARGET)/debug/$(SYSD_CORE_LIB).dylib --language swift --out-dir $(SYSD_CORE_GEN)/tmp
+	mv $(SYSD_CORE_GEN)/tmp/*.swift $(SYSD_CORE_GEN)/Swift/
+	mv $(SYSD_CORE_GEN)/tmp/*.h $(SYSD_CORE_GEN)/headers/
+	mv $(SYSD_CORE_GEN)/tmp/*.modulemap $(SYSD_CORE_GEN)/headers/module.modulemap
+	rm -rf $(SYSD_CORE_GEN)/tmp
 	xcodebuild -create-xcframework \
-		-library $(CARGO_TARGET)/aarch64-apple-ios/release/$(ENDPOINT_LIB).a -headers $(ENDPOINT_GEN)/headers \
-		-library $(CARGO_TARGET)/aarch64-apple-ios-sim/release/$(ENDPOINT_LIB).a -headers $(ENDPOINT_GEN)/headers \
-		-library $(CARGO_TARGET)/aarch64-apple-darwin/release/$(ENDPOINT_LIB).a -headers $(ENDPOINT_GEN)/headers \
-		-output $(ENDPOINT_GEN)/AkPlatformEndpoint.xcframework
+		-library $(CARGO_TARGET)/aarch64-apple-ios/release/$(SYSD_CORE_LIB).a -headers $(SYSD_CORE_GEN)/headers \
+		-library $(CARGO_TARGET)/aarch64-apple-ios-sim/release/$(SYSD_CORE_LIB).a -headers $(SYSD_CORE_GEN)/headers \
+		-library $(CARGO_TARGET)/aarch64-apple-darwin/release/$(SYSD_CORE_LIB).a -headers $(SYSD_CORE_GEN)/headers \
+		-output $(SYSD_CORE_GEN)/AkSysdCore.xcframework

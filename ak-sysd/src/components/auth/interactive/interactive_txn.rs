@@ -5,7 +5,7 @@ use ak_platform::generated::sys_auth::{
     InteractiveAuthResult, InteractiveChallenge, TokenAuthRequest,
     interactive_challenge::PromptMeta, system_auth_token_server::SystemAuthToken as _,
 };
-use ak_platform_endpoint::device_token_hash;
+use ak_sysd_core::device_token_hash;
 use authentik_client::{
     apis::endpoints_api::endpoints_agents_connectors_auth_ia_create,
     models::{

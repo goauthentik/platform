@@ -25,8 +25,8 @@
 		B4D2A6462EA25CC1000B8E49 /* GRPCProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = B4D2A6452EA25CC1000B8E49 /* GRPCProtobuf */; };
 		B4D2A66F2EA260B8000B8E49 /* Atomics in Frameworks */ = {isa = PBXBuildFile; productRef = B4D2A66E2EA260B8000B8E49 /* Atomics */; };
 		B4E5D0012FC0000000A1B2C3 /* PSSO.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 609FE38424893242009FD079 /* PSSO.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		B4E5D0072FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework */; };
-		B4E5D0082FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework */; };
+		B4E5D0072FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */; };
+		B4E5D0082FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -95,7 +95,7 @@
 		B47CF5DB2FBE10DC008F0033 /* TestIntegration.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = TestIntegration.xctestplan; sourceTree = "<group>"; };
 		B49BA55E2E0F466100184992 /* InteractiveAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractiveAuth.swift; sourceTree = "<group>"; };
 		B49BA5622E100E4400184992 /* PlatformSSO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformSSO.swift; sourceTree = "<group>"; };
-		B4E5D0042FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = EndpointCore/AkPlatformEndpoint.xcframework; sourceTree = "<group>"; };
+		B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = SysdCore/AkSysdCore.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -104,7 +104,7 @@
 		B47CF5D12FBE09BF008F0033 /* BridgeTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = BridgeTests; sourceTree = "<group>"; };
 		B4E5D0022FC0000000A1B2C3 /* SSOEShared */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = SSOEShared; sourceTree = "<group>"; };
 		B4E5D0052FC0000000A1B2C3 /* PSSO-iOS */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = "PSSO-iOS"; sourceTree = "<group>"; };
-		B4E5D0062FC0000000A1B2C3 /* EndpointCore */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); name = EndpointCore; path = EndpointCore/Swift; sourceTree = "<group>"; };
+		B4E5D0062FC0000000A1B2C3 /* SysdCore */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); name = SysdCore; path = SysdCore/Swift; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -114,7 +114,7 @@
 			files = (
 				609FE38724893242009FD079 /* AuthenticationServices.framework in Frameworks */,
 				B42B450A2EA24B120046D847 /* Bridge.framework in Frameworks */,
-				B4E5D0072FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework in Frameworks */,
+				B4E5D0072FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -135,7 +135,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B4714C492F5DF1EE003B0896 /* AuthenticationServices.framework in Frameworks */,
-				B4E5D0082FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework in Frameworks */,
+				B4E5D0082FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,8 +158,8 @@
 				609FE38824893242009FD079 /* PSSO */,
 				B4E5D0052FC0000000A1B2C3 /* PSSO-iOS */,
 				B4E5D0022FC0000000A1B2C3 /* SSOEShared */,
-				B4E5D0062FC0000000A1B2C3 /* EndpointCore */,
-				B4E5D0042FC0000000A1B2C3 /* EndpointCore/AkPlatformEndpoint.xcframework */,
+				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
+				B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */,
 				B4361FB12F5DE66900B77BDF /* App */,
 				B42B45032EA24AEA0046D847 /* Bridge */,
 				B47CF5D12FBE09BF008F0033 /* BridgeTests */,
@@ -233,7 +233,7 @@
 			fileSystemSynchronizedGroups = (
 				B4E5D0022FC0000000A1B2C3 /* SSOEShared */,
 				B4E5D0052FC0000000A1B2C3 /* PSSO-iOS */,
-				B4E5D0062FC0000000A1B2C3 /* EndpointCore */,
+				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
 			);
 			name = PSSO;
 			productName = PSSO;
@@ -285,7 +285,7 @@
 			fileSystemSynchronizedGroups = (
 				B4361FB12F5DE66900B77BDF /* App */,
 				B4E5D0022FC0000000A1B2C3 /* SSOEShared */,
-				B4E5D0062FC0000000A1B2C3 /* EndpointCore */,
+				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
 			);
 			name = authentik;
 			packageProductDependencies = (

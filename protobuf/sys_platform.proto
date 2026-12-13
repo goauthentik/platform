@@ -29,7 +29,7 @@ message EndpointFlowRequest {
 
 message EndpointFlowResponse {
   agent.ResponseHeader header = 1;
-  // JWT for the endpoint stage (see ak-platform-endpoint); empty when the URL isn't an endpoint
+  // JWT for the endpoint stage (see ak-sysd-core); empty when the URL isn't an endpoint
   // flow of any configured domain.
   string token = 2;
 }

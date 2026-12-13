@@ -26,7 +26,7 @@ pub struct EndpointFlowRequest {
 pub struct EndpointFlowResponse {
     #[prost(message, optional, tag="1")]
     pub header: ::core::option::Option<super::agent::ResponseHeader>,
-    /// JWT for the endpoint stage (see ak-platform-endpoint); empty when the URL isn't an endpoint
+    /// JWT for the endpoint stage (see ak-sysd-core); empty when the URL isn't an endpoint
     /// flow of any configured domain.
     #[prost(string, tag="2")]
     pub token: ::prost::alloc::string::String,

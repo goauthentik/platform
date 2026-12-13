@@ -16,7 +16,7 @@ use ak_platform::{
     paths::SysdSocketID,
     shared::AuthentikClaims,
 };
-use ak_platform_endpoint::{is_endpoint_flow, sign_endpoint_token};
+use ak_sysd_core::{is_endpoint_flow, sign_endpoint_token};
 use authentik_client::{
     apis::Error as ApiError,
     models::{AgentConfig, DeviceFactsRequest},
@@ -313,7 +313,7 @@ impl SystemPlatform for DeviceComponent {
         let mut token = String::new();
         for d in self.ctx.domains.domains().await {
             let matched = d.remote.read().await.as_ref().is_some_and(|remote| {
-                is_endpoint_flow(&url, &d.cfg.authentik_url, remote.endpoint_flows.clone())
+                is_endpoint_flow(&url, &d.cfg.authentik_url, &remote.endpoint_flows)
             });
             if matched {
                 let serial = ak_platform_facts::serial().map_err(to_status)?;

@@ -7,7 +7,7 @@ import WebKit
 /// only how the token is minted differs.
 @MainActor
 final class EndpointFlowSession {
-    // Must match ENDPOINT_COOKIE in ak-platform-endpoint.
+    // Must match the cookie the endpoint stage reads.
     static let cookieName = "authentik_platform_endpoint"
 
     let request: ASAuthorizationProviderExtensionAuthorizationRequest
