@@ -41,6 +41,28 @@ fn go_style_arch() -> String {
     .to_owned()
 }
 
+/// sysinfo reports the kernel (`Darwin`) as the name on iOS.
+#[cfg(target_os = "ios")]
+fn native_name_version() -> (Option<String>, Option<String>) {
+    (Some("iOS".to_owned()), sysinfo::System::os_version().ok())
+}
+
+#[cfg(target_os = "android")]
+fn native_name_version() -> (Option<String>, Option<String>) {
+    (
+        Some("Android".to_owned()),
+        crate::mobile::property(c"ro.build.version.release"),
+    )
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+fn native_name_version() -> (Option<String>, Option<String>) {
+    (
+        sysinfo::System::name().ok(),
+        sysinfo::System::os_version().ok(),
+    )
+}
+
 pub fn gather() -> Result<OperatingSystemRequest> {
     // Falls back to sysinfo when osquery is unavailable or not compiled in.
     let row = query_named::<OsVersionRow>("os_version")
@@ -48,10 +70,7 @@ pub fn gather() -> Result<OperatingSystemRequest> {
         .and_then(|rows| rows.into_iter().next());
     let (name, version) = match row {
         Some(row) => (non_empty(row.name), non_empty(row.version)),
-        None => (
-            sysinfo::System::name().ok(),
-            sysinfo::System::os_version().ok(),
-        ),
+        None => native_name_version(),
     };
     Ok(OperatingSystemRequest {
         family: family()?,

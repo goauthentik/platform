@@ -39,11 +39,34 @@ struct SystemInfoRow {
     physical_memory: String,
 }
 
+/// From osquery, falling back to sysinfo (and the platform on mobile) when osquery is
+/// unavailable or not compiled in.
 fn system_info_row() -> Result<SystemInfoRow> {
-    query_named::<SystemInfoRow>("system_info")?
-        .into_iter()
-        .next()
-        .ok_or_else(|| eyre::eyre!("system_info returned no rows"))
+    match query_named::<SystemInfoRow>("system_info")
+        .ok()
+        .and_then(|rows| rows.into_iter().next())
+    {
+        Some(row) => Ok(row),
+        None => native_row(),
+    }
+}
+
+fn native_row() -> Result<SystemInfoRow> {
+    let mut sys = sysinfo::System::new()?;
+    sys.refresh_cpu_list(sysinfo::CpuRefreshKind::nothing());
+    sys.refresh_memory();
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    let (vendor, model) = (crate::mobile::manufacturer(), crate::mobile::model());
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    let (vendor, model) = (None, sysinfo::Product::name().ok());
+    Ok(SystemInfoRow {
+        hardware_vendor: vendor.unwrap_or_default(),
+        hardware_model: model.unwrap_or_default(),
+        hardware_serial: sysinfo::Product::serial_number().unwrap_or_default(),
+        cpu_brand: sys.cpus().first().map_or_default(|c| c.brand().to_owned()),
+        cpu_logical_cores: sys.cpus().len().to_string(),
+        physical_memory: sys.total_memory().to_string(),
+    })
 }
 
 fn native_serial(row: &SystemInfoRow) -> Result<String> {
@@ -90,6 +113,8 @@ fn machine_guid() -> Result<String> {
     non_empty(guid.trim().to_owned()).ok_or_else(|| eyre::eyre!("MachineGuid missing or empty"))
 }
 
+/// Mobile platforms expose no hardware serial to apps, so there the host must provide one with
+/// [`set_static_serial`] (e.g. `identifierForVendor` on iOS), or this fails.
 pub fn gather() -> Result<HardwareRequest> {
     let row = system_info_row()?;
     let serial = match static_serial() {

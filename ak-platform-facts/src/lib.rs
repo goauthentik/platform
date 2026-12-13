@@ -1,6 +1,8 @@
 pub mod disk;
 pub mod group;
 pub mod hardware;
+#[cfg(any(target_os = "ios", target_os = "android"))]
+mod mobile;
 pub mod network;
 pub mod os;
 pub mod process;

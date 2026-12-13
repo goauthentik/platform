@@ -6,7 +6,9 @@ use sysinfo::{InterfaceOperationalState, Networks};
 use crate::query::query_named;
 
 /// Only interfaces that are up, non-loopback, have a hardware address, and
-/// have at least one non-loopback IP address are included.
+/// have at least one non-loopback IP address are included. Mobile platforms hide
+/// hardware addresses (and cellular interfaces have none), so there an interface
+/// needs a routable (non-link-local) address instead.
 fn interfaces_base() -> Result<Vec<NetworkInterfaceRequest>> {
     let mut interfaces: Vec<NetworkInterfaceRequest> = Networks::new_with_refreshed_list()
         .context("failed to fetch interfaces")?
@@ -21,7 +23,11 @@ fn interfaces_base() -> Result<Vec<NetworkInterfaceRequest>> {
         })
         .filter_map(|(name, data)| {
             let mac = data.mac_address();
-            if mac.is_unspecified() {
+            let mobile = cfg!(any(target_os = "ios", target_os = "android"));
+            if mac.is_unspecified() && !mobile {
+                return None;
+            }
+            if mobile && data.ip_networks().iter().all(|ip| is_local(ip.addr)) {
                 return None;
             }
             let valid_addresses: Vec<String> = data
@@ -43,6 +49,13 @@ fn interfaces_base() -> Result<Vec<NetworkInterfaceRequest>> {
         .collect();
     interfaces.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(interfaces)
+}
+
+fn is_local(addr: std::net::IpAddr) -> bool {
+    match addr {
+        std::net::IpAddr::V4(a) => a.is_loopback() || a.is_link_local(),
+        std::net::IpAddr::V6(a) => a.is_loopback() || a.is_unicast_link_local(),
+    }
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -243,6 +256,16 @@ mod tests {
     #[test]
     fn gather_produces_hostname() {
         assert!(!gather().unwrap().hostname.is_empty());
+    }
+
+    #[test]
+    fn link_local_and_loopback_are_local() {
+        for local in ["127.0.0.1", "169.254.1.2", "::1", "fe80::1"] {
+            assert!(is_local(local.parse().unwrap()), "{local}");
+        }
+        for routable in ["192.168.1.2", "10.0.0.1", "2001:db8::1"] {
+            assert!(!is_local(routable.parse().unwrap()), "{routable}");
+        }
     }
 
     #[cfg(target_os = "macos")]
