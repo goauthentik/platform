@@ -19,6 +19,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 authentik-client = { workspace = true }
+ak-platform-facts = { path = "../ak-platform-facts" }
 hex = { workspace = true }
 jsonwebtoken = { workspace = true }
 reqwest = { workspace = true }
@@ -26,6 +27,7 @@ reqwest-middleware = { workspace = true }
 serde = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+serde_json = { workspace = true }
 uniffi = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }

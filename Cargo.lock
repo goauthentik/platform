@@ -578,6 +578,7 @@ dependencies = [
 name = "ak-platform-endpoint"
 version = "0.75.1"
 dependencies = [
+ "ak-platform-facts",
  "authentik-client",
  "hex",
  "jsonwebtoken",

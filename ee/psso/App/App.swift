@@ -32,6 +32,9 @@ struct AKApp: App {
                         ManualEnrollment(enrollment: enrollment)
                     #endif
                 #endif
+                #if DEBUG
+                CheckInData()
+                #endif
             }
             .padding()
             #if os(iOS)
@@ -78,4 +81,12 @@ struct AKApp: App {
 
         func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
     }
+#endif
+
+#if DEBUG
+private struct CheckInData: View {
+    var body: some View {
+        Text()
+    }
+}
 #endif

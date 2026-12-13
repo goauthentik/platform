@@ -12,8 +12,7 @@ use authentik_client::{
             endpoints_agents_connectors_agent_config_retrieve,
             endpoints_agents_connectors_enroll_create,
         },
-    },
-    models::EnrollRequest,
+    }, models::{DeviceFactsRequest, EnrollRequest},
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
@@ -141,6 +140,12 @@ pub async fn endpoint_flows(
         .await
         .map_err(|e| EndpointError::Http(e.to_string()))?;
     Ok(remote.endpoint_flows)
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn check_in() -> Result<String, EndpointError> {
+    let facts = ak_platform_facts::gather();
+    serde_json::to_string(&facts).map_err(|e| EndpointError::Invalid(e.to_string()))
 }
 
 #[cfg(test)]
