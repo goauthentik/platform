@@ -170,7 +170,7 @@ ak-platform-authz-caller = { path = "ak-platform-authz-caller" }
 ak-platform-endpoint = { path = "ak-platform-endpoint" }
 ak-platform-keyring = { path = "ak-platform-keyring" }
 ak-platform-serde-policy = { path = "ak-platform-serde-policy" }
-authentik-client = { version = "2027.2.0-rc1", default-features = false, features = [
+authentik-client = { git = "https://github.com/goauthentik/client-rust", rev = "04b1eb0c203334c171e21e2bdc8ead9a9ab1888d", version = "2027.2.0-rc1", default-features = false, features = [
     "rustls",
 ] }
 base64 = "0.23.0"
@@ -267,6 +267,3 @@ windows-core = "0.62"
 winreg = { version = "0.56", features = ["serialization-serde"] }
 yaml_serde = "0.10.7"
 zbus = "5"
-
-[patch.crates-io]
-authentik-client = { path = "../ak/client-rust" }

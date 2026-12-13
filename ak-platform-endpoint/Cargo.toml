@@ -19,7 +19,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 authentik-client = { workspace = true }
-ak-platform-facts = { path = "../ak-platform-facts" }
+ak-platform-facts = { path = "../ak-platform-facts", features = [] }
 hex = { workspace = true }
 jsonwebtoken = { workspace = true }
 reqwest = { workspace = true }
