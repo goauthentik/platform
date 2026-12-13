@@ -1,6 +1,8 @@
+#[cfg(feature = "osquery")]
 use std::sync::OnceLock;
 
 use eyre::Result;
+#[cfg(feature = "osquery")]
 use osquery::{OsqueryError, OsqueryInstance};
 use serde::de::DeserializeOwned;
 
@@ -9,8 +11,10 @@ use serde::de::DeserializeOwned;
 /// *outcome* of that one attempt: `Ok` is reused by every caller, `Err` is
 /// a permanent, cached failure that every subsequent call short-circuits
 /// on rather than retrying a `start()` that can only ever error again.
+#[cfg(feature = "osquery")]
 static INSTANCE: OnceLock<Result<OsqueryInstance, OsqueryError>> = OnceLock::new();
 
+#[cfg(feature = "osquery")]
 fn instance() -> Result<&'static OsqueryInstance> {
     match INSTANCE.get_or_init(OsqueryInstance::start) {
         Ok(instance) => Ok(instance),
@@ -18,6 +22,7 @@ fn instance() -> Result<&'static OsqueryInstance> {
     }
 }
 
+#[cfg(feature = "osquery")]
 struct NamedQuery {
     name: &'static str,
     sql: &'static str,
@@ -27,6 +32,7 @@ struct NamedQuery {
 /// later is just appending one entry here and calling [`query_named`] with
 /// its name — no changes needed to instance lifecycle or execution
 /// plumbing.
+#[cfg(feature = "osquery")]
 const QUERIES: &[NamedQuery] = &[
     NamedQuery {
         name: "system_info",
@@ -102,6 +108,7 @@ const QUERIES: &[NamedQuery] = &[
 
 /// Runs a query by name from the [`QUERIES`] registry against the embedded
 /// osquery engine, deserializing each row into `T`.
+#[cfg(feature = "osquery")]
 pub(crate) fn query_named<T: DeserializeOwned>(name: &str) -> Result<Vec<T>> {
     let sql = QUERIES
         .iter()
@@ -114,6 +121,13 @@ pub(crate) fn query_named<T: DeserializeOwned>(name: &str) -> Result<Vec<T>> {
         .query::<T>(sql)
         .map_err(|e| eyre::eyre!("osquery query {name:?} failed: {e}"))?;
     Ok(result.rows)
+}
+
+/// Without the embedded engine every query fails, so callers leave the
+/// fact unset, same as on a host where osquery failed to start.
+#[cfg(not(feature = "osquery"))]
+pub(crate) fn query_named<T: DeserializeOwned>(name: &str) -> Result<Vec<T>> {
+    eyre::bail!("osquery support not compiled in, can't run query {name:?}")
 }
 
 /// osquery's rows are fundamentally `map<string, string>` on the engine

@@ -11,6 +11,10 @@ fn family() -> Result<DeviceFactsOsFamily> {
         Ok(DeviceFactsOsFamily::MacOs)
     } else if cfg!(target_os = "windows") {
         Ok(DeviceFactsOsFamily::Windows)
+    } else if cfg!(target_os = "ios") {
+        Ok(DeviceFactsOsFamily::IOs)
+    } else if cfg!(target_os = "android") {
+        Ok(DeviceFactsOsFamily::Android)
     } else {
         crate::util::unsupported_platform("os")
     }
@@ -38,12 +42,16 @@ fn go_style_arch() -> String {
 }
 
 pub fn gather() -> Result<OperatingSystemRequest> {
-    let row = query_named::<OsVersionRow>("os_version")?
-        .into_iter()
-        .next();
+    // Falls back to sysinfo when osquery is unavailable or not compiled in.
+    let row = query_named::<OsVersionRow>("os_version")
+        .ok()
+        .and_then(|rows| rows.into_iter().next());
     let (name, version) = match row {
         Some(row) => (non_empty(row.name), non_empty(row.version)),
-        None => (None, None),
+        None => (
+            sysinfo::System::name().ok(),
+            sysinfo::System::os_version().ok(),
+        ),
     };
     Ok(OperatingSystemRequest {
         family: family()?,

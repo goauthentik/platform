@@ -3,9 +3,11 @@ use std::collections::HashMap;
 
 use authentik_client::models::DiskRequest;
 use eyre::{Context as _, Result};
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use serde::Deserialize;
 use sysinfo::Disks;
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use crate::query::query_named;
 
 fn disks_base() -> Result<Vec<DiskRequest>> {
@@ -274,8 +276,45 @@ fn apply_windows_encryption(disks: &mut [DiskRequest]) -> Result<()> {
     Ok(())
 }
 
+/// iOS always encrypts user storage in hardware (Data Protection); whether
+/// a passcode protects the keys isn't visible from here.
+#[cfg(target_os = "ios")]
+fn apply_ios_encryption(disks: &mut [DiskRequest]) {
+    for disk in disks.iter_mut() {
+        disk.encryption_enabled = Some(true);
+    }
+}
+
+/// Only userdata (`/data`, and `/storage/emulated` on top of it) is
+/// encrypted on Android; system partitions are verity-protected, not
+/// encrypted, so they stay unset. `ro.crypto.state` may be unreadable
+/// under some SELinux policies, which also leaves the field unset.
+#[cfg(target_os = "android")]
+fn apply_android_encryption(disks: &mut [DiskRequest]) {
+    use crate::util::run;
+
+    let state = run(std::process::Command::new("getprop").arg("ro.crypto.state"));
+    let encrypted = match state.as_deref().map(str::trim) {
+        Ok("encrypted") => true,
+        Ok("unencrypted") => false,
+        _ => return,
+    };
+    for disk in disks.iter_mut() {
+        if disk.mountpoint.starts_with("/data") || disk.mountpoint.starts_with("/storage/emulated")
+        {
+            disk.encryption_enabled = Some(encrypted);
+        }
+    }
+}
+
 pub fn gather() -> Result<Vec<DiskRequest>> {
     let mut disks = disks_base()?;
+
+    #[cfg(target_os = "ios")]
+    apply_ios_encryption(&mut disks);
+
+    #[cfg(target_os = "android")]
+    apply_android_encryption(&mut disks);
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     apply_unix_encryption_and_label(&mut disks)?;
