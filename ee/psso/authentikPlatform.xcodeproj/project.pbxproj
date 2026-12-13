@@ -598,7 +598,7 @@
 		609FE39424893243009FD079 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				AK_BUNDLE_PREFIX = dev.authentik;
+				AK_BUNDLE_PREFIX = io.goauthentik.dev;
 				CODE_SIGN_ENTITLEMENTS = "PSSO/PSSO-Debug.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "PSSO/PSSO-iOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -789,7 +789,7 @@
 		B4361FB82F5DE66B00B77BDF /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				AK_BUNDLE_PREFIX = dev.authentik;
+				AK_BUNDLE_PREFIX = io.goauthentik.dev;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -845,6 +845,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CODE_SIGN_ENTITLEMENTS = App/authentik.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 232G855Y8N;
@@ -869,6 +870,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AK_BUNDLE_PREFIX).platform";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = auto;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";

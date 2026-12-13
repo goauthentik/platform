@@ -33,7 +33,7 @@ struct AKApp: App {
                     #endif
                 #endif
                 #if DEBUG
-                CheckInData()
+                    CheckInData()
                 #endif
             }
             .padding()
@@ -84,9 +84,23 @@ struct AKApp: App {
 #endif
 
 #if DEBUG
-private struct CheckInData: View {
-    var body: some View {
-        Text()
+    /// The facts the next check-in sends, for debugging what's collected on this device.
+    private struct CheckInData: View {
+        @State private var facts = "Gathering facts…"
+
+        var body: some View {
+            ScrollView {
+                Text(facts)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            .task {
+                do {
+                    facts = try await Sysd.shared?.facts() ?? "Failed to start sysd"
+                } catch {
+                    facts = "Gathering facts failed: \(error.localizedDescription)"
+                }
+            }
+        }
     }
-}
 #endif

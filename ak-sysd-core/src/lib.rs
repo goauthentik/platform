@@ -95,8 +95,17 @@ impl Sysd {
     /// On Android, the host must first call
     /// `io.crates.keyring.Keyring.initializeNdkContext(applicationContext)` so the keyring can
     /// reach the Keystore.
+    ///
+    /// `keychain_group` is the app group the enrollment is shared through on Apple platforms
+    /// (defaults to the release one); other platforms ignore it.
     #[uniffi::constructor]
-    pub fn new() -> Result<Arc<Self>, SysdError> {
+    pub fn new(keychain_group: Option<String>) -> Result<Arc<Self>, SysdError> {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        if let Some(group) = keychain_group {
+            ak_platform_keyring::macos::set_access_group(group);
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        let _ = keychain_group;
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -151,6 +160,14 @@ impl Sysd {
             tracing::warn!("check-in after enrollment failed: {e}");
         }
         Ok(())
+    }
+
+    /// The device facts a check-in sends, as pretty-printed JSON.
+    pub async fn facts(&self) -> Result<String, SysdError> {
+        let facts = tokio::task::spawn_blocking(ak_platform_facts::gather)
+            .await
+            .map_err(|e| SysdError::Invalid(e.to_string()))?;
+        serde_json::to_string_pretty(&facts).map_err(|e| SysdError::Invalid(e.to_string()))
     }
 
     /// Sends device facts to authentik and returns the seconds until the next check-in is due.
@@ -411,7 +428,7 @@ mod tests {
 
     #[tokio::test]
     async fn signs_with_stored_enrollment() {
-        let sysd = Sysd::new().expect("failed to build sysd");
+        let sysd = Sysd::new(None).expect("failed to build sysd");
         assert!(matches!(
             sysd.sign_endpoint_token().await,
             Err(SysdError::NotEnrolled)
