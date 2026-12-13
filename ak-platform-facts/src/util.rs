@@ -19,12 +19,12 @@ pub(crate) fn unsupported_platform<T>(subsystem: &str) -> Result<T> {
 }
 
 /// Only used by Linux's native firewall detection and the Unix `zfs`
-/// lookup — dead code on Windows.
+/// lookup, and Android's disk encryption check — dead code elsewhere.
 #[cfg_attr(
-    target_os = "windows",
+    not(any(target_os = "linux", target_os = "macos", target_os = "android")),
     expect(
         dead_code,
-        reason = "only used by Linux firewall detection and Unix zfs lookup"
+        reason = "only used by Linux firewall detection, Unix zfs lookup and Android encryption"
     )
 )]
 pub(crate) fn run(cmd: &mut std::process::Command) -> Result<String> {

@@ -8,6 +8,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["osquery"]
+# Embedded osquery engine (macOS/Linux/Windows). Build with
+# `default-features = false` for targets it doesn't support (iOS/Android);
+# facts that come from osquery are then left unset.
+osquery = ["dep:osquery"]
+
 [dependencies]
 ak-meta = { workspace = true }
 authentik-client = { workspace = true }
@@ -16,7 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 sysinfo = { workspace = true, features = ["system", "disk", "network"] }
-osquery = { git = "https://github.com/BeryJu/osquery-rs", version = "=0.2.6" }
+osquery = { git = "https://github.com/BeryJu/osquery-rs", version = "=0.2.6", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 wmi = "0.18"

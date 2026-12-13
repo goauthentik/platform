@@ -190,6 +190,16 @@ fn firewall_enabled() -> Result<bool> {
     Ok(profiles.iter().any(|p| p.enabled == Some(1)))
 }
 
+/// No DNS source on mobile; `dns_servers` stays unset.
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn apply_dns_servers(_interfaces: &mut [NetworkInterfaceRequest]) {}
+
+/// No firewall source on mobile; `firewall_enabled` stays unset.
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn firewall_enabled() -> Result<bool> {
+    crate::util::unsupported_platform("firewall")
+}
+
 #[derive(Deserialize)]
 struct RouteRow {
     #[serde(default)]
