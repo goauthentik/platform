@@ -65,17 +65,21 @@
         }
 
         private func begin(_ request: ASAuthorizationProviderExtensionAuthorizationRequest) async {
+            self.logger.info("request for \(request.url.absoluteString, privacy: .public)")
             guard let sysd = Sysd.shared else {
+                self.logger.error("failed to start sysd")
                 request.doNotHandle()
                 return
             }
             do {
                 guard try await sysd.isEndpointFlow(url: request.url.absoluteString) else {
+                    self.logger.info("not an endpoint flow, passing through")
                     request.doNotHandle()
                     return
                 }
             } catch {
-                self.logger.error("SSOE: failed to check for endpoint flow: \(error)")
+                self.logger.error(
+                    "failed to check for endpoint flow: \(error, privacy: .public)")
                 request.doNotHandle()
                 return
             }
@@ -86,7 +90,7 @@
             request.presentAuthorizationViewController { _, error in
                 Task { @MainActor in
                     if let error {
-                        self.logger.error("SSOE: failed to present: \(error)")
+                        self.logger.error("failed to present: \(error)")
                         session.cancel()
                         return
                     }

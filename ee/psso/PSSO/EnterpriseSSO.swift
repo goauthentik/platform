@@ -9,39 +9,19 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
     static let queryResponse = "response"
 
     private func shouldSkip(request: ASAuthorizationProviderExtensionAuthorizationRequest) -> Bool {
-        //        if !(request.loginManager?.isDeviceRegistered ?? false)
-        //            || !(request.loginManager?.isUserRegistered ?? false)
-        //        {
-        //            self.logger.info("SSOE: Skipping due to unregistered user or device")
-        //            return true
-        //        }
         let callerBundle = request.callerBundleIdentifier
         if let exclusions = request.extensionData["ExcludedApps"] as? [String],
             exclusions.contains(callerBundle)
         {
-            self.logger.info("SSOE: Skipping for excluded bundle \(callerBundle)")
+            self.logger.info("Skipping for excluded bundle \(callerBundle)")
             return true
         }
         if request.loginManager == nil {
-            self.logger.info("SSOE: No login manager, skipping")
+            self.logger.info("No login manager, skipping")
             return true
         }
-        //        guard let base = URL(string: config.BaseURL) else {
-        //            self.logger.info("SSOE: Unable to parse base URL")
-        //            return true
-        //        }
-        //        if request.url.scheme != base.scheme
-        //            || request.url
-        //                .host()
-        //                != base
-        //                .host()
-        //            || !request.url.path().starts(with: base.path())
-        //        {
-        //            self.logger.info("SSOE: Skipping due to mismatching base URL")
-        //            return true
-        //        }
         if request.url.valueOf(AuthenticationViewController.queryResponse) != nil {
-            self.logger.info("SSOE: Skipping due to existing response")
+            self.logger.info("Skipping due to existing response")
             return true
         }
         return false
@@ -62,7 +42,7 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
         }
         guard let challenge = request.url.valueOf(AuthenticationViewController.queryChallenge)
         else {
-            self.logger.debug("SSOE: no challenge")
+            self.logger.debug("no challenge")
             request.doNotHandle()
             return
         }
@@ -108,16 +88,16 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
         do {
             _ = try await mint()
         } catch {
-            self.logger.debug("SSOE: not an endpoint flow: \(error)")
+            self.logger.debug("not an endpoint flow: \(error)")
             request.doNotHandle()
             return
         }
-        self.logger.debug("SSOE: rendering endpoint flow \(request.url.absoluteString)")
+        self.logger.debug("rendering endpoint flow \(request.url.absoluteString)")
         self.endpointFlow = EndpointFlowSession(request: request, mintToken: mint)
         request.presentAuthorizationViewController { _, error in
             guard let error else { return }
             Task { @MainActor in
-                self.logger.error("SSOE: failed to present: \(error)")
+                self.logger.error("failed to present: \(error)")
                 self.endpointFlow?.cancel()
                 self.endpointFlow = nil
             }
@@ -129,7 +109,7 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
     ) -> Bool {
         let sessionKey = request.loginManager?.ssoTokens?["session_key"]
         if let sk = sessionKey as? String {
-            self.logger.debug("SSOE: Injecting session \(sk)")
+            self.logger.debug("Injecting session \(sk)")
             let url = request.url.appending(queryItems: [URLQueryItem(name: "ak-ssoe", value: "1")])
             let headers: [String: String] = [
                 "Location": url.absoluteString,

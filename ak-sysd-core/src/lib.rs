@@ -98,8 +98,18 @@ impl Sysd {
     ///
     /// `keychain_group` is the app group the enrollment is shared through on Apple platforms
     /// (defaults to the release one); other platforms ignore it.
+    ///
+    /// `device_identifier` stands in for the hardware serial in device facts on platforms that
+    /// don't expose one to apps (`identifierForVendor` on iOS, `ANDROID_ID` on Android); pass the
+    /// same value as at enrollment.
     #[uniffi::constructor]
-    pub fn new(keychain_group: Option<String>) -> Result<Arc<Self>, SysdError> {
+    pub fn new(
+        keychain_group: Option<String>,
+        device_identifier: Option<String>,
+    ) -> Result<Arc<Self>, SysdError> {
+        if device_identifier.is_some() {
+            ak_platform_facts::hardware::set_static_serial(device_identifier);
+        }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let Some(group) = keychain_group {
             ak_platform_keyring::macos::set_access_group(group);
@@ -428,7 +438,7 @@ mod tests {
 
     #[tokio::test]
     async fn signs_with_stored_enrollment() {
-        let sysd = Sysd::new(None).expect("failed to build sysd");
+        let sysd = Sysd::new(None, None).expect("failed to build sysd");
         assert!(matches!(
             sysd.sign_endpoint_token().await,
             Err(SysdError::NotEnrolled)
