@@ -5,7 +5,7 @@
     import WebKit
 
     /// iOS Enterprise SSO (Redirect) extension: renders flows with an endpoint stage in a web view,
-    /// proving the device with tokens signed by ak-platform-endpoint (see `EndpointFlowSession`).
+    /// proving the device with tokens signed by the in-process sysd (ak-sysd-core) (see `EndpointFlowSession`).
     final class AuthenticationViewController: UIViewController, WKNavigationDelegate,
         ASAuthorizationProviderExtensionAuthorizationRequestHandler
     {
@@ -13,8 +13,6 @@
             subsystem: Bundle.main.bundleIdentifier!, category: "AuthenticationViewController")
         private let webView = WKWebView()
         private var session: EndpointFlowSession?
-        // ponytail: flows cached per extension process for 5 minutes.
-        private static var flowsCache: (flows: [String], fetched: Date)?
 
         override func loadView() {
             self.webView.navigationDelegate = self
@@ -67,29 +65,22 @@
         }
 
         private func begin(_ request: ASAuthorizationProviderExtensionAuthorizationRequest) async {
-            guard let creds = DeviceCredentials.load() else {
-                self.logger.debug("SSOE: device not enrolled")
+            guard let sysd = Sysd.shared else {
                 request.doNotHandle()
                 return
             }
-            let flows: [String]
             do {
-                flows = try await Self.flows(creds)
+                guard try await sysd.isEndpointFlow(url: request.url.absoluteString) else {
+                    request.doNotHandle()
+                    return
+                }
             } catch {
-                self.logger.error("SSOE: failed to fetch endpoint flows: \(error)")
-                request.doNotHandle()
-                return
-            }
-            guard
-                isEndpointFlow(
-                    url: request.url.absoluteString, authentikUrl: creds.authentikURL, flows: flows)
-            else {
+                self.logger.error("SSOE: failed to check for endpoint flow: \(error)")
                 request.doNotHandle()
                 return
             }
             let session = EndpointFlowSession(request: request) {
-                try signEndpointToken(
-                    deviceToken: creds.deviceToken, deviceIdentifier: creds.deviceIdentifier)
+                try await sysd.signEndpointToken()
             }
             self.session = session
             request.presentAuthorizationViewController { _, error in
@@ -102,16 +93,6 @@
                     await session.start(in: self.webView)
                 }
             }
-        }
-
-        private static func flows(_ creds: DeviceCredentials) async throws -> [String] {
-            if let cache = Self.flowsCache, cache.fetched.timeIntervalSinceNow > -300 {
-                return cache.flows
-            }
-            let flows = try await endpointFlows(
-                authentikUrl: creds.authentikURL, deviceToken: creds.deviceToken)
-            Self.flowsCache = (flows, Date())
-            return flows
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction)

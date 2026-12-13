@@ -1,7 +1,7 @@
 //! An in-process sysd for platforms without a system daemon (iOS, Android), embedded via uniffi,
 //! plus the endpoint-device helpers ak-sysd shares with it.
 //!
-//! [`Sysd`] holds the device's enrollment (persisted by the host through [`DeviceStore`]),
+//! [`Sysd`] holds the device's enrollment (persisted in the platform keyring),
 //! checks in with authentik on the interval the server configures, and proves the device to
 //! endpoint stages that the host renders in a web view with short-lived device-signed JWTs.
 
@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use ak_platform_keyring::{Accessibility, KeyringError, KeyringStore as _};
 use authentik_client::{
     apis::{
         configuration::Configuration,
@@ -51,30 +52,21 @@ pub enum SysdError {
     Invalid(String),
     #[error("request failed: {0}")]
     Http(String),
-    #[error("device store failed: {0}")]
-    Store(String),
+    #[error("keyring failed: {0}")]
+    Keyring(String),
 }
 
-impl From<uniffi::UnexpectedUniFFICallbackError> for SysdError {
-    fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Store(e.reason)
-    }
+/// Keyring entry holding the [`Enrollment`]; the iOS SSO extension reads the one its container
+/// app wrote through the shared keychain access group.
+const KEYRING_USER: &str = "default";
+
+fn keyring_service() -> String {
+    ak_platform_keyring::service("device")
 }
 
-/// Secure storage the host provides for the enrollment (Keychain on iOS, Keystore-backed on
-/// Android). It holds the device token, so it must not be readable by other apps.
-#[uniffi::export(with_foreign)]
-pub trait DeviceStore: Send + Sync {
-    fn load(&self) -> Option<String>;
-    fn save(&self, data: String) -> Result<(), SysdError>;
-}
-
-/// What [`DeviceStore`] persists. Field names match what the iOS app stored before this crate
-/// owned enrollment, so existing enrollments keep working.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// What the keyring stores for this device.
+#[derive(Serialize, Deserialize)]
 struct Enrollment {
-    #[serde(rename = "authentikURL")]
     authentik_url: String,
     /// Sent as the device serial at enrollment; the `iss` of device-signed tokens.
     device_identifier: String,
@@ -83,7 +75,6 @@ struct Enrollment {
 
 #[derive(uniffi::Object)]
 pub struct Sysd {
-    store: Arc<dyn DeviceStore>,
     /// Runs the check-in loop; `None` only while dropping.
     rt: Option<Runtime>,
     started: AtomicBool,
@@ -101,15 +92,17 @@ impl Drop for Sysd {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl Sysd {
+    /// On Android, the host must first call
+    /// `io.crates.keyring.Keyring.initializeNdkContext(applicationContext)` so the keyring can
+    /// reach the Keystore.
     #[uniffi::constructor]
-    pub fn new(store: Arc<dyn DeviceStore>) -> Result<Arc<Self>, SysdError> {
+    pub fn new() -> Result<Arc<Self>, SysdError> {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
             .build()
             .map_err(|e| SysdError::Invalid(e.to_string()))?;
         Ok(Arc::new(Self {
-            store,
             rt: Some(rt),
             started: AtomicBool::new(false),
             flows: Mutex::new(None),
@@ -117,8 +110,8 @@ impl Sysd {
     }
 
     /// The authentik instance this device is enrolled with.
-    pub fn authentik_url(&self) -> Option<String> {
-        self.enrollment().ok().map(|e| e.authentik_url)
+    pub async fn authentik_url(&self) -> Option<String> {
+        self.enrollment().await.ok().map(|e| e.authentik_url)
     }
 
     /// Exchanges a one-time registration token for this device's token and persists it,
@@ -142,9 +135,17 @@ impl Sysd {
             device_identifier,
             device_token: res.token,
         };
-        self.store.save(
-            serde_json::to_string(&enrollment).map_err(|e| SysdError::Invalid(e.to_string()))?,
-        )?;
+        ak_platform_keyring::store()
+            .set(
+                &keyring_service(),
+                KEYRING_USER,
+                // Readable after first unlock: the SSO extension and check-ins run locked.
+                Accessibility::User,
+                serde_json::to_string(&enrollment)
+                    .map_err(|e| SysdError::Invalid(e.to_string()))?,
+            )
+            .await
+            .map_err(|e| SysdError::Keyring(e.to_string()))?;
         *self.flows.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if let Err(e) = self.check_in().await {
             tracing::warn!("check-in after enrollment failed: {e}");
@@ -154,7 +155,7 @@ impl Sysd {
 
     /// Sends device facts to authentik and returns the seconds until the next check-in is due.
     pub async fn check_in(&self) -> Result<u64, SysdError> {
-        let e = self.enrollment()?;
+        let e = self.enrollment().await?;
         let cfg = device_api(&e)?;
         let remote = endpoints_agents_connectors_agent_config_retrieve(&cfg)
             .await
@@ -199,7 +200,7 @@ impl Sysd {
     /// Whether `url` is a flow with an endpoint stage on the instance this device is enrolled
     /// with, i.e. one the host should render itself and prove the device to.
     pub async fn is_endpoint_flow(&self, url: String) -> Result<bool, SysdError> {
-        let e = self.enrollment()?;
+        let e = self.enrollment().await?;
         let cached = self
             .flows
             .lock()
@@ -221,16 +222,23 @@ impl Sysd {
 
     /// A fresh single-use JWT proving this device to the endpoint stage, see
     /// [`sign_endpoint_token`].
-    pub fn sign_endpoint_token(&self) -> Result<String, SysdError> {
-        let e = self.enrollment()?;
+    pub async fn sign_endpoint_token(&self) -> Result<String, SysdError> {
+        let e = self.enrollment().await?;
         sign_endpoint_token(&e.device_token, &e.device_identifier)
     }
 }
 
 impl Sysd {
-    fn enrollment(&self) -> Result<Enrollment, SysdError> {
-        let data = self.store.load().ok_or(SysdError::NotEnrolled)?;
-        serde_json::from_str(&data).map_err(|_| SysdError::NotEnrolled)
+    async fn enrollment(&self) -> Result<Enrollment, SysdError> {
+        let data = match ak_platform_keyring::store()
+            .get(&keyring_service(), KEYRING_USER, Accessibility::User)
+            .await
+        {
+            Ok(data) => data,
+            Err(KeyringError::NotFound()) => return Err(SysdError::NotEnrolled),
+            Err(e) => return Err(SysdError::Keyring(e.to_string())),
+        };
+        serde_json::from_str(&data).map_err(|e| SysdError::Invalid(e.to_string()))
     }
 }
 
@@ -401,37 +409,35 @@ mod tests {
         );
     }
 
-    struct MemStore(Mutex<Option<String>>);
-
-    impl DeviceStore for MemStore {
-        fn load(&self) -> Option<String> {
-            self.0.lock().expect("poisoned").clone()
-        }
-
-        fn save(&self, data: String) -> Result<(), SysdError> {
-            *self.0.lock().expect("poisoned") = Some(data);
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn reads_enrollment_stored_by_previous_ios_app() {
-        let store = Arc::new(MemStore(Mutex::new(Some(
-            r#"{"authentikURL":"https://ak.example","deviceIdentifier":"id-1","deviceToken":"t"}"#
-                .to_owned(),
-        ))));
-        let sysd = Sysd::new(store).expect("failed to build sysd");
-        assert_eq!(sysd.authentik_url().as_deref(), Some("https://ak.example"));
-        let jwt = sysd.sign_endpoint_token().expect("failed to sign token");
+    #[tokio::test]
+    async fn signs_with_stored_enrollment() {
+        let sysd = Sysd::new().expect("failed to build sysd");
+        assert!(matches!(
+            sysd.sign_endpoint_token().await,
+            Err(SysdError::NotEnrolled)
+        ));
+        let enrollment = Enrollment {
+            authentik_url: "https://ak.example".to_owned(),
+            device_identifier: "id-1".to_owned(),
+            device_token: "t".to_owned(),
+        };
+        ak_platform_keyring::store()
+            .set(
+                &keyring_service(),
+                KEYRING_USER,
+                Accessibility::User,
+                serde_json::to_string(&enrollment).expect("serialize"),
+            )
+            .await
+            .expect("failed to store enrollment");
+        assert_eq!(
+            sysd.authentik_url().await.as_deref(),
+            Some("https://ak.example")
+        );
+        let jwt = sysd.sign_endpoint_token().await.expect("failed to sign token");
         let mut v = Validation::new(Algorithm::HS512);
         v.set_audience(&[ENDPOINT_AUDIENCE]);
         v.set_issuer(&["id-1"]);
         assert!(decode::<Value>(&jwt, &DecodingKey::from_secret(b"t").expect("key"), &v).is_ok());
-
-        let empty = Sysd::new(Arc::new(MemStore(Mutex::new(None)))).expect("failed to build sysd");
-        assert!(matches!(
-            empty.sign_endpoint_token(),
-            Err(SysdError::NotEnrolled)
-        ));
     }
 }

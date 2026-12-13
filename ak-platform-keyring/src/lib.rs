@@ -2,8 +2,11 @@ use std::{error::Error, fmt::Display, sync::LazyLock};
 
 use eyre::Result;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 pub mod macos;
+
+#[cfg(target_os = "android")]
+pub mod android;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -18,7 +21,8 @@ pub mod cache;
 
 /// A backend capable of storing, retrieving and deleting credentials.
 ///
-/// One implementation exists per platform (see [`macos`], [`linux`], [`windows`]) plus an
+/// One implementation exists per platform (see [`macos`] (also iOS), [`linux`], [`windows`],
+/// [`android`]) plus an
 /// in-memory [`memory`] store used for development. Use [`get`] to obtain the correct
 /// instance for the current build.
 // #[allow(async_fn_in_trait)]
@@ -48,8 +52,13 @@ pub trait KeyringStore {
 // development (test/debug) builds on any platform, and the native store otherwise.
 #[cfg(any(test, debug_assertions))]
 pub type DefaultStore = memory::MemoryStore;
-#[cfg(all(not(any(test, debug_assertions)), target_os = "macos"))]
+#[cfg(all(
+    not(any(test, debug_assertions)),
+    any(target_os = "macos", target_os = "ios")
+))]
 pub type DefaultStore = macos::MacosStore;
+#[cfg(all(not(any(test, debug_assertions)), target_os = "android"))]
+pub type DefaultStore = android::AndroidStore;
 #[cfg(all(not(any(test, debug_assertions)), target_os = "linux"))]
 pub type DefaultStore = linux::LinuxStore;
 #[cfg(all(not(any(test, debug_assertions)), target_os = "windows"))]

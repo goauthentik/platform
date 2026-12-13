@@ -7,9 +7,9 @@
 	<array>
 		<string>authsrv:ak.beryju.dev?mode=developer</string>
 	</array>
-	<key>keychain-access-groups</key>
+	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)$(AK_BUNDLE_PREFIX).platform.shared</string>
+		<string>group.232G855Y8N.$(AK_BUNDLE_PREFIX).platform.shared</string>
 	</array>
 </dict>
 </plist>

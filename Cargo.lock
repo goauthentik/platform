@@ -597,6 +597,7 @@ name = "ak-platform-keyring"
 version = "0.75.1"
 dependencies = [
  "ak-platform",
+ "android-native-keyring-store",
  "chrono",
  "core-foundation",
  "eyre",
@@ -683,6 +684,7 @@ name = "ak-sysd-core"
 version = "0.75.1"
 dependencies = [
  "ak-platform-facts",
+ "ak-platform-keyring",
  "authentik-client",
  "hex",
  "jsonwebtoken",
@@ -719,6 +721,24 @@ name = "allocator-api2"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
+
+[[package]]
+name = "android-native-keyring-store"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e7549eeb03c580838eb31a569a6784b55e81411c04e33de4e2756369c04f8f9"
+dependencies = [
+ "base64 0.22.1",
+ "jni 0.21.1",
+ "keyring-core",
+ "log",
+ "ndk-context",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
 
 [[package]]
 name = "android_system_properties"
