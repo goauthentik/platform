@@ -7,9 +7,7 @@ XCB_DEF_ARGS = -scheme PSSO \
 XCB_EXTRA_ARGS =
 SOURCES := "${PWD}/App" \
 		"${PWD}/Bridge" \
-		"${PWD}/PSSO" \
-		"${PWD}/SSOE" \
-		"${PWD}/SSOEShared"
+		"${PWD}/PSSO"
 
 .PHONY: clean
 clean:

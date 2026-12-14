@@ -2,11 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- TEMP: test instance; replace with mdm-managed associated domains before shipping -->
+	<!-- Domains come from the MDM (AssociatedDomains app attribute), not the build. -->
 	<key>com.apple.developer.associated-domains</key>
-	<array>
-		<string>authsrv:ak.beryju.dev?mode=developer</string>
-	</array>
+	<array/>
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.232G855Y8N.$(AK_BUNDLE_PREFIX).platform.shared</string>

@@ -27,6 +27,11 @@
 		B4E5D0012FC0000000A1B2C3 /* PSSO.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 609FE38424893242009FD079 /* PSSO.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B4E5D0072FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */; };
 		B4E5D0082FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */; };
+		B4E5D0302FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0202FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift */; platformFilters = (ios, ); };
+		B4E5D0312FC0000000A1B2C3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B4E5D0212FC0000000A1B2C3 /* Assets.xcassets */; platformFilters = (ios, ); };
+		B4E5D0322FC0000000A1B2C3 /* EndpointFlowSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0222FC0000000A1B2C3 /* EndpointFlowSession.swift */; };
+		B4E5D0332FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */; };
+		B4E5D0342FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -96,14 +101,18 @@
 		B49BA55E2E0F466100184992 /* InteractiveAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractiveAuth.swift; sourceTree = "<group>"; };
 		B49BA5622E100E4400184992 /* PlatformSSO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformSSO.swift; sourceTree = "<group>"; };
 		B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = SysdCore/AkSysdCore.xcframework; sourceTree = "<group>"; };
+		B4E5D0202FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AuthenticationViewController+iOS.swift"; sourceTree = "<group>"; };
+		B4E5D0212FC0000000A1B2C3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B4E5D0222FC0000000A1B2C3 /* EndpointFlowSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointFlowSession.swift; sourceTree = "<group>"; };
+		B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sysd+Shared.swift"; sourceTree = "<group>"; };
+		B4E5D0242FC0000000A1B2C3 /* PSSO-Debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PSSO-Debug.entitlements"; sourceTree = "<group>"; };
+		B4E5D0252FC0000000A1B2C3 /* PSSO-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PSSO-iOS.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		B42B45032EA24AEA0046D847 /* Bridge */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Bridge; sourceTree = "<group>"; };
 		B4361FB12F5DE66900B77BDF /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = App; sourceTree = "<group>"; };
 		B47CF5D12FBE09BF008F0033 /* BridgeTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = BridgeTests; sourceTree = "<group>"; };
-		B4E5D0022FC0000000A1B2C3 /* SSOEShared */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = SSOEShared; sourceTree = "<group>"; };
-		B4E5D0052FC0000000A1B2C3 /* PSSO-iOS */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = "PSSO-iOS"; sourceTree = "<group>"; };
 		B4E5D0062FC0000000A1B2C3 /* SysdCore */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); name = SysdCore; path = SysdCore/Swift; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -156,8 +165,6 @@
 				B47CF5DB2FBE10DC008F0033 /* TestIntegration.xctestplan */,
 				B47CF5DA2FBE1056008F0033 /* TestUnit.xctestplan */,
 				609FE38824893242009FD079 /* PSSO */,
-				B4E5D0052FC0000000A1B2C3 /* PSSO-iOS */,
-				B4E5D0022FC0000000A1B2C3 /* SSOEShared */,
 				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
 				B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */,
 				B4361FB12F5DE66900B77BDF /* App */,
@@ -193,12 +200,18 @@
 			children = (
 				609FE38924893242009FD079 /* AuthenticationViewController.swift */,
 				609FE38B24893242009FD079 /* AuthenticationViewController.xib */,
+				B4E5D0202FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift */,
+				B4E5D0222FC0000000A1B2C3 /* EndpointFlowSession.swift */,
+				B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */,
+				B4E5D0212FC0000000A1B2C3 /* Assets.xcassets */,
 				B49BA5622E100E4400184992 /* PlatformSSO.swift */,
 				B402BE7E2E10B08F0024C7D9 /* EnterpriseSSO.swift */,
 				B49BA55E2E0F466100184992 /* InteractiveAuth.swift */,
 				B404B2732E0DD88500A12D29 /* API.swift */,
 				609FE38E24893242009FD079 /* Info.plist */,
 				609FE38F24893242009FD079 /* PSSO.entitlements */,
+				B4E5D0242FC0000000A1B2C3 /* PSSO-Debug.entitlements */,
+				B4E5D0252FC0000000A1B2C3 /* PSSO-iOS.entitlements */,
 			);
 			path = PSSO;
 			sourceTree = "<group>";
@@ -231,8 +244,6 @@
 				B42B450D2EA24B120046D847 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				B4E5D0022FC0000000A1B2C3 /* SSOEShared */,
-				B4E5D0052FC0000000A1B2C3 /* PSSO-iOS */,
 				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
 			);
 			name = PSSO;
@@ -284,7 +295,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B4361FB12F5DE66900B77BDF /* App */,
-				B4E5D0022FC0000000A1B2C3 /* SSOEShared */,
 				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
 			);
 			name = authentik;
@@ -376,6 +386,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				609FE38D24893242009FD079 /* AuthenticationViewController.xib in Resources */,
+				B4E5D0312FC0000000A1B2C3 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -413,6 +424,9 @@
 				B404B2742E0DD88800A12D29 /* API.swift in Sources */,
 				609FE38A24893242009FD079 /* AuthenticationViewController.swift in Sources */,
 				B49BA5632E100E4500184992 /* PlatformSSO.swift in Sources */,
+				B4E5D0302FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift in Sources */,
+				B4E5D0322FC0000000A1B2C3 /* EndpointFlowSession.swift in Sources */,
+				B4E5D0332FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -427,6 +441,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B4E5D0342FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
