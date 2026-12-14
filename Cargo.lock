@@ -663,7 +663,6 @@ dependencies = [
  "ssh-agent-lib",
  "ssh-key",
  "subtle",
- "sysinfo",
  "tempfile",
  "tikv-jemallocator",
  "tokio",

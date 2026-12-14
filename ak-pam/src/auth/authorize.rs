@@ -6,9 +6,9 @@ use ak_platform::{
             SystemAuthorizeRequest, system_auth_authorize_client::SystemAuthAuthorizeClient,
         },
     },
-    grpc::{Code, GrpcError, grpc_request},
+    grpc::grpc_request,
 };
-use eyre::{Context as _, Report, Result};
+use eyre::{Context as _, Result};
 use gethostname::gethostname;
 use pam::{constants::PamResultCode, module::PamHandle};
 
@@ -51,8 +51,10 @@ pub(crate) fn authenticate_authorize_impl(
     // Only a hint: whoever runs sudo controls it, ak-sysd verifies what answers there.
     let ssh_auth_sock = lookup_env(pamh, SSH_AUTH_SOCK);
 
-    // Empty when sudo reset its environment; ak-sysd then finds the session from our pid.
-    let session_id = lookup_env(pamh, ENV_SESSION_ID).unwrap_or_default();
+    let Some(session_id) = lookup_env(pamh, ENV_SESSION_ID) else {
+        tracing::warn!("Couldn't find session ID");
+        return Ok(PamResultCode::PAM_IGNORE);
+    };
 
     let res = grpc_request(async |ch| {
         return Ok(SystemAuthAuthorizeClient::new(ch)
@@ -62,16 +64,10 @@ pub(crate) fn authenticate_authorize_impl(
                 ssh_auth_sock: ssh_auth_sock.clone(),
             })
             .await?);
-    });
-    match res {
-        Ok(res) => Ok(result_to_pam_result(res.into_inner().code)),
-        // Not logged in through authentik: let the rest of the stack decide.
-        Err(GrpcError::Status(s)) if s.code() == Code::NotFound => {
-            tracing::debug!(reason = s.message(), "no authentik session");
-            Ok(PamResultCode::PAM_IGNORE)
-        }
-        Err(e) => Err(Report::new(e).wrap_err("Failed to authorize")),
-    }
+    })
+    .context("Failed to authorize")?
+    .into_inner();
+    Ok(result_to_pam_result(res.code))
 }
 
 /// `key` from the process env, else the PAM env. Logs both (with the `debug` arg) to show
