@@ -38,6 +38,49 @@ async fn test_auth_identity_agent() {
     cleanup_hosts().await.expect("cleanup");
 }
 
+/// sudo over SSH is approved through the forwarded agent. Without NOPASSWD, so PAM
+/// actually runs: classic sudo (24.04) resets its environment first, which hides the
+/// session id and SSH_AUTH_SOCK from ak-pam, sudo-rs (26.04) doesn't.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_auth_sudo_over_ssh() {
+    test_init();
+    let tm = TestMachine::new().await.expect("test machine");
+    join_domain(&tm).await.expect("join domain");
+    agent_setup(&tm).await.expect("agent setup");
+    must_exec(
+        &tm,
+        "echo 'akadmin ALL=(ALL) ALL' > /etc/sudoers.d/akadmin && chmod 0440 \
+         /etc/sudoers.d/akadmin",
+        &[],
+    )
+    .await
+    .expect("sudoers");
+
+    let ssh_opts = "-o StrictHostKeyChecking=no -o \
+                    IdentityAgent=~/.local/share/authentik/agent-ssh.sock -o ForwardAgent=yes";
+
+    cmd_test(
+        &tm,
+        vec![CmdTestCase {
+            // -S with no input: a password prompt fails instead of hanging.
+            name: "ssh_sudo".to_string(),
+            cmd: format!(
+                "ssh {} akadmin@$(hostname) 'sudo -S whoami </dev/null'",
+                ssh_opts
+            ),
+            expects: vec!["root".to_string()],
+        }],
+    )
+    .await
+    .expect("cmd test");
+
+    assert_no_apparmor_denials(&tm.container)
+        .await
+        .expect("no apparmor denials");
+
+    cleanup_hosts().await.expect("cleanup");
+}
+
 /// Verifies that a user unknown to authentik is PAM_IGNOREd by the authentik
 /// module, allowing the rest of the PAM stack to handle authentication so the
 /// user can still log in via local credentials.

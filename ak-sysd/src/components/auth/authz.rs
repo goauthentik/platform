@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{iter::successors, time::Duration};
 
 use ak_platform::{
     generated::{
@@ -10,6 +10,7 @@ use ak_platform::{
 };
 use rand::Rng as _;
 use ssh_key::{PublicKey, SshSig};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tonic::{Code, Status};
 
 use crate::{components::SysdContext, util::to_status};
@@ -28,13 +29,49 @@ pub(super) async fn authorize(
         .filter(ProcCredentials::is_privileged)
         .ok_or_else(|| Status::permission_denied("caller is not privileged"))?;
 
-    let session = ctx
-        .state
-        .sessions()
-        .get(&req.session_id)
-        .await
-        .map_err(to_status)?
-        .ok_or_else(|| Status::not_found("session not found"))?;
+    // sudo resets its environment before running PAM, so ak-pam may
+    // have neither the session id nor SSH_AUTH_SOCK.
+    let mut sys = System::new().map_err(to_status)?;
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
+    );
+    // The caller and its ancestors, closest first; bounded in case pid reuse makes a loop.
+    let chain: Vec<_> = successors(
+        u32::try_from(caller.pid())
+            .ok()
+            .and_then(|p| sys.process(Pid::from_u32(p))),
+        |p| sys.process(p.parent()?),
+    )
+    .take(64)
+    .collect();
+    let session = if req.session_id.is_empty() {
+        // ponytail: pid match only; a stale session whose pid got reused by another of the
+        // same user's ancestors would match. Compare start time with created_at if needed.
+        let opened = ctx.state.sessions().all_opened().await.map_err(to_status)?;
+        chain.iter().find_map(|p| {
+            opened
+                .iter()
+                .find(|s| s.pid == Some(p.pid().as_u32()))
+                .cloned()
+        })
+    } else {
+        ctx.state
+            .sessions()
+            .get(&req.session_id)
+            .await
+            .map_err(to_status)?
+    }
+    .ok_or_else(|| Status::not_found("session not found"))?;
+    // The environment processes were started with, which sudo resetting its own doesn't
+    // change. Caller-controlled, so only ever a hint.
+    let ssh_auth_sock = req.ssh_auth_sock.or_else(|| {
+        chain
+            .iter()
+            .flat_map(|p| p.environ())
+            .find_map(|kv| Some(kv.to_str()?.strip_prefix("SSH_AUTH_SOCK=")?.to_owned()))
+    });
 
     let authz_req = req
         .authz
@@ -54,7 +91,7 @@ pub(super) async fn authorize(
     let approved = match &session.ssh_public_key {
         Some(key) => {
             let key = PublicKey::from_openssh(key).map_err(to_status)?;
-            let sock = req.ssh_auth_sock.ok_or_else(|| {
+            let sock = ssh_auth_sock.ok_or_else(|| {
                 Status::failed_precondition("SSH session but no agent socket given")
             })?;
             let uid = caller.real_uid().map_err(to_status)?;
