@@ -73,10 +73,12 @@ pub(crate) fn authenticate_authorize_impl(
 /// `key` from the process env, else the PAM env. Logs both (with the `debug` arg) to show
 /// what sudo kept of the caller's environment.
 fn lookup_env(pamh: &mut PamHandle, key: &str) -> Option<String> {
-    let proc = std::env::var(key);
+    // Not `env::var`: sudo hooks getenv() to answer from its reset environment, while
+    // `environ`, which `env::vars` walks, still holds the caller's.
+    let proc = std::env::vars().find_map(|(k, v)| (k == key).then_some(v));
     let pam = pam_get_env(pamh, key);
     tracing::debug!(key, process = ?proc, pam = ?pam, "env lookup");
-    proc.ok().or(pam)
+    proc.or(pam)
 }
 
 /// The command line of the process PAM runs in, i.e. `sudo <command>` for sudo.
