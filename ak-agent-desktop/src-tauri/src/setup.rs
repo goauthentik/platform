@@ -1,10 +1,11 @@
-use ak_agent::{Agent, token::global::ProfilesReconciled};
+use ak_agent::{Agent, ssh::txn::SshAccessDenied, token::global::ProfilesReconciled};
 use eyre::{ContextCompat as _, Result};
 use tauri::{
     App, Emitter as _, Manager as _,
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_deep_link::DeepLinkExt as _;
+use tauri_plugin_notification::NotificationExt as _;
 
 use crate::{deep_link, ui};
 
@@ -83,6 +84,26 @@ pub(crate) fn setup_agent(app: &App, agent: Agent) {
                 .unwrap_or(false);
             if visible && let Err(e) = handle.emit("ak-config-reloaded", ()) {
                 tracing::warn!("failed to emit config reload event: {e}");
+            }
+        }
+    });
+    let handle = app.handle().clone();
+    agent.bus.on(move |e: SshAccessDenied| {
+        let res = handle
+            .notification()
+            .builder()
+            .title("SSH access denied")
+            .body(match e.command {
+                Some(cmd) => format!("authentik denied '{cmd}' (profile '{}').", e.profile),
+                None => format!(
+                    "authentik denied access to host {} (profile '{}').",
+                    e.host_fingerprint, e.profile
+                ),
+            })
+            .show();
+        async move {
+            if let Err(e) = res {
+                tracing::warn!("failed to show notification: {e}");
             }
         }
     });

@@ -124,6 +124,22 @@ pub fn history() -> Vec<AuthRecord> {
         .map_or_default(|h| h.iter().cloned().collect())
 }
 
+/// Who is behind the socket peer `creds` describes; empty when it can't be looked up.
+pub async fn caller_of(creds: &ProcCredentials) -> Result<Caller> {
+    let peer = u32::try_from(creds.pid()).ok().map(|pid| Peer {
+        audit_token: creds.audit_token(),
+        #[cfg(target_os = "linux")]
+        pidfd: creds.pidfd(),
+        ..Peer::new(pid)
+    });
+    Ok(
+        tokio::task::spawn_blocking(move || peer.as_ref().map(Caller::from_peer))
+            .await
+            .wrap_err("caller lookup panicked")?
+            .unwrap_or_default(),
+    )
+}
+
 impl AuthorizeAction {
     pub fn build(operation: Operation) -> AuthorizeActionBuilder {
         AuthorizeActionBuilder {
@@ -153,16 +169,7 @@ impl AuthorizeAction {
 
     #[tracing::instrument(skip(self), fields(operation = ?self.operation, key))]
     pub async fn prompt(self, creds: ProcCredentials) -> Result<bool> {
-        let peer = u32::try_from(creds.pid()).ok().map(|pid| Peer {
-            audit_token: creds.audit_token(),
-            #[cfg(target_os = "linux")]
-            pidfd: creds.pidfd(),
-            ..Peer::new(pid)
-        });
-        let caller = tokio::task::spawn_blocking(move || peer.as_ref().map(Caller::from_peer))
-            .await
-            .wrap_err("caller lookup panicked")?
-            .unwrap_or_default();
+        let caller = caller_of(&creds).await?;
         let key = self.cache_key(&caller)?;
         tracing::Span::current().record("key", key.as_deref().unwrap_or("none"));
         tracing::trace!("Checking if we need to authorize");
