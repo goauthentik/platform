@@ -47,10 +47,12 @@ async fn test_auth_sudo_over_ssh() {
     let tm = TestMachine::new().await.expect("test machine");
     join_domain(&tm).await.expect("join domain");
     agent_setup(&tm).await.expect("agent setup");
+    // OpenSSH >= 10.1 puts forwarded agent sockets in ~/.ssh/agent, so without a home
+    // there is no SSH_AUTH_SOCK.
     must_exec(
         &tm,
         "echo 'akadmin ALL=(ALL) ALL' > /etc/sudoers.d/akadmin && chmod 0440 \
-         /etc/sudoers.d/akadmin",
+         /etc/sudoers.d/akadmin && install -d -m 700 -o akadmin -g akadmin /home/akadmin",
         &[],
     )
     .await
