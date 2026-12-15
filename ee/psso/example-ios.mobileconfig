@@ -5,10 +5,10 @@
   (io.goauthentik.platform) in the MDM instead:
   - Managed app configuration (enrollment):
       <dict>
-        <key>URL</key><string>https://ak.beryju.dev</string>
+        <key>URL</key><string>https://authentik.company</string>
         <key>RegistrationToken</key><string>...</string>
       </dict>
-  - App attributes: AssociatedDomains = [authsrv:ak.beryju.dev],
+  - App attributes: AssociatedDomains = [authsrv:authentik.company],
     AssociatedDomainsEnableDirectDownloads = true
 -->
 <plist version="1.0">
@@ -34,7 +34,7 @@
 			<string>Redirect</string>
 			<key>URLs</key>
 			<array>
-				<string>https://ak.beryju.dev</string>
+				<string>https://authentik.company</string>
 			</array>
 		</dict>
 	</array>
