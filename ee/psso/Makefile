@@ -5,7 +5,8 @@ XCB_DEF_ARGS = -scheme PSSO \
 		-project authentikPlatform.xcodeproj \
 		-derivedDataPath "${TOP}/cache/${TARGET}"
 XCB_EXTRA_ARGS =
-SOURCES := "${PWD}/Bridge" \
+SOURCES := "${PWD}/App" \
+		"${PWD}/Bridge" \
 		"${PWD}/PSSO"
 
 .PHONY: clean
@@ -19,7 +20,7 @@ bump:
 	"${TOP}/hack/plist.py" "${PWD}/PSSO/Info.plist" "CFBundleShortVersionString" "${VERSION}"
 
 .PHONY: build
-build:
+build: sysd-core
 	mkdir -p ${TOP}/bin/${TARGET}
 	mkdir -p ${TOP}/cache/${TARGET}
 	xcodebuild \
@@ -41,7 +42,7 @@ ifdef SENTRY_AUTH_TOKEN
 endif
 
 .PHONY: test
-test:
+test: sysd-core
 	rm -rf "${TOP}/cache/${TARGET}/test.xcresult"
 	xcodebuild \
 		${XCB_DEF_ARGS} \
@@ -87,3 +88,31 @@ gen:
 		-I $(PROTO_DIR) \
 		$(PROTO_DIR)/**
 	$(SED_INPLACE) 's/@_implementationOnly import/internal import/g' ${PWD}/Bridge/Generated/*
+
+SYSD_CORE_CRATE := ak-sysd-core
+SYSD_CORE_LIB := libak_sysd_core
+SYSD_CORE_GEN := ${PWD}/SysdCore
+CARGO_TARGET := ${TOP}/cache/_local
+
+# Builds ak-sysd-core for the iOS SSO extension and its container app: a static
+# xcframework plus the uniffi Swift bindings, both under SysdCore/ (not checked in).
+.PHONY: sysd-core
+sysd-core:
+	rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios-sim
+	# ponytail: arm64-only macOS slice (the container app links it); add x86_64 via lipo if needed.
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-darwin
+	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type cdylib
+	rm -rf $(SYSD_CORE_GEN) && mkdir -p $(SYSD_CORE_GEN)/Swift $(SYSD_CORE_GEN)/headers
+	cargo run -p $(SYSD_CORE_CRATE) --features bindgen --bin uniffi-bindgen -- generate \
+		--library $(CARGO_TARGET)/debug/$(SYSD_CORE_LIB).dylib --language swift --out-dir $(SYSD_CORE_GEN)/tmp
+	mv $(SYSD_CORE_GEN)/tmp/*.swift $(SYSD_CORE_GEN)/Swift/
+	mv $(SYSD_CORE_GEN)/tmp/*.h $(SYSD_CORE_GEN)/headers/
+	mv $(SYSD_CORE_GEN)/tmp/*.modulemap $(SYSD_CORE_GEN)/headers/module.modulemap
+	rm -rf $(SYSD_CORE_GEN)/tmp
+	xcodebuild -create-xcframework \
+		-library $(CARGO_TARGET)/aarch64-apple-ios/release/$(SYSD_CORE_LIB).a -headers $(SYSD_CORE_GEN)/headers \
+		-library $(CARGO_TARGET)/aarch64-apple-ios-sim/release/$(SYSD_CORE_LIB).a -headers $(SYSD_CORE_GEN)/headers \
+		-library $(CARGO_TARGET)/aarch64-apple-darwin/release/$(SYSD_CORE_LIB).a -headers $(SYSD_CORE_GEN)/headers \
+		-output $(SYSD_CORE_GEN)/AkSysdCore.xcframework

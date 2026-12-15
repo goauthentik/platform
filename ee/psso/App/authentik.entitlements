@@ -2,9 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Domains come from the MDM (AssociatedDomains app attribute), not the build. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array/>
+	<key>com.apple.developer.associated-domains.mdm-managed</key>
+	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.232G855Y8N.io.goauthentik.platform.shared</string>
+		<string>group.232G855Y8N.$(AK_BUNDLE_PREFIX).platform.shared</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(AK_BUNDLE_PREFIX).platform.shared</string>
 	</array>
 </dict>
 </plist>

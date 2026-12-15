@@ -1,4 +1,4 @@
-.PHONY: all clean gen help lint lint-fix test-integration test-e2e bump
+.PHONY: all clean gen help lint lint-fix lint-shellcheck test-integration test-e2e bump
 
 include common.mk
 
@@ -52,6 +52,9 @@ rs-gen-proto:  ## Generate Rust protobuf bindings into ak-platform
 		--prost-serde_out=$(PROTO_OUT) \
 		-I $(PROTO_DIR) \
 		${PROTO_DIR}/*
+# protoc-gen-prost-serde emits `&FIELDS`; clippy --fix no longer rewrites it since the generated
+# module allows all lints
+	$(SED_INPLACE) 's/{:?}", &FIELDS)/{:?}", FIELDS)/g' $(PROTO_OUT)/*/*.serde.rs
 	"$(MAKE)" lint-fix-rust
 
 api-gen-proto:  ## Generate Go and Python bindings for the public agent API
@@ -113,7 +116,10 @@ lint-spellcheck:  ## Reports spelling errors
 	pnpm install
 	pnpm run lint:spellcheck
 
-lint: $(foreach target,$(TARGETS),${target}/lint) ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny  ## Lint all targets and the Rust workspace
+lint-shellcheck:  ## Lint all shell scripts
+	git ls-files -z '*.sh' 'vpkg/macos/scripts/*install' | xargs -0 shellcheck --format=gcc
+
+lint: lint-shellcheck browser-ext/lint ak-cli/ui/lint ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny  ## Lint shell scripts, JS and the Rust workspace
 
 #########################
 ## Test
@@ -135,7 +141,7 @@ test-setup:  ## Configure ak-cli against the local authentik instance
 	cargo run -p ak-cli -- -v config setup --authentik-url http://authentik:9000
 
 test-ssh:  ## SSH into the test machine
-	ssh -i akadmin@ak-platform-test-machine
+	ssh akadmin@localhost
 
 test-shell:  ## Open a shell in the test machine container
 	docker exec -it authentik-platform_devcontainer-test-machine-1 bash

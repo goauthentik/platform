@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use core_foundation::{
     base::TCFType as _,
     string::{CFString, CFStringRef},
@@ -8,6 +10,16 @@ use security_framework::passwords::{
 };
 
 const MACOS_KEYCHAIN_GROUP: &str = "group.232G855Y8N.io.goauthentik.platform.shared";
+
+static ACCESS_GROUP: OnceLock<String> = OnceLock::new();
+
+/// Overrides the keychain access group.
+///
+/// For apps whose app group differs from the release one (debug builds use a different bundle
+/// prefix). Must be called before the first keychain access; later calls are ignored.
+pub fn set_access_group(group: String) {
+    let _ = ACCESS_GROUP.set(group);
+}
 
 /// `errSecItemNotFound`
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
@@ -44,7 +56,11 @@ impl MacosStore {
     #[expect(unsafe_code, reason = "reads Security.framework constants")]
     fn build_options(service: &str, user: &str, access: &Accessibility) -> PasswordOptions {
         let mut options = PasswordOptions::new_generic_password(service, user);
-        options.set_access_group(MACOS_KEYCHAIN_GROUP);
+        options.set_access_group(
+            ACCESS_GROUP
+                .get()
+                .map_or(MACOS_KEYCHAIN_GROUP, String::as_str),
+        );
         // Set kSecAttrAccessible (the attribute key is "pdmn" internally).
         // Using this simple attribute — rather than kSecAttrAccessControl with a
         // SecAccessControl object — means no TouchID prompt is ever attached to
