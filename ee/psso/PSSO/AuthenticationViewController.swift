@@ -13,6 +13,8 @@ class AuthenticationViewController: NSViewController, WKNavigationDelegate {
 
     var authorizationRequest: URL?
     var interactive: InteractiveAuth?
+    // Set while rendering an endpoint flow for an Enterprise SSO request.
+    var endpointFlow: EndpointFlowSession?
 
     override init(nibName nibNameOrNil: NSNib.Name?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
@@ -45,7 +47,9 @@ class AuthenticationViewController: NSViewController, WKNavigationDelegate {
             "authentik Platform/PSSO@\(appVersion ?? "dev") (OS \(systemVersion))"
         self.webView.navigationDelegate = self
         self.webView.isInspectable = true
-        if let url = authorizationRequest {
+        if let endpointFlow = self.endpointFlow {
+            Task { await endpointFlow.start(in: self.webView) }
+        } else if let url = authorizationRequest {
             self.logger.debug("navigating to URL")
             webView.load(URLRequest(url: url))
         }
@@ -57,12 +61,17 @@ class AuthenticationViewController: NSViewController, WKNavigationDelegate {
 
     @IBAction func clickCancel(_: Any) {
         self.interactive?.cancelAuth()
+        self.endpointFlow?.cancel()
+        self.endpointFlow = nil
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
         -> WKNavigationActionPolicy
     {
         self.logger.debug("Navigate \(String(describing: navigationAction.request.url))")
+        if let endpointFlow = self.endpointFlow {
+            return await endpointFlow.decide(webView, navigationAction)
+        }
         guard let interactive = self.interactive else {
             return .allow
         }

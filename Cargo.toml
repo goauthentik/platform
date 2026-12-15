@@ -21,6 +21,7 @@ members = [
     "ak-platform",
     "ak-macos-touchid",
     "ak-sysd",
+    "ak-sysd-core",
     # Windows-only. `make lint` excludes these off Windows, since
     # credprovider is Win32-only and browser-host is built on WebView2.
     "ee/wcp/wire",
@@ -166,9 +167,11 @@ ak-meta = { path = "ak-meta" }
 ak-platform = { path = "ak-platform" }
 ak-platform-authz = { path = "ak-platform-authz" }
 ak-platform-authz-caller = { path = "ak-platform-authz-caller" }
+ak-platform-facts = { path = "ak-platform-facts", default-features = false }
 ak-platform-keyring = { path = "ak-platform-keyring" }
 ak-platform-serde-policy = { path = "ak-platform-serde-policy" }
-authentik-client = { version = "2026.11.0", default-features = false, features = [
+ak-sysd-core = { path = "ak-sysd-core" }
+authentik-client = { git = "https://github.com/goauthentik/client-rust", rev = "04b1eb0c203334c171e21e2bdc8ead9a9ab1888d", version = "2027.2.0-rc1", default-features = false, features = [
     "rustls",
 ] }
 base64 = "0.23.0"
@@ -186,6 +189,7 @@ http = "1.4.2"
 httptest = "0.16"
 hyper-util = "0.1.20"
 jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
+keyring-core = "1.0.0"
 libc = "0.2.186"
 log = { version = "0.4.32", features = ["kv"] }
 oauth2 = { version = "5.0.0", default-features = false }
@@ -213,6 +217,7 @@ sysinfo = { version = "0.40.4", default-features = false }
 tauri = "2"
 tauri-build = "2"
 tempfile = "3"
+thiserror = "2.0.21"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "sync"] }
 tokio-stream = "0.1.18"
 tokio-util = "0.7"
@@ -221,6 +226,7 @@ tonic-prost = { version = "0.14" }
 tower = { version = "0.5.3", features = ["util"] }
 tracing = { version = "0.1.44", features = ["log-always"] }
 tracing-subscriber = "0.3"
+uniffi = { version = "0.33.0", features = ["tokio"] }
 url = "2.5.8"
 uuid = { version = "1.23.3", features = ["v4"] }
 windows = { version = "0.62", features = [

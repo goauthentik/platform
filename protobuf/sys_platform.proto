@@ -7,6 +7,8 @@ import "agent.proto";
 
 service SystemPlatform {
   rpc SignedEndpointHeader(PlatformEndpointRequest) returns (PlatformEndpointResponse);
+  // Checks whether a URL is a flow with an endpoint stage; if so returns a fresh device-signed token for it.
+  rpc EndpointFlow(EndpointFlowRequest) returns (EndpointFlowResponse);
 }
 
 message PlatformEndpointRequest {
@@ -19,4 +21,15 @@ message PlatformEndpointRequest {
 message PlatformEndpointResponse {
   agent.ResponseHeader header = 1;
   string message = 2;
+}
+
+message EndpointFlowRequest {
+  string url = 1;
+}
+
+message EndpointFlowResponse {
+  agent.ResponseHeader header = 1;
+  // JWT for the endpoint stage (see ak-sysd-core); empty when the URL isn't an endpoint
+  // flow of any configured domain.
+  string token = 2;
 }

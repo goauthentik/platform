@@ -1,7 +1,6 @@
 use authentik_client::models::{NetworkInterfaceRequest, NetworkRequest};
-use eyre::{Context as _, Result};
+use eyre::Result;
 use serde::Deserialize;
-use sysinfo::{InterfaceOperationalState, Networks};
 
 use crate::query::query_named;
 
@@ -9,7 +8,11 @@ use crate::query::query_named;
 /// have at least one non-loopback IP address are included. Mobile platforms hide
 /// hardware addresses (and cellular interfaces have none), so there an interface
 /// needs a routable (non-link-local) address instead.
+#[cfg(not(target_os = "ios"))]
 fn interfaces_base() -> Result<Vec<NetworkInterfaceRequest>> {
+    use eyre::Context as _;
+    use sysinfo::{InterfaceOperationalState, Networks};
+
     let mut interfaces: Vec<NetworkInterfaceRequest> = Networks::new_with_refreshed_list()
         .context("failed to fetch interfaces")?
         .iter()
@@ -49,6 +52,32 @@ fn interfaces_base() -> Result<Vec<NetworkInterfaceRequest>> {
         .collect();
     interfaces.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(interfaces)
+}
+
+/// iOS hides hardware addresses, so every interface reports the unspecified one.
+#[cfg(target_os = "ios")]
+fn interfaces_base() -> Result<Vec<NetworkInterfaceRequest>> {
+    Ok(crate::mobile::interface_addresses()?
+        .into_iter()
+        .filter(|(_, addrs)| addrs.iter().any(|(addr, _)| !is_local(*addr)))
+        .map(|(name, addrs)| NetworkInterfaceRequest {
+            name,
+            hardware_address: sysinfo::MacAddr::UNSPECIFIED.to_string(),
+            ip_addresses: Some({
+                let mut addrs: Vec<_> = addrs
+                    .into_iter()
+                    .filter(|(addr, _)| !is_local(*addr))
+                    .collect();
+                // IPv4 first: it's what people recognize as the device's local address.
+                addrs.sort_by_key(|(addr, _)| addr.is_ipv6());
+                addrs
+                    .into_iter()
+                    .map(|(addr, prefix)| format!("{addr}/{prefix}"))
+                    .collect()
+            }),
+            dns_servers: None,
+        })
+        .collect())
 }
 
 fn is_local(addr: std::net::IpAddr) -> bool {

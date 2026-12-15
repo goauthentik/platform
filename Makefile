@@ -52,6 +52,9 @@ rs-gen-proto:  ## Generate Rust protobuf bindings into ak-platform
 		--prost-serde_out=$(PROTO_OUT) \
 		-I $(PROTO_DIR) \
 		${PROTO_DIR}/*
+# protoc-gen-prost-serde emits `&FIELDS`; clippy --fix no longer rewrites it since the generated
+# module allows all lints
+	$(SED_INPLACE) 's/{:?}", &FIELDS)/{:?}", FIELDS)/g' $(PROTO_OUT)/*/*.serde.rs
 	"$(MAKE)" lint-fix-rust
 
 api-gen-proto:  ## Generate Go and Python bindings for the public agent API
