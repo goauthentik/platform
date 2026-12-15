@@ -14,26 +14,54 @@
 
 ## Development
 
-The primary supported development environment is devcontainers included with this repo.
+The primary supported development environment is the devcontainer included with this repo. It runs next to a test machine container (`containers/test`, built by `make containers/test/local-build`) and a local authentik on port 9123.
 
-To build all the packages and install them on the dev container, run `make test-full`
+- `make test-full` builds every Linux component, installs it on the test machine and SSHes into it.
+- `make test-join` enrolls the test machine into the local authentik.
+- `make test-shell` opens a root shell on the test machine, and `make test-ssh` logs in as `akadmin`.
 
 The local agent is required for most testing; create a new terminal and run `./bin/agent/ak-agent`.
 
+Run `make help` for every target. The common ones:
+
+| Command | What it does |
+| --- | --- |
+| `make gen` | Regenerate protobuf bindings (Rust, Go, Python, Swift) from `protobuf/` |
+| `make lint` | shellcheck, JS lint, rustfmt, clippy and cargo-deny |
+| `make lint-fix` | rustfmt and `clippy --fix` |
+| `make ci-test-rust` | Rust unit tests for the whole workspace with coverage, as CI runs them |
+| `make <dir>/test` | Tests for one crate, e.g. `make ak-sysd/test` |
+| `make test-e2e` | End-to-end tests in `ak-platform-e2e` against a local authentik |
+
+### Tools
+
+On every platform:
+
+- Rust via `rustup` (the toolchain is pinned in `rust-toolchain.toml`), plus nightly `rustfmt`
+- `cargo-nextest` and `cargo-llvm-cov` for tests, `cargo-deny` for lint
+- CMake, for the osquery build in `ak-platform-facts` and for `aws-lc-sys`
+- Node.js ≥ 24 and pnpm, for `browser-ext`, `ak-agent-desktop` and `ak-cli/ui`
+- `protoc`, Go and `uv` for `make gen`
+- `shellcheck`
+
 ### macOS Dependencies
 
+Xcode, plus:
+
 ```shell
-brew install gmake rustup swift
+brew install gmake rustup cmake protobuf node pnpm go uv shellcheck cargo-nextest cargo-llvm-cov cargo-deny
 ```
 
 ### Linux Dependencies
 
 ```shell
-sudo apt-get install build-essential pkg-config libpam0g-dev libudev-dev \
-    libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+sudo apt-get install build-essential cmake pkg-config libpam0g-dev libudev-dev \
+    libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf shellcheck
 ```
 
-(`make ci-install-deps` installs the same set.)
+(`make ci-install-deps` installs the same set, without CMake and shellcheck.)
+
+osquery is built against the [osquery toolchain](https://github.com/osquery/osquery-toolchain), extracted to `/usr/local/osquery-toolchain` (see `.github/actions/setup-toolchain`). The devcontainer already has it.
 
 ### Windows Dependencies
 
@@ -45,7 +73,7 @@ winget install -e --id Rustlang.Rustup
 source "hack/windows/setup.sh"
 ```
 
-CMake is required by the `cef-dll-sys` and `aws-lc-sys` build scripts, not by any C++ project in this repo.
+CMake is required by the osquery and `aws-lc-sys` build scripts, not by any C++ project in this repo.
 
 ### Targets
 
@@ -99,13 +127,18 @@ Requirements: Node.js ≥ 24 (version from `browser-ext/package.json`).
 
 #### `ee/psso/%`
 
-macOS Platform SSO extension (`PSSO.appex`), built with Xcode and Swift. **macOS only** (macos-26).
+SSO extension (`PSSO.appex`) and its container app, built with Xcode and Swift. **macOS, iOS and iPadOS**, built on macos-26.
 
-Requirements: Xcode, `swift-format`, and `protoc` with the `grpc-swift-2` plugin (for protobuf generation). Code signing is required for distribution; local builds can skip it by passing `XCB_EXTRA_ARGS='CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO'`.
+- On macOS the extension does Platform SSO, and Enterprise SSO for endpoint flows. It talks to `ak-sysd` over the bridge, and hands an existing Platform SSO session to the browser instead of showing the flow.
+- On iOS and iPadOS there is no `ak-sysd`, so the extension and app embed `ak-sysd-core` instead. The app enrolls the device from the MDM managed app configuration (`URL` and `RegistrationToken`) or a manually entered URL.
+
+`example.mobileconfig` (macOS) and `example-ios.mobileconfig` are example MDM profiles. See `ee/psso/README.md` for loading the extension and reading its logs.
+
+Requirements: Xcode, `swift-format`, and `protoc` with the `grpc-swift-2` plugin (for protobuf generation). `build` and `test` first run the `sysd-core` target, which uses rustup to add the `aarch64-apple-ios` and `aarch64-apple-ios-sim` targets and builds `ak-sysd-core` into `ee/psso/SysdCore/` (an xcframework plus uniffi Swift bindings, not checked in). Code signing is required for distribution; local builds can skip it by passing `XCB_EXTRA_ARGS='CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO'`.
 
 #### `ee/wcp/%`
 
-Windows Credential Provider (Enterprise Edition), built in Rust. **Windows only** (windows-2025, x86\_64). Produces `ak_cred_provider.dll` (the credential provider itself) and `ak_cef.exe` (the CEF host that renders the sign-in flow), plus the CEF runtime files alongside them in `bin/wcp/`.
+Windows Credential Provider (Enterprise Edition), built in Rust. **Windows only** (windows-2025, x86\_64). Produces `ak_cred_provider.dll` (the credential provider itself) and `ak_browser.exe` (the host that renders the sign-in flow through the machine's Microsoft Edge WebView2 runtime) in `bin/wcp/`.
 
 Four workspace crates live under `ee/wcp/`, all Windows-only except `wire`:
 
@@ -113,12 +146,12 @@ Four workspace crates live under `ee/wcp/`, all Windows-only except `wire`:
 | --- | --- | --- |
 | `wire/` | `ak-ee-wcp-wire` | shared DLL↔host wire types |
 | `credprovider/` | `ak-ee-wcp` | `ak_cred_provider.dll` |
-| `cef-host/` | `ak-ee-wcp-cef-host` | `ak_cef.exe` |
+| `browser-host/` | `ak-ee-wcp-browser-host` | `ak_browser.exe` |
 | `e2e/` | `ak-ee-wcp-e2e` | tests only (see `ee/wcp/e2e/README.md`) |
 
 Because they are Windows-only, `make lint` excludes all but `wire` off Windows; `make ee/wcp/lint` covers them on Windows.
 
-Requirements: Rust toolchain (`x86_64-pc-windows-msvc`), MSVC build tools, CMake and GnuWin32 Make. The CEF runtime is fetched automatically by the `cef-runtime` target via `export-cef-dir`, pinned to the `cef-dll-sys` version in `Cargo.lock` and cached in `cache/cef`. Run `hack/windows/setup.sh` first to configure the required paths.
+Requirements: Rust toolchain (`x86_64-pc-windows-msvc`), MSVC build tools, CMake and GnuWin32 Make. The WebView2 runtime ships with Windows. Run `hack/windows/setup.sh` first to configure the required paths.
 
 #### `vpkg/macos/%`
 
@@ -161,3 +194,30 @@ Requirements: Docker.
 End-to-end test Docker container.
 
 Requirements: Docker.
+
+#### `containers/ssh/%`
+
+SSH server container with the authentik packages installed, for testing SSH logins.
+
+Requirements: Docker.
+
+### Libraries
+
+Workspace crates without a package of their own:
+
+| Crate | Purpose |
+| --- | --- |
+| `ak-platform` | Shared config, paths, gRPC sockets, HTTP client and generated protobuf bindings |
+| `ak-platform-authz` | Local authorization prompts (Touch ID, polkit, Windows Hello) |
+| `ak-platform-authz-caller` | Identifies the process chain behind a socket peer for those prompts |
+| `ak-platform-facts` | Device facts for checkins, mostly from an embedded osquery (left out on iOS and Android) |
+| `ak-platform-keyring` | OS keyring access (Keychain, Secret Service, Windows Credential Manager, Android Keystore) |
+| `ak-sysd-core` | In-process sysd for iOS and Android, exposed through uniffi: enrollment, checkins and device-signed tokens for endpoint flows |
+| `ak-platform-serde-policy` | Admin-enforced policy from MDM profiles, the registry or `/etc` |
+| `ak-flow-executor` | Runs authentik flows headlessly |
+| `ak-api-cli`, `ak-api-cli-gen` | `ak api`'s command tree, generated from the authentik API client at build time |
+| `ak-macos-touchid` | Swift Touch ID prompt for macOS |
+| `ak-meta`, `ak-meta-macros` | Version, build info and Sentry setup |
+| `ak-platform-e2e` | End-to-end tests (`make test-e2e`) |
+
+`api/` holds Go and Python clients for the public agent API (see `api/README.md`).

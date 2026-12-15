@@ -141,7 +141,7 @@ test-setup:  ## Configure ak-cli against the local authentik instance
 	cargo run -p ak-cli -- -v config setup --authentik-url http://authentik:9000
 
 test-ssh:  ## SSH into the test machine
-	ssh -i akadmin@ak-platform-test-machine
+	ssh akadmin@localhost
 
 test-shell:  ## Open a shell in the test machine container
 	docker exec -it authentik-platform_devcontainer-test-machine-1 bash
