@@ -5,7 +5,7 @@ use ak_platform::{
 use ctap_hid_fido2::{
     Cfg, FidoKeyHidFactory, fidokey::get_assertion::get_assertion_params::GetAssertionArgs,
 };
-use eyre::{Result, bail};
+use eyre::{OptionExt as _, Result, bail};
 use pam::{constants::PAM_PROMPT_ECHO_OFF, conv::Conv};
 
 use crate::pam_print_user;
@@ -66,9 +66,13 @@ pub(crate) fn fido2(raw: String, conv: &Conv<'_>) -> Result<FidoResponse> {
 
     pam_print_user(conv, "Validating...");
 
+    // Indexing would panic inside the host process (sshd, login, sudo).
+    let assertion = assertions
+        .first()
+        .ok_or_eyre("security key returned no assertion")?;
     Ok(FidoResponse {
-        credential_id: assertions[0].credential_id.clone(),
-        signature: assertions[0].signature.clone(),
-        authenticator_data: assertions[0].auth_data.clone(),
+        credential_id: assertion.credential_id.clone(),
+        signature: assertion.signature.clone(),
+        authenticator_data: assertion.auth_data.clone(),
     })
 }
