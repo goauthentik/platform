@@ -1,7 +1,10 @@
 use std::env;
 
 use ak_platform::{
-    generated::{agent::RequestHeader, agent_ctrl::SetupRequest},
+    generated::{
+        agent::RequestHeader,
+        agent_ctrl::{ProfileStatus, SetupRequest},
+    },
     grpc::assert_response_valid,
     setup::{
         self,
@@ -38,8 +41,10 @@ pub enum ConfigCommands {
     },
 }
 
+/// Lists profiles with their status. With `check`, fails unless every profile is active.
 #[expect(clippy::print_stdout, reason = "CLI output")]
-pub async fn list_profiles(app: App) -> Result<()> {
+pub async fn list_profiles(app: App, check: bool) -> Result<()> {
+    let json = app.args.json;
     let res = app
         .user()
         .await?
@@ -50,16 +55,35 @@ pub async fn list_profiles(app: App) -> Result<()> {
         .wrap_err("failed to list profiles")?
         .into_inner();
     assert_response_valid(res.header)?;
-    for profile in res.profiles {
+    let unhealthy: Vec<_> = res
+        .profiles
+        .iter()
+        .filter(|p| p.status() != ProfileStatus::Active)
+        .map(|p| p.name.clone())
+        .collect();
+    if json {
+        println!("{}", serde_json::to_string(&res.profiles)?);
+    }
+    for profile in res.profiles.iter().filter(|_| !json) {
         println!(
             "{}:",
             Line::styled(profile.name.clone(), format::inline_style())
         );
+        println!("\tStatus: {}", profile.status().as_str_name());
+        if profile.status() == ProfileStatus::ReauthRequired {
+            println!(
+                "\tSign in again: ak --profile {} config setup -a {}",
+                profile.name, profile.authentik_url
+            );
+        }
         println!("\tUsername: {}", profile.username);
         println!("\tLast Renewal: {}", render_timestamp(profile.last_renewed));
         println!("\tNext Renewal: {}", render_timestamp(profile.next_renew));
         println!("\tauthentik URL: {}", profile.authentik_url);
         println!("\tDPoP bound: {}", profile.dpop_bound);
+    }
+    if check && !unhealthy.is_empty() {
+        bail!("profiles need attention: {}", unhealthy.join(", "));
     }
     Ok(())
 }
