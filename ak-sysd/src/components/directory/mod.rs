@@ -122,9 +122,10 @@ impl DirectoryComponent {
         );
         users.sort_by_key(|u| u.uid);
 
+        let by_pk = raw_groups.iter().map(|g| (g.pk, g)).collect();
         let mut groups: Vec<Group> = raw_groups
             .iter()
-            .map(|g| self.convert_group(g))
+            .map(|g| self.convert_group(g, &by_pk))
             .filter(|g| {
                 let ok = g.gid >= MIN_ID;
                 if !ok {
