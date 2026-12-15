@@ -3,7 +3,8 @@ use ak_platform::{
     grpc::decode_pb,
 };
 use ctap_hid_fido2::{
-    Cfg, FidoKeyHidFactory, fidokey::get_assertion::get_assertion_params::GetAssertionArgs,
+    Cfg, FidoKeyHidFactory,
+    fidokey::{get_assertion::get_assertion_params::GetAssertionArgs, get_info::InfoOption},
 };
 use eyre::{OptionExt as _, Result, bail};
 use pam::{constants::PAM_PROMPT_ECHO_OFF, conv::Conv};
@@ -29,7 +30,14 @@ pub(crate) fn fido2(raw: String, conv: &Conv<'_>) -> Result<FidoResponse> {
         up: true,
     };
 
-    let pin_cstring: Option<String> = if req.uv {
+    // "preferred" only asks for the PIN when the key has one; keys without a PIN can't
+    // verify the user and are accepted without it.
+    let has_pin = || {
+        device
+            .enable_info_option(&InfoOption::ClientPin)
+            .is_ok_and(|o| o == Some(true))
+    };
+    let pin_cstring: Option<String> = if req.uv || (req.uv_preferred && has_pin()) {
         match conv.send(PAM_PROMPT_ECHO_OFF, "Input Security key PIN: ") {
             Ok(c) => {
                 if let Some(c) = c {

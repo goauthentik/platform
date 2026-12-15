@@ -70,7 +70,8 @@ pub(super) fn parse_webauthn_request(
         rp_id: ch.rp_id,
         challenge: client_data,
         credential_ids,
-        uv: matches!(ch.user_verification.as_str(), "preferred" | "required"),
+        uv: ch.user_verification == "required",
+        uv_preferred: ch.user_verification == "preferred",
     };
 
     Ok(InteractiveChallenge {

@@ -36,7 +36,11 @@ nonisolated struct FIDORequest: Sendable {
 
   var credentialIds: [Data] = []
 
+  /// User verification is required, prompt for the PIN.
   var uv: Bool = false
+
+  /// User verification is preferred, prompt for the PIN if the key has one set.
+  var uvPreferred: Bool = false
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -65,7 +69,7 @@ fileprivate nonisolated let _protobuf_package = "ic_pam_fido"
 
 nonisolated extension FIDORequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".FIDORequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}rp_id\0\u{1}challenge\0\u{3}credential_ids\0\u{1}uv\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}rp_id\0\u{1}challenge\0\u{3}credential_ids\0\u{1}uv\0\u{3}uv_preferred\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -77,6 +81,7 @@ nonisolated extension FIDORequest: SwiftProtobuf.Message, SwiftProtobuf._Message
       case 2: try { try decoder.decodeSingularBytesField(value: &self.challenge) }()
       case 3: try { try decoder.decodeRepeatedBytesField(value: &self.credentialIds) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.uv) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.uvPreferred) }()
       default: break
       }
     }
@@ -95,6 +100,9 @@ nonisolated extension FIDORequest: SwiftProtobuf.Message, SwiftProtobuf._Message
     if self.uv != false {
       try visitor.visitSingularBoolField(value: self.uv, fieldNumber: 4)
     }
+    if self.uvPreferred != false {
+      try visitor.visitSingularBoolField(value: self.uvPreferred, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -103,6 +111,7 @@ nonisolated extension FIDORequest: SwiftProtobuf.Message, SwiftProtobuf._Message
     if lhs.challenge != rhs.challenge {return false}
     if lhs.credentialIds != rhs.credentialIds {return false}
     if lhs.uv != rhs.uv {return false}
+    if lhs.uvPreferred != rhs.uvPreferred {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
