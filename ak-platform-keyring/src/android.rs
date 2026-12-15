@@ -30,7 +30,8 @@ impl AndroidStore {
         if let Some(store) = guard.as_ref() {
             return Ok(Arc::clone(store));
         }
-        let store: Arc<CredentialStore> = android_native_keyring_store::Store::new().map_err(map_kc)?;
+        let store: Arc<CredentialStore> =
+            android_native_keyring_store::Store::new().map_err(map_kc)?;
         *guard = Some(Arc::clone(&store));
         Ok(store)
     }
@@ -48,7 +49,10 @@ fn map_kc(e: keyring_core::Error) -> KeyringError {
 }
 
 impl KeyringStore for AndroidStore {
-    #[expect(clippy::unused_async_trait_impl, reason = "the Android store is synchronous")]
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the Android store is synchronous"
+    )]
     async fn get(
         &self,
         service: &str,
@@ -62,7 +66,10 @@ impl KeyringStore for AndroidStore {
         }
     }
 
-    #[expect(clippy::unused_async_trait_impl, reason = "the Android store is synchronous")]
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the Android store is synchronous"
+    )]
     async fn set(
         &self,
         service: &str,
@@ -75,7 +82,10 @@ impl KeyringStore for AndroidStore {
             .map_err(map_kc)
     }
 
-    #[expect(clippy::unused_async_trait_impl, reason = "the Android store is synchronous")]
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the Android store is synchronous"
+    )]
     async fn delete(
         &self,
         service: &str,

@@ -19,8 +19,7 @@ use authentik_client::{
         configuration::Configuration,
         endpoints_api::{
             endpoints_agents_connectors_agent_config_retrieve,
-            endpoints_agents_connectors_check_in_create,
-            endpoints_agents_connectors_enroll_create,
+            endpoints_agents_connectors_check_in_create, endpoints_agents_connectors_enroll_create,
         },
     },
     models::EnrollRequest,
@@ -325,7 +324,10 @@ pub fn sign_endpoint_token(
 }
 
 fn device_api(e: &Enrollment) -> Result<Configuration, SysdError> {
-    api_config(&e.authentik_url, &format!("Bearer+agent {}", e.device_token))
+    api_config(
+        &e.authentik_url,
+        &format!("Bearer+agent {}", e.device_token),
+    )
 }
 
 fn api_config(authentik_url: &str, authorization: &str) -> Result<Configuration, SysdError> {
@@ -461,7 +463,10 @@ mod tests {
             sysd.authentik_url().await.as_deref(),
             Some("https://ak.example")
         );
-        let jwt = sysd.sign_endpoint_token().await.expect("failed to sign token");
+        let jwt = sysd
+            .sign_endpoint_token()
+            .await
+            .expect("failed to sign token");
         let mut v = Validation::new(Algorithm::HS512);
         v.set_audience(&[ENDPOINT_AUDIENCE]);
         v.set_issuer(&["id-1"]);

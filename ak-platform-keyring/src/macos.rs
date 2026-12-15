@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use core_foundation::{
     base::TCFType as _,
     string::{CFString, CFStringRef},
@@ -6,8 +8,6 @@ use security_framework::passwords::{
     PasswordOptions, delete_generic_password_options, generic_password,
     set_generic_password_options,
 };
-
-use std::sync::OnceLock;
 
 const MACOS_KEYCHAIN_GROUP: &str = "group.232G855Y8N.io.goauthentik.platform.shared";
 
@@ -56,7 +56,11 @@ impl MacosStore {
     #[expect(unsafe_code, reason = "reads Security.framework constants")]
     fn build_options(service: &str, user: &str, access: &Accessibility) -> PasswordOptions {
         let mut options = PasswordOptions::new_generic_password(service, user);
-        options.set_access_group(ACCESS_GROUP.get().map_or(MACOS_KEYCHAIN_GROUP, String::as_str));
+        options.set_access_group(
+            ACCESS_GROUP
+                .get()
+                .map_or(MACOS_KEYCHAIN_GROUP, String::as_str),
+        );
         // Set kSecAttrAccessible (the attribute key is "pdmn" internally).
         // Using this simple attribute — rather than kSecAttrAccessControl with a
         // SecAccessControl object — means no TouchID prompt is ever attached to
