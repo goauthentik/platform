@@ -4,7 +4,7 @@ use ak_platform::{
 };
 use ctap_hid_fido2::{
     Cfg, FidoKeyHidFactory,
-    fidokey::get_assertion::get_assertion_params::{Assertion, GetAssertionArgs},
+    fidokey::get_assertion::get_assertion_params::GetAssertionArgs,
 };
 use eyre::{OptionExt as _, Result, bail};
 use pam::{constants::PAM_PROMPT_ECHO_OFF, conv::Conv};
