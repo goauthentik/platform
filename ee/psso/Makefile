@@ -20,7 +20,7 @@ bump:
 	"${TOP}/hack/plist.py" "${PWD}/PSSO/Info.plist" "CFBundleShortVersionString" "${VERSION}"
 
 .PHONY: build
-build:
+build: sysd-core
 	mkdir -p ${TOP}/bin/${TARGET}
 	mkdir -p ${TOP}/cache/${TARGET}
 	xcodebuild \
@@ -42,7 +42,7 @@ ifdef SENTRY_AUTH_TOKEN
 endif
 
 .PHONY: test
-test:
+test: sysd-core
 	rm -rf "${TOP}/cache/${TARGET}/test.xcresult"
 	xcodebuild \
 		${XCB_DEF_ARGS} \
@@ -98,6 +98,7 @@ CARGO_TARGET := ${TOP}/cache/_local
 # xcframework plus the uniffi Swift bindings, both under SysdCore/ (not checked in).
 .PHONY: sysd-core
 sysd-core:
+	rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios
 	cargo rustc -p $(SYSD_CORE_CRATE) --lib --crate-type staticlib --release --target aarch64-apple-ios-sim
 	# ponytail: arm64-only macOS slice (the container app links it); add x86_64 via lipo if needed.
