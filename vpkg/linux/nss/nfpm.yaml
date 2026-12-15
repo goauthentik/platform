@@ -44,6 +44,7 @@ overrides:
 
     scripts:
       postinstall: ./nss/_deb/postinst.sh
+      preremove: ./nss/_deb/prerm.sh
   rpm:
     depends:
       - "authentik-sysd"
@@ -54,3 +55,4 @@ overrides:
       - "glibc"
     scripts:
       postinstall: ./nss/_arch/postinstall.sh
+      preremove: ./nss/_arch/preremove.sh

@@ -6,7 +6,18 @@ After=network.target
 Restart=always
 ExecStart=/usr/bin/ak-sysd agent
 RuntimeDirectory=authentik
-RuntimeDirectoryMode=0777
+RuntimeDirectoryMode=0755
+
+ProtectSystem=full
+ReadWritePaths=-/etc/authentik
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target
