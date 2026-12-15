@@ -14,7 +14,7 @@ use url::Url;
 
 use crate::{
     dpop::{DpopKeyPair, build_proof},
-    http::error_message,
+    http::{client_builder, error_message},
 };
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
@@ -65,7 +65,8 @@ pub async fn request_device_authorization(
         form.finish()
     };
 
-    let res = reqwest::Client::new()
+    let res = client_builder()
+        .build()?
         .post(device_code_url.clone())
         .header(
             reqwest::header::CONTENT_TYPE,
@@ -152,7 +153,7 @@ pub async fn poll_for_device_token(
     user_agent: &str,
 ) -> Result<DeviceTokenResult> {
     let mut interval = auth.interval;
-    let client = reqwest::Client::new();
+    let client = client_builder().build()?;
 
     loop {
         if Instant::now() >= auth.expires_at {

@@ -11,7 +11,7 @@ use ak_platform::{
         },
     },
     grpc::ssh::SSH_AUTHORIZE_SIG_NAMESPACE,
-    http::ReqwestResponseError as _,
+    http::{ReqwestResponseError as _, client_builder},
     net::server::creds::{ProcCredentials, process_user},
     oauth2_http,
     string::PlatformString,
@@ -156,6 +156,7 @@ impl AgentAuth for AgentGRPCServer {
         let req = match profile
             .clone()
             .http_client()
+            .map_err(|e| Status::internal(e.to_string()))?
             .request(
                 Method::GET,
                 format!("{}/application/o/userinfo/", profile.clone().authentik_url),
@@ -501,7 +502,9 @@ impl AgentGRPCServer {
         };
 
         let token_url = format!("{}/application/o/token/", profile.authentik_url);
-        let res = reqwest::Client::new()
+        let res = client_builder()
+            .build()
+            .map_err(|e| Status::from_error(e.into()))?
             .post(&token_url)
             .header(
                 reqwest::header::CONTENT_TYPE,
@@ -539,7 +542,7 @@ impl AgentGRPCServer {
 
         let token_url = TokenUrl::new(format!("{}/application/o/token/", profile.authentik_url))
             .map_err(|e| Status::internal(format!("invalid token URL: {e}")))?;
-        let reqwest_client = reqwest::ClientBuilder::new()
+        let reqwest_client = client_builder()
             .user_agent(user_agent())
             .build()
             .map_err(|e| Status::from_error(e.into()))?;

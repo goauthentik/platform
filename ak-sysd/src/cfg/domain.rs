@@ -7,14 +7,13 @@ use std::{
 };
 
 use ak_meta::user_agent;
-use ak_platform::generated::sys_ctrl::Domain;
+use ak_platform::{generated::sys_ctrl::Domain, http::client_builder};
 use ak_platform_keyring::KeyringStore as _;
 use authentik_client::{
     apis::configuration::Configuration,
     models::{AgentConfig, CurrentBrand, EnrollRequest},
 };
 use eyre::{Context as _, Result, bail, eyre};
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, RwLock};
 
@@ -91,7 +90,7 @@ fn build_api_client(
         bearer_access_token: None,
         user_agent: Some(user_agent()),
         client: reqwest_middleware::ClientBuilder::new(
-            Client::builder()
+            client_builder()
                 .default_headers(
                     [
                         (

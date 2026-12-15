@@ -2,7 +2,9 @@ use std::{sync::Arc, time::Duration};
 
 use ak_meta::user_agent;
 use ak_platform::{
-    http::ReqwestResponseError as _, shared::AuthentikClaims, storage::cfgmgr::ConfigManager,
+    http::{ReqwestResponseError as _, client_builder},
+    shared::AuthentikClaims,
+    storage::cfgmgr::ConfigManager,
 };
 use chrono::{TimeDelta, Utc};
 use eyre::{Result, WrapErr as _};
@@ -289,7 +291,7 @@ impl ProfileTokenManager {
             .append_pair("grant_type", "refresh_token")
             .append_pair("refresh_token", &refresh_token)
             .finish();
-        let client = reqwest::Client::new();
+        let client = client_builder().build()?;
         let mut req = client
             .post(&token_url)
             .basic_auth(&client_id, None::<&str>)

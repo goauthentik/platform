@@ -2,7 +2,7 @@ use ak_platform::{
     client::user::{AnyService, Client},
     generated::{agent::RequestHeader, agent_auth::TokenExchangeRequest},
     grpc::assert_response_valid,
-    http::ReqwestResponseError as _,
+    http::{ReqwestResponseError as _, client_builder},
 };
 use chrono::{TimeDelta, Utc};
 use eyre::{Result, WrapErr as _};
@@ -83,9 +83,7 @@ pub async fn get_credentials(
         .into_inner();
     assert_response_valid(res.header)?;
 
-    let client = reqwest::Client::builder()
-        .user_agent(ak_meta::user_agent())
-        .build()?;
+    let client = client_builder().user_agent(ak_meta::user_agent()).build()?;
 
     // Must be a JWT-mode mount: Vault rejects JWT logins on mounts configured with an
     // OIDC client ID/secret ("unsupported config type").
