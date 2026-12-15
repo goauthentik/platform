@@ -16,7 +16,7 @@ use authentik_client::{
 use eyre::{Context as _, Result, bail, eyre};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::state::StateStore;
 
@@ -128,6 +128,9 @@ pub struct DomainManager {
     domain_dir: String,
     state: Arc<StateStore>,
     domains: RwLock<Vec<Arc<LoadedDomain>>>,
+    /// Serializes managed (re-)enrolment: each enrolment revokes the previous
+    /// device token, so two running at once leave one side with a dead token.
+    managed_lock: Mutex<()>,
 }
 
 impl DomainManager {
@@ -136,6 +139,7 @@ impl DomainManager {
             domain_dir,
             state,
             domains: RwLock::new(Vec::new()),
+            managed_lock: Mutex::new(()),
         });
         dm.load_all().await?;
         Ok(dm)
@@ -511,6 +515,7 @@ impl DomainManager {
     /// even if the existing domain looks fine, e.g. after the server revoked its token.
     pub async fn load_managed(&self, force: bool) -> Result<()> {
         const MANAGED_DOMAIN_NAME: &str = "ak-mdm-managed";
+        let _guard = self.managed_lock.lock().await;
 
         let Some(managed) = crate::cfg::managed::load_managed_config()? else {
             // The managed config is gone, so a managed domain left on disk is

@@ -9,6 +9,7 @@ use ak_platform::{
 };
 use eyre::Result;
 use tokio::sync::RwLock;
+use tokio_util::sync::CancellationToken;
 use tonic::{Request, Response, Status};
 
 use crate::components::{Component, SysdContext};
@@ -203,7 +204,7 @@ impl Component for DirectoryComponent {
         "directory"
     }
 
-    async fn start(&self) -> Result<()> {
+    async fn start(&self, cancel: CancellationToken) -> Result<()> {
         let ctx = self.ctx.clone();
         let users = Arc::clone(&self.users);
         let groups = Arc::clone(&self.groups);
@@ -231,7 +232,7 @@ impl Component for DirectoryComponent {
                 tracing::info!(delay, "Waiting seconds before next fetch...");
                 tokio::select! {
                     () = tokio::time::sleep(Duration::from_secs(delay)) => {}
-                    () = ctx.cancel.cancelled() => return,
+                    () = cancel.cancelled() => return,
                 }
             }
         });

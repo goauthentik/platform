@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use ak_platform::paths::SysdSocketID;
 use eyre::Result;
+use tokio_util::sync::CancellationToken;
 
 pub use crate::context::{ComponentRegistry, SysdContext};
 
@@ -24,7 +25,10 @@ pub trait Component: Send + Sync {
     where
         Self: Sized;
 
-    async fn start(&self) -> Result<()> {
+    /// Starts the component's background work. `cancel` is cancelled when the
+    /// component is restarted (config change) or sysd shuts down, so loops
+    /// spawned here must exit on it.
+    async fn start(&self, _cancel: CancellationToken) -> Result<()> {
         Ok(())
     }
     async fn stop(&self) -> Result<()> {
