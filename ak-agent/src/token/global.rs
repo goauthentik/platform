@@ -22,9 +22,9 @@ static GLOBAL_CREATED: AtomicBool = AtomicBool::new(false);
 pub struct GlobalTokenManager {
     cfg: Arc<ConfigManager<ConfigV1>>,
     managers: Arc<RwLock<HashMap<String, Arc<ProfileTokenManager>>>>,
-    /// Profiles whose manager failed to be created (e.g. JWKS fetch failed
-    /// because the authentik instance was unreachable), keyed by profile
-    /// name with the error that caused creation to fail.
+    /// Profiles whose manager failed to be created (e.g. the profile doesn't
+    /// use `DPoP` but settings require it), keyed by profile name with the error
+    /// that caused creation to fail.
     failed: Arc<RwLock<HashMap<String, String>>>,
     reconcile_notify: Arc<Notify>,
     bus: EventBus,
@@ -152,8 +152,7 @@ impl GlobalTokenManager {
     }
 
     /// Returns the error that caused manager creation to fail for a profile
-    /// that has no live `ProfileTokenManager` (e.g. its JWKS fetch failed
-    /// because the authentik instance was unreachable at startup).
+    /// that has no live `ProfileTokenManager`.
     pub async fn creation_failure(&self, name: &str) -> Option<String> {
         self.failed.read().await.get(name).cloned()
     }
@@ -170,30 +169,17 @@ mod tests {
     use ak_platform::storage::cfgmgr::testutils::test_config_manager;
 
     use super::*;
-    use crate::{config::ConfigV1Profile, token::testutils::spawn_http_once};
+    use crate::config::ConfigV1Profile;
 
     #[tokio::test]
-    async fn one_profile_failing_does_not_block_others() {
+    async fn unreachable_instance_does_not_fail_profile() {
         let _guard = crate::token::testutils::gtm_test_lock()
             .lock()
             .unwrap_or_else(|e| e.into_inner());
 
-        let jwks_url = spawn_http_once("HTTP/1.1 200 OK", r#"{"keys":[]}"#).await;
-
         let cfg = test_config_manager::<ConfigV1>();
         {
             let mut c = cfg.write().await;
-            c.profiles.insert(
-                "good".to_string(),
-                ConfigV1Profile::from_tokens(
-                    jwks_url,
-                    "app".to_string(),
-                    "client".to_string(),
-                    "access".to_string(),
-                    "refresh".to_string(),
-                    "".to_string(),
-                ),
-            );
             c.profiles.insert(
                 "bad".to_string(),
                 ConfigV1Profile::from_tokens(
@@ -211,10 +197,8 @@ mod tests {
 
         let gtm = GlobalTokenManager::new(cfg, EventBus::new()).await.unwrap();
 
-        assert!(gtm.for_profile("good").await.is_some());
-        assert!(gtm.creation_failure("good").await.is_none());
-
-        assert!(gtm.for_profile("bad").await.is_none());
-        assert!(gtm.creation_failure("bad").await.is_some());
+        // The JWKS is only fetched when a token is verified.
+        assert!(gtm.for_profile("bad").await.is_some());
+        assert!(gtm.creation_failure("bad").await.is_none());
     }
 }

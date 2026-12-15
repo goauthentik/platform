@@ -1,4 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use ak_meta::user_agent;
 use ak_platform::{
@@ -44,10 +47,47 @@ pub struct RenewFailure {
     refresh_token: String,
 }
 
+/// Minimum time between two fetches of a key set that's missing a token's key.
+const JWKS_REFETCH_INTERVAL: Duration = Duration::from_secs(60);
+
+/// A profile's JWKS, fetched on first use rather than at startup, so an unreachable
+/// instance doesn't fail the profile, and fetched again when a token is signed with a
+/// key it doesn't have, as happens after a key rotation.
+struct Jwks {
+    url: String,
+    cached: RwLock<Option<(Arc<JwkSet>, Instant)>>,
+}
+
+impl Jwks {
+    /// Returns the key set to verify `token` with.
+    async fn for_token(&self, token: &str) -> Result<Arc<JwkSet>> {
+        let kid = decode_header(token)?.kid.unwrap_or_default();
+        if let Some((set, fetched)) = &*self.cached.read().await
+            && (set.find(&kid).is_some() || fetched.elapsed() < JWKS_REFETCH_INTERVAL)
+        {
+            return Ok(Arc::clone(set));
+        }
+        let set: Arc<JwkSet> = Arc::new(
+            client_builder()
+                .build()?
+                .get(&self.url)
+                .header(reqwest::header::USER_AGENT, user_agent())
+                .send()
+                .await?
+                .error_with_response()
+                .await?
+                .json()
+                .await?,
+        );
+        *self.cached.write().await = Some((Arc::clone(&set), Instant::now()));
+        Ok(set)
+    }
+}
+
 pub struct ProfileTokenManager {
     profile_name: String,
     cfg: Arc<ConfigManager<ConfigV1>>,
-    jwks: Option<Arc<RwLock<JwkSet>>>,
+    jwks: Option<Arc<Jwks>>,
     cancel: Arc<Notify>,
     failed: Arc<RwLock<Option<RenewFailure>>>,
 }
@@ -75,8 +115,10 @@ impl ProfileTokenManager {
             )
         };
 
-        let jwks = Self::fetch_jwks(&jwks_url).await?;
-        let jwks = Arc::new(RwLock::new(jwks));
+        let jwks = Arc::new(Jwks {
+            url: jwks_url,
+            cached: RwLock::new(None),
+        });
         let cancel = Arc::new(Notify::new());
         let failed = Arc::new(RwLock::new(None));
 
@@ -156,10 +198,16 @@ impl ProfileTokenManager {
         };
 
         if let Some(jwks) = &self.jwks {
-            let guard = jwks.read().await;
-            match Self::verify_token(&raw, &guard) {
+            let verified = match jwks.for_token(&raw).await {
+                Ok(set) => Self::verify_token(&raw, &set).map_err(eyre::Report::from),
+                Err(e) => Err(e.wrap_err("failed to fetch JWKS")),
+            };
+            match verified {
                 Ok(_) => {}
-                Err(e) if Self::is_expired(&e) => {
+                Err(e)
+                    if e.downcast_ref::<jsonwebtoken::errors::Error>()
+                        .is_some_and(Self::is_expired) =>
+                {
                     tracing::debug!("token expired, renewing");
                     self.renew().await?;
                     let config = self.cfg.read().await;
@@ -343,12 +391,6 @@ impl ProfileTokenManager {
         Ok(())
     }
 
-    async fn fetch_jwks(url: &str) -> Result<JwkSet> {
-        let res = reqwest::get(url).await?;
-        let jwks = res.json::<JwkSet>().await?;
-        Ok(jwks)
-    }
-
     fn verify_token(
         token: &str,
         jwks: &JwkSet,
@@ -388,6 +430,33 @@ mod tests {
 
     use super::*;
     use crate::config::ConfigV1Profile;
+
+    #[tokio::test]
+    async fn jwks_refetched_for_unknown_key() {
+        let url =
+            crate::token::testutils::spawn_http_once("HTTP/1.1 200 OK", r#"{"keys":[]}"#).await;
+        let jwks = Jwks {
+            url,
+            cached: RwLock::new(None),
+        };
+        let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256);
+        header.kid = Some("rotated".to_string());
+        let token = jsonwebtoken::encode(
+            &header,
+            &serde_json::json!({}),
+            &jsonwebtoken::EncodingKey::from_secret(b"test").unwrap(),
+        )
+        .unwrap();
+
+        assert!(jwks.for_token(&token).await.is_ok());
+        // The mock server only answers once, so this is served from the cache.
+        assert!(jwks.for_token(&token).await.is_ok());
+        // Once the cache is old enough, the missing key triggers a new fetch.
+        if let Some((_, fetched)) = jwks.cached.write().await.as_mut() {
+            *fetched -= JWKS_REFETCH_INTERVAL;
+        }
+        assert!(jwks.for_token(&token).await.is_err());
+    }
 
     #[tokio::test]
     async fn renew_failure_is_recorded() {

@@ -159,9 +159,7 @@ mod tests {
             .unwrap();
 
         // Added *after* the manager was built, bypassing new_verified
-        // entirely: reproduces "profile in config with no live manager" the
-        // same way a failed JWKS fetch at startup would, without needing a
-        // second mock server that deliberately refuses the connection.
+        // entirely: reproduces "profile in config with no live manager".
         cfg.write().await.profiles.insert(
             "bad".to_string(),
             ConfigV1Profile::from_tokens(
