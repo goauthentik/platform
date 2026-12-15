@@ -17,7 +17,7 @@ ak-flow-executor = { workspace = true }
 ak-meta = { workspace = true }
 ak-platform = { workspace = true }
 ak-sysd-core = { workspace = true }
-ak-platform-facts = { path = "../ak-platform-facts" }
+ak-platform-facts = { workspace = true, features = ["osquery"] }
 ak-platform-keyring = { workspace = true }
 ak-platform-serde-policy = { workspace = true }
 authentik-client = { workspace = true }

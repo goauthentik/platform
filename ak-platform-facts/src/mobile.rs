@@ -63,11 +63,13 @@ pub(crate) fn manufacturer() -> Option<String> {
 #[expect(unsafe_code, reason = "getifaddrs FFI")]
 pub(crate) fn interface_addresses()
 -> eyre::Result<std::collections::BTreeMap<String, Vec<(std::net::IpAddr, u32)>>> {
-    let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+    let mut head = std::mem::MaybeUninit::<*mut libc::ifaddrs>::uninit();
     // SAFETY: getifaddrs only writes the list head; it's freed below.
-    if unsafe { libc::getifaddrs(&raw mut head) } != 0_i32 {
+    if unsafe { libc::getifaddrs(head.as_mut_ptr()) } != 0_i32 {
         return Err(std::io::Error::last_os_error().into());
     }
+    // SAFETY: getifaddrs succeeded, so it wrote the head.
+    let head = unsafe { head.assume_init() };
     let mut out = std::collections::BTreeMap::<String, Vec<_>>::new();
     let mut linked = std::collections::BTreeSet::new();
     let mut cur = head;

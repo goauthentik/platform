@@ -167,6 +167,7 @@ ak-meta = { path = "ak-meta" }
 ak-platform = { path = "ak-platform" }
 ak-platform-authz = { path = "ak-platform-authz" }
 ak-platform-authz-caller = { path = "ak-platform-authz-caller" }
+ak-platform-facts = { path = "ak-platform-facts", default-features = false }
 ak-platform-keyring = { path = "ak-platform-keyring" }
 ak-platform-serde-policy = { path = "ak-platform-serde-policy" }
 ak-sysd-core = { path = "ak-sysd-core" }
@@ -188,6 +189,7 @@ http = "1.4.2"
 httptest = "0.16"
 hyper-util = "0.1.20"
 jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
+keyring-core = "1.0.0"
 libc = "0.2.186"
 log = { version = "0.4.32", features = ["kv"] }
 oauth2 = { version = "5.0.0", default-features = false }

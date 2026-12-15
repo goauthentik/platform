@@ -102,6 +102,13 @@ impl Sysd {
     /// don't expose one to apps (`identifierForVendor` on iOS, `ANDROID_ID` on Android); pass the
     /// same value as at enrollment.
     #[uniffi::constructor]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "ios")),
+        expect(
+            clippy::needless_pass_by_value,
+            reason = "uniffi constructors take owned values"
+        )
+    )]
     pub fn new(
         keychain_group: Option<String>,
         device_identifier: Option<String>,
