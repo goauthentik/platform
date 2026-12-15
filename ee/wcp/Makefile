@@ -54,7 +54,7 @@ test:
 		source <(cargo llvm-cov show-env --export-prefix) && \
 		cargo llvm-cov clean --workspace && \
 		cargo build ${WCP_BUILD_PACKAGES} && \
-		cargo nextest run ${WCP_PACKAGES} --no-tests pass --no-fail-fast --test-threads 1 && \
+		cargo nextest run ${WCP_PACKAGES} --no-tests pass --no-fail-fast && \
 		cargo llvm-cov report --codecov --ignore-filename-regex generated \
 			--output-path "${TOP}cache/llvm-cov-target.json" && \
 		cargo llvm-cov report --html --ignore-filename-regex generated \

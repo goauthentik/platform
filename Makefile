@@ -209,7 +209,7 @@ ci-lint-cargo-deny: ci--meta-debug
 
 # Same platform filters as clippy; ak-platform-e2e needs a live authentik (test-e2e-ci).
 RS_TEST_EXCLUDE := $(RS_LINT_EXCLUDE) --exclude ak-platform-e2e
-RS_TEST_ARGS := --no-tests pass --no-fail-fast --test-threads 1
+RS_TEST_ARGS := --no-tests pass --no-fail-fast
 ifeq ($(OS),Windows_NT)
 WCP_TEST_PACKAGES := -p ak-ee-wcp-wire -p ak-ee-wcp -p ak-ee-wcp-browser-host -p ak-ee-wcp-e2e
 # The wcp e2e tests load the real DLL/exe, so they get their own pass: built
