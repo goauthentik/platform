@@ -672,6 +672,7 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tracing",
+ "uuid",
  "windows 0.62.2",
  "windows-service",
  "windows_exe_info",
