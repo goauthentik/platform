@@ -1,7 +1,6 @@
 [Unit]
 Description=authentik sysd
-Wants=network-online.target
-After=network-online.target
+After=network.target
 
 [Service]
 Restart=always
@@ -10,7 +9,7 @@ RuntimeDirectory=authentik
 RuntimeDirectoryMode=0755
 
 ProtectSystem=full
-ReadWritePaths=/etc/authentik
+ReadWritePaths=-/etc/authentik
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
