@@ -6,7 +6,6 @@
 
 use std::{collections::HashMap, time::Duration};
 
-use ak_meta::user_agent;
 use ak_platform::http::client_builder;
 use chrono::Utc;
 use reqwest::{
