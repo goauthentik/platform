@@ -19,6 +19,9 @@ impl serde::Serialize for FidoRequest {
         if self.uv {
             len += 1;
         }
+        if self.uv_preferred {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("ic_pam_fido.FIDORequest", len)?;
         if !self.rp_id.is_empty() {
             struct_ser.serialize_field("rpId", &self.rp_id)?;
@@ -33,6 +36,9 @@ impl serde::Serialize for FidoRequest {
         }
         if self.uv {
             struct_ser.serialize_field("uv", &self.uv)?;
+        }
+        if self.uv_preferred {
+            struct_ser.serialize_field("uvPreferred", &self.uv_preferred)?;
         }
         struct_ser.end()
     }
@@ -50,6 +56,8 @@ impl<'de> serde::Deserialize<'de> for FidoRequest {
             "credential_ids",
             "credentialIds",
             "uv",
+            "uv_preferred",
+            "uvPreferred",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -58,6 +66,7 @@ impl<'de> serde::Deserialize<'de> for FidoRequest {
             Challenge,
             CredentialIds,
             Uv,
+            UvPreferred,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -83,6 +92,7 @@ impl<'de> serde::Deserialize<'de> for FidoRequest {
                             "challenge" => Ok(GeneratedField::Challenge),
                             "credentialIds" | "credential_ids" => Ok(GeneratedField::CredentialIds),
                             "uv" => Ok(GeneratedField::Uv),
+                            "uvPreferred" | "uv_preferred" => Ok(GeneratedField::UvPreferred),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -106,6 +116,7 @@ impl<'de> serde::Deserialize<'de> for FidoRequest {
                 let mut challenge__ = None;
                 let mut credential_ids__ = None;
                 let mut uv__ = None;
+                let mut uv_preferred__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::RpId => {
@@ -137,6 +148,12 @@ impl<'de> serde::Deserialize<'de> for FidoRequest {
                             }
                             uv__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::UvPreferred => {
+                            if uv_preferred__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("uvPreferred"));
+                            }
+                            uv_preferred__ = Some(map_.next_value()?);
+                        }
                     }
                 }
                 Ok(FidoRequest {
@@ -144,6 +161,7 @@ impl<'de> serde::Deserialize<'de> for FidoRequest {
                     challenge: challenge__.unwrap_or_default(),
                     credential_ids: credential_ids__.unwrap_or_default(),
                     uv: uv__.unwrap_or_default(),
+                    uv_preferred: uv_preferred__.unwrap_or_default(),
                 })
             }
         }

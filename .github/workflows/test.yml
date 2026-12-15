@@ -19,43 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - ak-agent
-          - ak-agent-desktop
-          - ak-api-cli
-          - ak-api-cli-gen
-          - ak-browser-support
-          - ak-cli
-          - ak-flow-executor
-          - ak-meta
-          - ak-meta-macros
-          - ak-platform
-          - ak-platform-authz
-          - ak-platform-authz-caller
-          - ak-platform-facts
-          - ak-platform-keyring
-          - ak-platform-serde-policy
-          - ak-sysd
-          # platform specific crates, included below
-          # - ak-nss
-          # - ak-pam
-          # - ee/wcp
         platform:
           - macos-26
           - ubuntu-26.04
           - ubuntu-26.04-arm
           - windows-2025
-        include:
-          - platform: windows-2025
-            target: ee/wcp
-          - platform: ubuntu-26.04
-            target: ak-nss
-          - platform: ubuntu-26.04-arm
-            target: ak-nss
-          - platform: ubuntu-26.04
-            target: ak-pam
-          - platform: ubuntu-26.04-arm
-            target: ak-pam
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
@@ -65,29 +33,25 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
+      - run: make ci-install-deps
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
         with:
           tool: cargo-llvm-cov nextest
-      - run: |
-          make ${{ matrix.target }}/test
-        env:
-          # ee/wcp is deliberately absent: _build-rs.yml ships it without
-          # crt-static, so its tests have to be built the same way.
-          RUST_BUILD_FLAGS: ${{ ((matrix.target == 'ak-platform-facts' || matrix.target == 'ak-sysd') && matrix.platform == 'windows-2025') && '-C target-feature=+crt-static' || '' }}
+      - run: make ci-test-rust
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
-          flags: rs-${{ matrix.platform }}-${{ matrix.target }}
+          flags: rs-${{ matrix.platform }}
           files: ${{ github.workspace }}/cache/llvm-cov-target.json
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
-          flags: rs-${{ matrix.platform }}-${{ matrix.target }}
+          flags: rs-${{ matrix.platform }}
           files: ${{ github.workspace }}/cache/llvm-cov-target.json
           report_type: test_results
   test_swift:
@@ -173,7 +137,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
         with:
           tool: cargo-deny
       - run: make ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny
@@ -255,7 +219,7 @@ jobs:
           pattern: authentik_{package-linux-ubuntu-26.04,ubuntu-26.04_ak-agent,ubuntu-26.04_ak-cli,ubuntu-26.04_ak-nss,ubuntu-26.04_ak-pam}-e2e
           path: bin/
           merge-multiple: true
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
         with:
           tool: cargo-llvm-cov nextest
       - run: chmod +x bin/agent/ak-agent bin/cli/ak bin/sysd/ak-sysd
