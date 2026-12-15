@@ -10,10 +10,6 @@ MACOS_NOTARY_KEY_PATH ?=
 MACOS_NOTARY_KEY_ID ?=
 MACOS_NOTARY_ISSUER ?=
 
-.PHONY: lint
-lint:
-	$(call lint_shellcheck,"${PWD}/scripts")
-
 .PHONY: bump
 bump:
 	"${TOP}/hack/plist.py" "${PWD}/${MACOS_APP_NAME}/Contents/Info.plist" "CFBundleVersion" "${VERSION}"

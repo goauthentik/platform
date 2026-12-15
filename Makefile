@@ -1,4 +1,4 @@
-.PHONY: all clean gen help lint lint-fix test-integration test-e2e bump
+.PHONY: all clean gen help lint lint-fix lint-shellcheck test-integration test-e2e bump
 
 include common.mk
 
@@ -113,7 +113,10 @@ lint-spellcheck:  ## Reports spelling errors
 	pnpm install
 	pnpm run lint:spellcheck
 
-lint: $(foreach target,$(TARGETS),${target}/lint) ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny  ## Lint all targets and the Rust workspace
+lint-shellcheck:  ## Lint all shell scripts
+	git ls-files -z '*.sh' 'vpkg/macos/scripts/*install' | xargs -0 shellcheck --format=gcc
+
+lint: lint-shellcheck browser-ext/lint ak-cli/ui/lint ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny  ## Lint shell scripts, JS and the Rust workspace
 
 #########################
 ## Test
