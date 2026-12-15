@@ -123,6 +123,12 @@ pub(crate) fn auth_interactive<B: SysdBridge>(
                 }
                 Err(e) => {
                     tracing::warn!("Failed to Fido2 authenticate: {}", e);
+                    let _ = conv.send(PAM_ERROR_MSG, &format!("Security key error: {e}"));
+                    failed_attempts += 1;
+                    if failed_attempts >= MAX_AUTH_ATTEMPTS {
+                        tracing::info!("too many failed security key attempts");
+                        return Err(PamResultCode::PAM_MAXTRIES);
+                    }
                     continue;
                 }
             },
