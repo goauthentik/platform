@@ -7,7 +7,7 @@ DAEMON_DIR="/opt/authentik"
 
 mkdir -p "$LOG_DIR"
 chmod 755 "$LOG_DIR"
-exec 2>&1 > "$LOG_DIR"/pkg_postinstall.log
+exec > "$LOG_DIR"/pkg_postinstall.log 2>&1
 
 INSTALL_DIR=$2
 echo "$(date) Running postinstall. install_dir=${INSTALL_DIR}"
@@ -32,9 +32,7 @@ sudo launchctl load -w $DAEMON_PLIST_PATH
 echo "Finished loading authentik sysd daemon."
 
 set +e
-old_pid=$(pgrep "ak-agent-desktop")
-
-if [ $? -eq 0 ] && [ $old_pid -gt 0 ]; then
+if old_pid=$(pgrep "ak-agent-desktop"); then
     echo "'ak-agent-desktop' app running with pid: ${old_pid}.";
     sudo pkill "ak-agent-desktop" && echo "Killed existing 'ak-agent-desktop' app." || echo "Unable to kill 'ak-agent-desktop' app."
 else
@@ -50,8 +48,7 @@ for i in {1..5}; do
     open "${INSTALL_DIR}/authentik Agent.app"
     sleep 1
 
-    new_pid=$(pgrep "ak-agent-desktop")
-    if [ $? -eq 0 ] && [ $new_pid -gt 0 ]; then
+    if new_pid=$(pgrep "ak-agent-desktop"); then
         echo "'authentik Agent' app running with new pid: ${new_pid}."
         LAUNCH_FAILED=false
         break

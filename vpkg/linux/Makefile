@@ -46,10 +46,3 @@ package: selinux
 	$(call nfpm_package,${TOP}/vpkg/linux/pam/nfpm.yaml,pam)
 	$(call nfpm_package,${TOP}/vpkg/linux/agent-desktop/nfpm.yaml,agent-desktop)
 
-.PHONY: lint
-lint:
-	$(call lint_shellcheck,"${PWD}/sysd")
-	$(call lint_shellcheck,"${PWD}/agent")
-	$(call lint_shellcheck,"${PWD}/agent-desktop")
-	$(call lint_shellcheck,"${PWD}/nss")
-	$(call lint_shellcheck,"${PWD}/pam")
