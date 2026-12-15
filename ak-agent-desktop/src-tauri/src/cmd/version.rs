@@ -17,7 +17,6 @@ use super::Result;
 const VERSION_URL: &str = "https://version.goauthentik.io/versions/platform/latest.json";
 const ANALYTICS_URL: &str = "https://goauthentik.io/api/event";
 const CHECK_INTERVAL: Duration = Duration::from_hours(24);
-const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Cached so the UI refreshing doesn't hit version.goauthentik.io every time.
 static LATEST: Mutex<Option<(Instant, Option<StableVersion>)>> = Mutex::const_new(None);
@@ -77,13 +76,6 @@ fn env_flag(name: &str) -> bool {
     std::env::var(name).is_ok_and(|v| v == "true" || v == "1")
 }
 
-fn http_client() -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent(ak_meta::user_agent())
-        .timeout(TIMEOUT)
-        .build()
-}
-
 async fn latest_version() -> Option<StableVersion> {
     if env_flag("AUTHENTIK_DISABLE_UPDATE_CHECK") {
         return None;
@@ -95,7 +87,8 @@ async fn latest_version() -> Option<StableVersion> {
         return v.clone();
     }
     let fetched = async {
-        let info: VersionInfo = http_client()?
+        let info: VersionInfo = ak_platform::http::client_builder()
+            .build()?
             .get(VERSION_URL)
             .send()
             .await?
@@ -129,7 +122,9 @@ pub(crate) async fn send_startup_analytics() {
     {
         return;
     }
-    let Ok(client) = http_client() else { return };
+    let Ok(client) = ak_platform::http::client_builder().build() else {
+        return;
+    };
     let install_id = hex::encode(Sha512::digest(tauri_plugin_os::hostname().as_bytes()));
     let _ = client
         .post(ANALYTICS_URL)

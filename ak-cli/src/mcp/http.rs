@@ -6,7 +6,7 @@
 
 use std::{collections::HashMap, time::Duration};
 
-use ak_meta::user_agent;
+use ak_platform::http::client_builder;
 use chrono::Utc;
 use reqwest::{
     Method,
@@ -173,10 +173,9 @@ impl AuthentikMcp {
 
         // Redirects are not followed: a 3xx from an allowed host would otherwise
         // be able to pull the agent's token to an origin it may not reach.
-        let client = reqwest::Client::builder()
+        let client = client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent(user_agent())
             .default_headers(headers)
             .tls_danger_accept_invalid_certs(insecure)
             .build()

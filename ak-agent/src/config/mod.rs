@@ -3,6 +3,7 @@ use std::{collections::HashMap, fmt::Debug};
 use ak_meta::user_agent;
 use ak_platform::{
     dpop::DpopKeyPair,
+    http::client_builder,
     log::{LevelFilter, set_log_level},
     paths::DEFAULT_PROFILE,
     storage::cfgmgr::schema::Config,
@@ -156,20 +157,20 @@ impl ConfigV1Profile {
         Ok(Some(DpopKeyPair::from_pkcs8_pem(&self.dpop_private_key)?))
     }
 
-    pub fn http_client(mut self) -> Client {
+    pub fn http_client(mut self) -> Result<Client> {
         if let Some(c) = self.http_client {
-            c
+            Ok(c)
         } else {
-            let c = Client::new();
+            let c = client_builder().build()?;
             self.http_client = Some(c.clone());
-            c
+            Ok(c)
         }
     }
 
     // TEMP, the authentik-client crate currently incorrectly drops the auth for certain
     // endpoint-related endpoints, thus we inject it as a header in reqwest
     pub fn authenticated_http_client(self) -> Result<Client> {
-        let c = Client::builder()
+        let c = client_builder()
             .default_headers(
                 std::iter::once((
                     reqwest::header::AUTHORIZATION,

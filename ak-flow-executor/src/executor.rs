@@ -1,5 +1,6 @@
 use std::{collections::HashMap, fmt::Display, sync::Arc};
 
+use ak_platform::http::client_builder;
 use authentik_client::{
     apis::{
         Error,
@@ -91,7 +92,7 @@ impl FlowExecutor {
             );
         }
         cfg.client = reqwest_middleware::ClientBuilder::new(
-            Client::builder()
+            client_builder()
                 // NOTE: only `cookie_provider` here — calling `cookie_store(true)`
                 // afterwards would override this shared jar with a throwaway default
                 // one (per reqwest docs), leaving `cookie_jar()` empty so the finish
