@@ -8,8 +8,8 @@ use ak_platform::{
 };
 use eyre::Result;
 
-pub async fn check() -> Result<()> {
-    crate::check::run_checks().await
+pub async fn check(json: bool) -> Result<()> {
+    crate::check::run_checks(json).await
 }
 
 #[expect(clippy::print_stdout, reason = "CLI output")]
