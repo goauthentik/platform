@@ -12,6 +12,7 @@ use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
 use eyre::Result;
 use rand::Rng as _;
 use sha2::{Digest as _, Sha256};
+use tokio_util::sync::CancellationToken;
 use tonic::{Request, Response, Status};
 
 use crate::{
@@ -123,15 +124,16 @@ impl Component for SessionComponent {
         "session"
     }
 
-    async fn start(&self) -> Result<()> {
-        let ctx = self.ctx.clone();
-        let this = Self { ctx: ctx.clone() };
+    async fn start(&self, cancel: CancellationToken) -> Result<()> {
+        let this = Self {
+            ctx: self.ctx.clone(),
+        };
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(30));
             loop {
                 tokio::select! {
                     _ = interval.tick() => this.check_expired_sessions().await,
-                    () = ctx.cancel.cancelled() => return,
+                    () = cancel.cancelled() => return,
                 }
             }
         });

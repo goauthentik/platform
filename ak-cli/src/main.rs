@@ -1,3 +1,5 @@
+use std::process::ExitCode;
+
 use ak_platform::{
     client::user::{AnyService, Client},
     grpc::assert_response_valid,
@@ -5,7 +7,7 @@ use ak_platform::{
     paths::DEFAULT_PROFILE,
     string::PlatformString,
 };
-use clap::{Error, Parser, Subcommand};
+use clap::{Parser, Subcommand};
 use clap_complete::Shell;
 use eyre::{Result, WrapErr as _};
 
@@ -142,7 +144,7 @@ impl App {
 }
 
 #[ak_meta::main("ak-cli")]
-async fn main() -> std::result::Result<(), Error> {
+async fn main() -> ExitCode {
     ak_platform::restore_sigpipe();
     let cli = CliArgs::parse();
 
@@ -188,10 +190,10 @@ async fn main() -> std::result::Result<(), Error> {
         } => commands::mcp::mcp(app, *allow_dangerous_api).await,
     };
     match res {
-        Ok(()) => Ok(()),
+        Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("Error running command: {e:?}");
-            Ok(())
+            ExitCode::FAILURE
         }
     }
 }

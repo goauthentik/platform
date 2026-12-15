@@ -19,6 +19,7 @@ use ak_platform::{
     paths::SysdSocketID,
 };
 use eyre::Result;
+use tokio_util::sync::CancellationToken;
 use tonic::{Request, Response, Status};
 
 use crate::components::{Component, SysdContext};
@@ -49,11 +50,10 @@ impl Component for AuthComponent {
         "auth"
     }
 
-    async fn start(&self) -> Result<()> {
+    async fn start(&self, cancel: CancellationToken) -> Result<()> {
         // Reap interactive-auth transactions so the map does not grow without
         // bound (each entry pins a FlowExecutor, cookie jar and domain handle).
         let txns = Arc::clone(&self.txns);
-        let cancel = self.ctx.cancel.clone();
         tokio::spawn(async move {
             use std::time::Duration;
             // Unfinished txns time out; finished ones linger briefly so a

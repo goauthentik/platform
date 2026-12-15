@@ -9,6 +9,7 @@ use ak_platform::{
 };
 use eyre::Result;
 use tokio::sync::RwLock;
+use tokio_util::sync::CancellationToken;
 use tonic::{Request, Response, Status};
 
 use crate::components::{Component, SysdContext};
@@ -121,9 +122,10 @@ impl DirectoryComponent {
         );
         users.sort_by_key(|u| u.uid);
 
+        let by_pk = raw_groups.iter().map(|g| (g.pk, g)).collect();
         let mut groups: Vec<Group> = raw_groups
             .iter()
-            .map(|g| self.convert_group(g))
+            .map(|g| self.convert_group(g, &by_pk))
             .filter(|g| {
                 let ok = g.gid >= MIN_ID;
                 if !ok {
@@ -203,7 +205,7 @@ impl Component for DirectoryComponent {
         "directory"
     }
 
-    async fn start(&self) -> Result<()> {
+    async fn start(&self, cancel: CancellationToken) -> Result<()> {
         let ctx = self.ctx.clone();
         let users = Arc::clone(&self.users);
         let groups = Arc::clone(&self.groups);
@@ -231,7 +233,7 @@ impl Component for DirectoryComponent {
                 tracing::info!(delay, "Waiting seconds before next fetch...");
                 tokio::select! {
                     () = tokio::time::sleep(Duration::from_secs(delay)) => {}
-                    () = ctx.cancel.cancelled() => return,
+                    () = cancel.cancelled() => return,
                 }
             }
         });

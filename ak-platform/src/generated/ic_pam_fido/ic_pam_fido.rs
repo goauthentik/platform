@@ -8,8 +8,12 @@ pub struct FidoRequest {
     pub challenge: ::prost::alloc::vec::Vec<u8>,
     #[prost(bytes="vec", repeated, tag="3")]
     pub credential_ids: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+    /// User verification is required, prompt for the PIN.
     #[prost(bool, tag="4")]
     pub uv: bool,
+    /// User verification is preferred, prompt for the PIN if the key has one set.
+    #[prost(bool, tag="5")]
+    pub uv_preferred: bool,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct FidoResponse {

@@ -6,18 +6,29 @@ use std::{
 use ak_platform::{
     http::ReqwestResponseError as _, net::server::creds::ProcCredentials, string::PlatformString,
 };
-use ak_platform_authz::{AuthorizeAction, Operation};
-use authentik_client::apis::endpoints_api::endpoints_agents_connectors_auth_fed_create;
+use ak_platform_authz::{AuthorizeAction, Operation, caller_of};
+use authentik_client::apis::{Error, endpoints_api::endpoints_agents_connectors_auth_fed_create};
 use eyre::{OptionExt as _, Result, WrapErr as _, bail};
+use reqwest::StatusCode;
 use serde::Deserialize;
 use ssh_agent_lib::agent::Session;
-use ssh_key::{Certificate, PrivateKey, public::KeyData};
+use ssh_key::{Certificate, HashAlg, PrivateKey, public::KeyData};
 use uuid::Uuid;
 
 use crate::{
     Agent,
     ssh::{passthrough::is_passthrough_host, txn_keys::generate_cert},
 };
+
+/// Dispatched when authentik refuses (HTTP 403) to issue a certificate for an SSH host.
+#[derive(Clone, Debug)]
+pub struct SshAccessDenied {
+    pub profile: String,
+    /// `SHA256:…` fingerprint of the host key, as `ssh` shows it.
+    pub host_fingerprint: String,
+    /// Command line that started the connection, e.g. `ssh user@host`.
+    pub command: Option<String>,
+}
 
 pub struct SSHAgentTransaction {
     pub agent: Arc<Agent>,
@@ -28,6 +39,8 @@ pub struct SSHAgentTransaction {
     pub host_key: Option<KeyData>,
     pub session_id: Option<Vec<u8>>,
     pub cert: Option<Arc<Certificate>>,
+    /// authentik denied this host; don't ask (and notify) again on this connection.
+    pub denied: bool,
     pub id: Uuid,
 }
 
@@ -47,6 +60,9 @@ impl SSHAgentTransaction {
     pub(crate) async fn ensure_cert(&mut self) -> Option<Arc<Certificate>> {
         if let Some(c) = &self.cert {
             return Some(Arc::clone(c));
+        }
+        if self.denied {
+            return None;
         }
 
         let host_key = if let Some(k) = &self.host_key {
@@ -181,7 +197,7 @@ impl SSHAgentTransaction {
         Ok(response.json::<UserInfo>().await?.preferred_username)
     }
 
-    async fn get_host_token(&self, host_key: &KeyData) -> Result<(String, i64)> {
+    async fn get_host_token(&mut self, host_key: &KeyData) -> Result<(String, i64)> {
         let profile = {
             let profile = self.profile().await;
             let cfg = self.agent.cfg.read().await;
@@ -202,9 +218,23 @@ impl SSHAgentTransaction {
         let device_name = format!("localhost {host_key_trimmed}");
         let api_config = profile.api_config()?;
 
-        let dt = endpoints_agents_connectors_auth_fed_create(&api_config, &device_name)
-            .await
-            .map_err(|e| eyre::eyre!("{e}"))?;
+        let dt = match endpoints_agents_connectors_auth_fed_create(&api_config, &device_name).await
+        {
+            Ok(dt) => dt,
+            Err(Error::ResponseError(r)) if r.status == StatusCode::FORBIDDEN => {
+                self.denied = true;
+                self.agent.bus.dispatch(SshAccessDenied {
+                    profile: self.profile().await,
+                    host_fingerprint: pk.fingerprint(HashAlg::Sha256).to_string(),
+                    command: caller_of(&self.creds)
+                        .await
+                        .ok()
+                        .and_then(|c| c.parent_cmdline().map(str::to_owned)),
+                });
+                bail!("authentik denied access to host: {}", r.content);
+            }
+            Err(e) => bail!("{e}"),
+        };
 
         Ok((dt.token, i64::from(dt.expires_in.unwrap_or_default())))
     }

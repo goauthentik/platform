@@ -40,6 +40,7 @@ impl ssh_agent_lib::agent::Agent<ListenerStream> for AgentSSHServer {
             host_key: None,
             session_id: None,
             cert: None,
+            denied: false,
             id: Uuid::new_v4(),
         }
     }

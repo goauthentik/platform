@@ -57,6 +57,7 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
         .manage(cmd::page::PendingPage::default())
         .plugin(tauri_plugin_sentry::init(guard))
         .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // Deep links are forwarded to `on_open_url` and routed there.
             if !argv.iter().any(|a| a.starts_with(deep_link::SCHEME)) {

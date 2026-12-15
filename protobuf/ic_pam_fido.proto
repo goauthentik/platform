@@ -7,7 +7,10 @@ message FIDORequest {
   string rp_id = 1;
   bytes challenge = 2;
   repeated bytes credential_ids = 3;
+  // User verification is required, prompt for the PIN.
   bool uv = 4;
+  // User verification is preferred, prompt for the PIN if the key has one set.
+  bool uv_preferred = 5;
 }
 
 message FIDOResponse {

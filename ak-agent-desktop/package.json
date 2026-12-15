@@ -14,7 +14,7 @@
         "tauri": "tauri"
     },
     "dependencies": {
-        "@carbon/icons": "~11.92.0",
+        "@carbon/icons": "~11.93.0",
         "@goauthentik/api": "^2026.11.0",
         "@goauthentik/brand-assets": "^2.0.0",
         "@goauthentik/fonts": "^2.2.0",
@@ -27,11 +27,11 @@
         "@tauri-apps/plugin-opener": "^2",
         "@tauri-apps/plugin-os": "~2.4.0",
         "lit": "^3.3.3",
-        "oxfmt": "^0.81.0",
-        "oxlint": "^1.96.0",
+        "oxfmt": "^0.82.0",
+        "oxlint": "^1.97.0",
         "tauri-plugin-sentry-api": "^0.9.0",
         "typescript": "^7.0.2",
-        "vite": "^8.4.1"
+        "vite": "^8.4.2"
     },
     "pnpm": {
         "onlyBuiltDependencies": [

@@ -26,6 +26,7 @@ use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header,
 };
 use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
 use tonic::{Request, Response, Status};
 
 use crate::{
@@ -121,7 +122,7 @@ impl Component for DeviceComponent {
         "device"
     }
 
-    async fn start(&self) -> Result<()> {
+    async fn start(&self, cancel: CancellationToken) -> Result<()> {
         let ctx = self.ctx.clone();
         tokio::spawn(async move {
             loop {
@@ -148,7 +149,7 @@ impl Component for DeviceComponent {
                 tracing::info!(delay, "Waiting seconds before next checkin...");
                 tokio::select! {
                     () = tokio::time::sleep(std::time::Duration::from_secs(delay)) => {}
-                    () = ctx.cancel.cancelled() => return,
+                    () = cancel.cancelled() => return,
                 }
             }
         });

@@ -32,7 +32,7 @@ pbjson-types = { workspace = true }
 rand = "0.10"
 reqwest = { workspace = true }
 rpassword = "7"
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 sentry = { workspace = true }
 sentry-tower = { workspace = true, features = ["http"] }
 serde = { workspace = true }
@@ -46,6 +46,7 @@ tokio-util = { workspace = true }
 tonic = { workspace = true }
 tonic-prost = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 reqwest-middleware = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
