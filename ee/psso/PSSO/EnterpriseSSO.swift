@@ -4,24 +4,12 @@ import Bridge
 extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthorizationRequestHandler
 {
 
-    static let ssoExtURLPath = "/endpoint/agent/apple_ssoext/"
-    static let queryChallenge = "challenge"
-    static let queryResponse = "response"
-
     private func shouldSkip(request: ASAuthorizationProviderExtensionAuthorizationRequest) -> Bool {
         let callerBundle = request.callerBundleIdentifier
         if let exclusions = request.extensionData["ExcludedApps"] as? [String],
             exclusions.contains(callerBundle)
         {
             self.logger.info("Skipping for excluded bundle \(callerBundle)")
-            return true
-        }
-        if request.loginManager == nil {
-            self.logger.info("No login manager, skipping")
-            return true
-        }
-        if request.url.valueOf(AuthenticationViewController.queryResponse) != nil {
-            self.logger.info("Skipping due to existing response")
             return true
         }
         return false
@@ -35,42 +23,7 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
             request.doNotHandle()
             return
         }
-        // TODO: Subpath
-        if request.url.path() != AuthenticationViewController.ssoExtURLPath {
-            Task { await self.beginEndpointFlow(request) }
-            return
-        }
-        guard let challenge = request.url.valueOf(AuthenticationViewController.queryChallenge)
-        else {
-            self.logger.debug("no challenge")
-            request.doNotHandle()
-            return
-        }
-        Task {
-            do {
-                let header = try await SysdBridge.shared.platformSignedEndpointHeader(
-                    challenge: challenge
-                )
-                let url = request.url.appending(
-                    queryItems: [
-                        URLQueryItem(
-                            name: AuthenticationViewController.queryResponse, value: header)
-                    ]
-                )
-                let headers: [String: String] = [
-                    "Location": url.absoluteString
-                ]
-                if let response = HTTPURLResponse.init(
-                    url: request.url, statusCode: 302, httpVersion: nil, headerFields: headers)
-                {
-                    request.complete(httpResponse: response, httpBody: nil)
-                }
-            } catch {
-                self.logger.error("failed to register: \(String(describing: error), privacy: .public)")
-                request.doNotHandle()
-                return
-            }
-        }
+        Task { await self.beginEndpointFlow(request) }
     }
 
     /// Renders a flow with an endpoint stage in the web view (see `EndpointFlowSession`).
@@ -92,6 +45,9 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
             request.doNotHandle()
             return
         }
+        if await self.handOverPlatformSession(request) {
+            return
+        }
         self.logger.debug("rendering endpoint flow \(request.url.absoluteString)")
         self.endpointFlow = EndpointFlowSession(request: request, mintToken: mint)
         request.presentAuthorizationViewController { _, error in
@@ -104,24 +60,58 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
         }
     }
 
-    private func injectSession(
-        with request: ASAuthorizationProviderExtensionAuthorizationRequest
-    ) -> Bool {
-        let sessionKey = request.loginManager?.ssoTokens?["session_key"]
-        if let sk = sessionKey as? String {
-            self.logger.debug("Injecting session \(sk)")
-            let url = request.url.appending(queryItems: [URLQueryItem(name: "ak-ssoe", value: "1")])
-            let headers: [String: String] = [
-                "Location": url.absoluteString,
-                "Set-Cookie": "authentik_session=\(sk); Path=/; Secure; HttpOnly",
-            ]
-            if let response = HTTPURLResponse.init(
-                url: request.url, statusCode: 302, httpVersion: nil, headerFields: headers)
-            {
-                request.complete(httpResponse: response, httpBody: nil)
-                return true
-            }
+    /// With Platform SSO set up, hands its session to the browser and skips the flow, sending the
+    /// browser on to the flow's `next`. False when there's no valid session.
+    @MainActor
+    private func handOverPlatformSession(
+        _ request: ASAuthorizationProviderExtensionAuthorizationRequest
+    ) async -> Bool {
+        // ponytail: assumes authentik at the root of the host; use the enrollment URL for subpaths.
+        guard let tokens = request.loginManager?.ssoTokens,
+            let session = tokens["session_key"] as? String,
+            let origin = URL(string: "/", relativeTo: request.url)?.absoluteURL,
+            await self.isValidSession(session, origin: origin)
+        else {
+            return false
         }
-        return false
+        var next = origin
+        if let raw = request.url.valueOf("next"),
+            let url = URL(string: raw, relativeTo: origin)?.absoluteURL,
+            url.scheme == origin.scheme, url.host() == origin.host(), url.port == origin.port
+        {
+            next = url
+        }
+        var cookie = "authentik_session=\(session); Path=/; Secure; HttpOnly"
+        // The session lives as long as the id_token; without it the browser drops the session
+        // when it closes.
+        if let idToken = tokens["id_token"] as? String,
+            let exp = jwtClaims(idToken)?["exp"] as? TimeInterval
+        {
+            cookie += "; Max-Age=\(max(0, Int(exp - Date().timeIntervalSince1970)))"
+        }
+        guard
+            let response = HTTPURLResponse(
+                url: request.url, statusCode: 302, httpVersion: nil,
+                headerFields: ["Location": next.absoluteString, "Set-Cookie": cookie])
+        else {
+            return false
+        }
+        self.logger.debug("handing over platform SSO session")
+        request.complete(httpResponse: response, httpBody: nil)
+        return true
+    }
+
+    /// Whether authentik still accepts `session`; a stale one would send the browser back here.
+    private func isValidSession(_ session: String, origin: URL) async -> Bool {
+        var req = URLRequest(url: origin.appending(path: "api/v3/core/users/me/"))
+        req.httpShouldHandleCookies = false
+        req.setValue("authentik_session=\(session)", forHTTPHeaderField: "Cookie")
+        do {
+            let (_, response) = try await URLSession(configuration: .ephemeral).data(for: req)
+            return (response as? HTTPURLResponse)?.statusCode == 200
+        } catch {
+            self.logger.warning("failed to check platform SSO session: \(error)")
+            return false
+        }
     }
 }

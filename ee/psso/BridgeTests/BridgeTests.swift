@@ -68,10 +68,4 @@ struct SysdBridgeIntegrationTests {
         #expect(!auth.DTH.isEmpty)
         #expect(URL(string: auth.URL) != nil)
     }
-
-    @Test func platformSignedEndpointHeader_withLiveSocket() async throws {
-        guard defaultSocketAvailable else { return }
-        let header = try await bridge.platformSignedEndpointHeader(challenge: "test-challenge-\(UUID().uuidString)")
-        #expect(!header.isEmpty)
-    }
 }

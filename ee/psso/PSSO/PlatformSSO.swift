@@ -148,7 +148,7 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionRegistra
         }
     }
 
-    private func jwtClaims(_ token: String) -> [String: Any]? {
+    func jwtClaims(_ token: String) -> [String: Any]? {
         let parts = token.split(separator: ".")
         guard parts.count == 3 else { return nil }
         var payload = String(parts[1])

@@ -112,19 +112,6 @@ public class SysdBridge {
         }
     }
 
-    public func platformSignedEndpointHeader(challenge: String) async throws -> String {
-        return try await self.withClient { client in
-            let agentPlatform = SystemPlatform.Client(wrapping: client)
-            let reply = try await agentPlatform.signedEndpointHeader(
-                request: ClientRequest(
-                    message: PlatformEndpointRequest.with {
-                        $0.challenge = challenge
-                    })
-            )
-            return reply.message
-        }
-    }
-
     /// A fresh device-signed token for `url`, or nil when `url` isn't a flow with an endpoint stage.
     public func endpointFlowToken(url: URL) async throws -> String? {
         return try await self.withClient { client in
