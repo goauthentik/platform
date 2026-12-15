@@ -207,6 +207,31 @@ ci-lint-clippy: ci--meta-debug
 ci-lint-cargo-deny: ci--meta-debug
 	$(CARGO) deny --config "${PWD}/.cargo/deny.toml" --locked --workspace check
 
+# Same platform filters as clippy; ak-platform-e2e needs a live authentik (test-e2e-ci).
+RS_TEST_EXCLUDE := $(RS_LINT_EXCLUDE) --exclude ak-platform-e2e
+RS_TEST_ARGS := --no-tests pass --no-fail-fast --test-threads 1
+ifeq ($(OS),Windows_NT)
+# osquery links the static CRT, so facts and sysd get their own crt-static pass;
+# ee/wcp ships without it. The wcp e2e tests load the real DLL/exe, so build them first.
+RS_TEST_EXCLUDE += --exclude ak-platform-facts --exclude ak-sysd
+RS_TEST_PRE := cargo build -p ak-ee-wcp -p ak-ee-wcp-browser-host &&
+RS_TEST_POST := RUSTFLAGS="$$RUSTFLAGS -C target-feature=+crt-static" \
+	cargo nextest run -p ak-platform-facts -p ak-sysd $(RS_TEST_ARGS) &&
+endif
+
+# One chained command: .ONESHELL is a no-op on the GnuWin32 make (see ee/wcp/Makefile).
+ci-test-rust: ci--meta-debug
+	mkdir -p "${TOP}cache"
+	cd "${TOP}" && \
+		export AK_WCP_E2E=1 && \
+		source <(cargo llvm-cov show-env --export-prefix) && \
+		cargo llvm-cov clean --workspace && \
+		$(RS_TEST_PRE) \
+		cargo nextest run --workspace $(RS_TEST_EXCLUDE) $(RS_TEST_ARGS) && \
+		$(RS_TEST_POST) \
+		cargo llvm-cov report --codecov --ignore-filename-regex generated \
+			--output-path "${TOP}cache/llvm-cov-target.json"
+
 #########################
 ## Subprojects
 #########################
