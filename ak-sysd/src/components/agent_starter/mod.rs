@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use eyre::Result;
+use tokio_util::sync::CancellationToken;
 
 use crate::components::{Component, SysdContext, session::SessionOpened};
 
@@ -35,12 +36,18 @@ impl AgentStarterComponent {
         let hctx = ctx.clone();
         ctx.events.on(move |_: SessionOpened| {
             let ctx = hctx.clone();
-            async move { start(ctx).await }
+            async move {
+                let cancel = ctx.cancel.clone();
+                start(ctx, cancel).await;
+            }
         });
         let hctx = ctx.clone();
         ctx.events.on(move |_: GuiSessionStarted| {
             let ctx = hctx.clone();
-            async move { start(ctx).await }
+            async move {
+                let cancel = ctx.cancel.clone();
+                start(ctx, cancel).await;
+            }
         });
         // Spawned once here rather than in `start`, which reruns on config changes.
         #[cfg(target_os = "linux")]
@@ -59,8 +66,8 @@ impl Component for AgentStarterComponent {
         "agent_starter"
     }
 
-    async fn start(&self) -> Result<()> {
-        tokio::spawn(start(self.ctx.clone()));
+    async fn start(&self, cancel: CancellationToken) -> Result<()> {
+        tokio::spawn(start(self.ctx.clone(), cancel));
         Ok(())
     }
 }
@@ -68,7 +75,7 @@ impl Component for AgentStarterComponent {
 /// Starts the agent, retrying failed launches with a fixed delay. Not finding
 /// a GUI user is not a failure; the next `SessionOpened` or `GuiSessionStarted`
 /// triggers a new attempt.
-async fn start(ctx: SysdContext) {
+async fn start(ctx: SysdContext, cancel: CancellationToken) {
     let Some(exec_path) = agent_exec_path() else {
         return;
     };
@@ -88,7 +95,7 @@ async fn start(ctx: SysdContext) {
             return;
         }
         tokio::select! {
-            () = ctx.cancel.cancelled() => return,
+            () = cancel.cancelled() => return,
             () = tokio::time::sleep(RETRY_DELAY) => {}
         }
     }

@@ -33,9 +33,14 @@ use crate::{
     state::StateStore,
 };
 
+type Components = Arc<HashMap<String, Arc<dyn Component>>>;
+
 pub struct Agent {
     ctx: SysdContext,
-    components: HashMap<String, Arc<dyn Component>>,
+    components: Components,
+    /// Cancels the background work of the current component run. Replaced on
+    /// every restart; the lock also serializes restarts.
+    run: Arc<tokio::sync::Mutex<CancellationToken>>,
     default_routes: RoutesBuilder,
     ctrl_routes: RoutesBuilder,
     /// Handles for tasks spawned by this `Agent` (config watcher, gRPC
@@ -61,9 +66,11 @@ impl Agent {
         let components =
             Self::register_platform_components(&ctx, &mut default_routes, &mut ctrl_routes);
 
+        let run = Arc::new(tokio::sync::Mutex::new(ctx.cancel.child_token()));
         let ag = Self {
             ctx,
-            components,
+            components: Arc::new(components),
+            run,
             default_routes,
             ctrl_routes,
             background: Mutex::new(vec![watch_handle]),
@@ -108,27 +115,25 @@ impl Agent {
 
     fn watch_config_changes(&self) {
         let bus_ctx = self.ctx.clone();
-        let components = self.components.clone();
+        let components = Arc::clone(&self.components);
+        let run = Arc::clone(&self.run);
         self.ctx.events.on(move |_: ConfigChanged| {
             let ctx = bus_ctx.clone();
-            let components = components.clone();
+            let components = Arc::clone(&components);
+            let run = Arc::clone(&run);
             async move {
                 tracing::info!("domain config changed, restarting components");
-                for (id, c) in &components {
-                    tracing::info!(component = id, "stopping component");
-                    if let Err(e) = c.stop().await {
-                        tracing::warn!("component failed to stop: {e:?}");
-                    }
-                }
+                let mut run = run.lock().await;
+                // Stop the previous run's loops, otherwise each restart adds
+                // another checkin/fetch loop next to the old ones.
+                run.cancel();
+                Self::stop_components(&components).await;
                 if let Err(e) = ctx.domains.load_all().await {
                     tracing::warn!("failed to reload domains: {e:?}");
                 }
-                for (id, c) in &components {
-                    tracing::info!(component = id, "starting component");
-                    if let Err(e) = c.start().await {
-                        tracing::warn!("component failed to start: {e:?}");
-                    }
-                }
+                *run = ctx.cancel.child_token();
+                Self::start_components(&components, &run).await;
+                drop(run);
                 // Mirror Agent::start()'s post-startup healthcheck: load_all()
                 // only pre-seeds `remote` from the on-disk cache, which is empty
                 // for a newly-joined domain, so interactive-auth/ssh-cert checks
@@ -172,12 +177,7 @@ impl Agent {
     }
 
     pub async fn start(&self) -> Result<()> {
-        for (id, c) in &self.components {
-            tracing::info!(component = id, "starting component");
-            if let Err(e) = c.start().await {
-                tracing::warn!("component failed to start: {e:?}");
-            }
-        }
+        Self::start_components(&self.components, &*self.run.lock().await).await;
         self.ctx.domains.healthcheck_all().await;
 
         self.serve(
@@ -196,12 +196,7 @@ impl Agent {
 
     pub async fn stop(&self) -> Result<()> {
         self.ctx.cancel.cancel();
-        for (id, c) in &self.components {
-            tracing::info!(component = id, "stopping component");
-            if let Err(e) = c.stop().await {
-                tracing::warn!("component failed to stop: {e:?}");
-            }
-        }
+        Self::stop_components(&self.components).await;
 
         // Wait for every task this Agent spawned (config watcher, gRPC
         // servers) to actually finish, so shutdown doesn't return until
@@ -214,5 +209,23 @@ impl Agent {
             }
         }
         Ok(())
+    }
+
+    async fn start_components(components: &Components, cancel: &CancellationToken) {
+        for (id, c) in components.iter() {
+            tracing::info!(component = id, "starting component");
+            if let Err(e) = c.start(cancel.clone()).await {
+                tracing::warn!("component failed to start: {e:?}");
+            }
+        }
+    }
+
+    async fn stop_components(components: &Components) {
+        for (id, c) in components.iter() {
+            tracing::info!(component = id, "stopping component");
+            if let Err(e) = c.stop().await {
+                tracing::warn!("component failed to stop: {e:?}");
+            }
+        }
     }
 }
