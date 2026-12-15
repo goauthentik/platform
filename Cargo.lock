@@ -473,6 +473,7 @@ dependencies = [
 name = "ak-platform"
 version = "0.75.2"
 dependencies = [
+ "ak-meta",
  "base64 0.23.1",
  "bytes",
  "chrono",

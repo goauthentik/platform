@@ -9,6 +9,15 @@ async fn test_auth_identity_agent() {
     let tm = TestMachine::new().await.expect("test machine");
     join_domain(&tm).await.expect("join domain");
     agent_setup(&tm).await.expect("agent setup");
+    // OpenSSH >= 10.1 puts forwarded agent sockets in ~/.ssh/agent, so without a home
+    // there is no SSH_AUTH_SOCK.
+    must_exec(
+        &tm,
+        "install -d -m 700 -o akadmin -g akadmin /home/akadmin",
+        &[],
+    )
+    .await
+    .expect("home");
 
     let ssh_opts = "-o StrictHostKeyChecking=no -o \
                     IdentityAgent=~/.local/share/authentik/agent-ssh.sock -o ForwardAgent=yes";

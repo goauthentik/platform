@@ -1,11 +1,26 @@
-use std::fmt::Write as _;
+use std::{fmt::Write as _, time::Duration};
 
 use eyre::Error;
-use reqwest::{Response, header::HeaderMap};
+use reqwest::{ClientBuilder, Response, header::HeaderMap};
 use serde_json::Value;
 
 /// Header in which authentik returns the ID it logs each request under.
 pub const REQUEST_ID_HEADER: &str = "X-authentik-id";
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Base for every HTTP client.
+///
+/// Certificates are verified against the OS trust store, so private CAs installed there are
+/// trusted. Without timeouts an unreachable or stalled server blocks a request forever; the read
+/// timeout applies between reads, so large but steady responses still complete.
+pub fn client_builder() -> ClientBuilder {
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT)
+        .user_agent(ak_meta::user_agent())
+}
 
 pub trait ReqwestResponseError {
     fn error_with_response(self) -> impl Future<Output = Result<Self, Error>> + Send
