@@ -1,4 +1,8 @@
-use ak_agent::{Agent, ssh::txn::SshAccessDenied, token::global::ProfilesReconciled};
+use ak_agent::{
+    Agent,
+    ssh::txn::SshAccessDenied,
+    token::{global::ProfilesReconciled, profile::ProfileReauthRequired},
+};
 use eyre::{ContextCompat as _, Result};
 use tauri::{
     App, Emitter as _, Manager as _,
@@ -83,6 +87,28 @@ pub(crate) fn setup_agent(app: &App, agent: Agent) {
                 .and_then(|w| w.is_visible().ok())
                 .unwrap_or(false);
             if visible && let Err(e) = handle.emit("ak-config-reloaded", ()) {
+                tracing::warn!("failed to emit config reload event: {e}");
+            }
+        }
+    });
+    let handle = app.handle().clone();
+    agent.bus.on(move |e: ProfileReauthRequired| {
+        let res = handle
+            .notification()
+            .builder()
+            .title("Sign in again")
+            .body(format!(
+                "The session for profile '{}' expired. Open the authentik Agent to sign in again.",
+                e.profile
+            ))
+            .show();
+        // Shows the reauth banner if the window is open.
+        let emitted = handle.emit("ak-config-reloaded", ());
+        async move {
+            if let Err(e) = res {
+                tracing::warn!("failed to show notification: {e}");
+            }
+            if let Err(e) = emitted {
                 tracing::warn!("failed to emit config reload event: {e}");
             }
         }
