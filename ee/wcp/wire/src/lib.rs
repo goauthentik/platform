@@ -217,7 +217,10 @@ pub fn read_frame<T: prost::Message + Default, R: Read>(r: &mut R) -> Result<Opt
     let mut len_buf = [0_u8; 4];
     let mut read = 0_usize;
     while read < 4 {
-        match r.read(&mut len_buf[read..])? {
+        let Some(rest) = len_buf.get_mut(read..) else {
+            break;
+        };
+        match r.read(rest)? {
             0 if read == 0 => return Ok(None),
             0 => {
                 return Err(WireError::Io(io::Error::new(

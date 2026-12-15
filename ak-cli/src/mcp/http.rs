@@ -201,7 +201,8 @@ impl AuthentikMcp {
             McpError::internal_error(format!("failed to read response body: {e}"), None)
         })?;
         let truncated = bytes.len() > MAX_BODY_BYTES;
-        let body = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_BODY_BYTES)]).into_owned();
+        let body =
+            String::from_utf8_lossy(bytes.get(..MAX_BODY_BYTES).unwrap_or(&bytes)).into_owned();
 
         let json = serde_json::to_string_pretty(&serde_json::json!({
             "status": status,

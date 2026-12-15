@@ -115,15 +115,15 @@ fn raw_context_split<S: BuildHasher>(
 ) -> (String, String) {
     let words: Vec<&str> = suffix.split('_').collect();
 
-    if words.len() == 1 {
-        return (String::new(), words[0].to_owned());
+    if let [only] = words.as_slice() {
+        return (String::new(), (*only).to_owned());
     }
 
     for i in (1..words.len()).rev() {
-        let prefix = words[..i].join("_");
+        let (head, tail) = words.split_at(i);
+        let prefix = head.join("_");
         if is_real_resource(&prefix, suffix, module_suffixes) {
-            let operation = words[i..].join("_");
-            return (prefix, operation);
+            return (prefix, tail.join("_"));
         }
     }
 
@@ -176,11 +176,11 @@ pub fn normalize_operation(op: &str) -> String {
         return op.to_owned();
     }
     let words: Vec<&str> = op.split('_').collect();
-    if words.len() > 1
-        && let Some(&last) = words.last()
-        && CRUD_VERBS.contains(&last)
+    if let Some((last, rest)) = words.split_last()
+        && !rest.is_empty()
+        && CRUD_VERBS.contains(last)
     {
-        return words[..words.len() - 1].join("_");
+        return rest.join("_");
     }
     op.to_owned()
 }
@@ -199,35 +199,30 @@ pub fn split_resource_op(suffix: &str) -> (String, String) {
 
     let words: Vec<&str> = suffix.split('_').collect();
 
-    if words.len() == 1 {
-        return (String::new(), words[0].to_owned());
+    if let [only] = words.as_slice() {
+        return (String::new(), (*only).to_owned());
     }
 
     // 3-word compound ops.
-    if words.len() >= 3 && words[words.len() - 3..] == ["used", "by", "list"] {
-        return (
-            words[..words.len() - 3].join("_"),
-            "used_by_list".to_owned(),
-        );
+    if let Some(rest) = words.strip_suffix(&["used", "by", "list"]) {
+        return (rest.join("_"), "used_by_list".to_owned());
     }
 
     // 2-word compound ops.
-    if words.len() >= 2 && words[words.len() - 2..] == ["partial", "update"] {
-        return (
-            words[..words.len() - 2].join("_"),
-            "partial_update".to_owned(),
-        );
+    if let Some(rest) = words.strip_suffix(&["partial", "update"]) {
+        return (rest.join("_"), "partial_update".to_owned());
     }
 
     // Rightmost standard CRUD verb.
-    for i in (0..words.len()).rev() {
-        if CRUD_VERBS.contains(&words[i]) {
-            return (words[..i].join("_"), words[i..].join("_"));
-        }
+    if let Some(i) = words.iter().rposition(|w| CRUD_VERBS.contains(w)) {
+        let (head, tail) = words.split_at(i);
+        return (head.join("_"), tail.join("_"));
     }
 
-    let n = words.len();
-    (words[..n - 1].join("_"), words[n - 1].to_owned())
+    match words.split_last() {
+        Some((last, rest)) => (rest.join("_"), (*last).to_owned()),
+        None => (String::new(), String::new()),
+    }
 }
 
 /// Intermediate representation used during the first parsing pass.

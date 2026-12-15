@@ -449,13 +449,13 @@ fn display_safe(s: &str) -> String {
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    let chars: Vec<char> = clean.chars().collect();
-    if chars.len() <= MAX_DISPLAY_LEN {
+    let len = clean.chars().count();
+    if len <= MAX_DISPLAY_LEN {
         return clean;
     }
     let half = MAX_DISPLAY_LEN / 2;
-    let head: String = chars[..half].iter().collect();
-    let tail: String = chars[chars.len() - half..].iter().collect();
+    let head: String = clean.chars().take(half).collect();
+    let tail: String = clean.chars().skip(len.saturating_sub(half)).collect();
     format!("{head}…{tail}")
 }
 

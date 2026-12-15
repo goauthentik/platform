@@ -42,7 +42,12 @@ pub(crate) fn generate_random_password() -> windows::core::Result<String> {
     }
     Ok(buf
         .iter()
-        .map(|&b| char::from(CHARSET[usize::from(b) % CHARSET.len()]))
+        .filter_map(|&b| {
+            CHARSET
+                .get(usize::from(b) % CHARSET.len())
+                .copied()
+                .map(char::from)
+        })
         .collect())
 }
 

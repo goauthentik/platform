@@ -64,10 +64,16 @@ pub(crate) fn current_token_identity() -> String {
                 format!(
                     "{}\\{}",
                     String::from_utf16_lossy(
-                        &domain[..usize::try_from(domain_len).unwrap_or_default()]
+                        usize::try_from(domain_len)
+                            .ok()
+                            .and_then(|l| domain.get(..l))
+                            .unwrap_or_default()
                     ),
                     String::from_utf16_lossy(
-                        &name[..usize::try_from(name_len).unwrap_or_default()]
+                        usize::try_from(name_len)
+                            .ok()
+                            .and_then(|l| name.get(..l))
+                            .unwrap_or_default()
                     )
                 )
             } else {
