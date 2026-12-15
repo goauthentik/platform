@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use ak_flow_executor::CookieStoreMutex;
+use ak_platform::http::client_builder;
 use eyre::Result;
 use reqwest::{Client, Url, redirect};
 
@@ -29,7 +30,7 @@ pub(super) fn build_finish_client(
         attempt.follow()
     });
 
-    let client = Client::builder()
+    let client = client_builder()
         .cookie_provider(jar)
         .redirect(policy)
         .build()?;

@@ -15,6 +15,7 @@ name = "flow_authenticate"
 authentik-client = { workspace = true }
 eyre = { workspace = true }
 ak-meta = { workspace = true }
+ak-platform = { workspace = true }
 reqwest = { workspace = true }
 reqwest-middleware = { workspace = true }
 tracing = { workspace = true }
@@ -25,5 +26,4 @@ regex = "1.13.0"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["time"] }
-ak-platform = { workspace = true }
 httptest = { workspace = true }

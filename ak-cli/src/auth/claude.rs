@@ -2,7 +2,7 @@ use ak_platform::{
     client::user::{AnyService, Client},
     generated::{agent::RequestHeader, agent_auth::TokenExchangeRequest},
     grpc::assert_response_valid,
-    http::ReqwestResponseError as _,
+    http::{ReqwestResponseError as _, client_builder},
 };
 use chrono::{TimeDelta, Utc};
 use eyre::{Result, WrapErr as _};
@@ -86,9 +86,7 @@ pub async fn get_credentials(
     assert_response_valid(res.header)?;
 
     // Convert authentik token to Claude WIF token
-    let client = reqwest::Client::builder()
-        .user_agent(ak_meta::user_agent())
-        .build()?;
+    let client = client_builder().user_agent(ak_meta::user_agent()).build()?;
 
     let res: ClaudeTokenResponse = client
         .post("https://api.anthropic.com/v1/oauth/token")
