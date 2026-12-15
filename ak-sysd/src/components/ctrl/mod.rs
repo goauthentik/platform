@@ -144,21 +144,22 @@ impl SystemCtrl for CtrlComponent {
 
     async fn domain_unenroll(&self, request: Request<Domain>) -> Result<Response<()>, Status> {
         let req = request.into_inner();
-        let exists = self
-            .ctx
-            .domains
-            .domains()
-            .await
-            .iter()
-            .any(|d| d.cfg.domain == req.name);
-        if !exists {
+        let domains = self.ctx.domains.domains().await;
+        let Some(domain) = domains.iter().find(|d| d.cfg.domain == req.name) else {
             return Err(Status::not_found("domain not found"));
+        };
+        // The next `load_managed` would add it right back.
+        if domain.cfg.managed {
+            return Err(Status::failed_precondition(
+                "domain is managed by the device management profile, remove it there",
+            ));
         }
         self.ctx
             .domains
             .delete_domain(&req.name)
             .await
             .map_err(to_status)?;
+        self.ctx.events.dispatch(ConfigChanged);
         Ok(Response::new(()))
     }
 
@@ -173,10 +174,14 @@ impl SystemCtrl for CtrlComponent {
 
 #[cfg(test)]
 mod test {
-    use ak_platform::generated::sys_ctrl::system_ctrl_server::SystemCtrl;
-    use tonic::Request;
+    use ak_platform::generated::sys_ctrl::{Domain, system_ctrl_server::SystemCtrl};
+    use tonic::{Code, Request};
 
-    use crate::{components::ctrl::CtrlComponent, context::testutils::test_context};
+    use crate::{
+        cfg::domain::DomainConfig,
+        components::ctrl::{ConfigChanged, CtrlComponent},
+        context::testutils::test_context,
+    };
 
     #[tokio::test]
     async fn test_inspect() {
@@ -187,5 +192,50 @@ mod test {
             .unwrap()
             .into_inner();
         assert_eq!(res.bucket, "root");
+    }
+
+    #[tokio::test]
+    async fn unenroll() {
+        let ctx = test_context().await;
+        for (domain, managed) in [("left", false), ("managed", true)] {
+            ctx.domains
+                .save_domain(DomainConfig {
+                    enabled: true,
+                    authentik_url: "https://authentik.example".to_owned(),
+                    domain: domain.to_owned(),
+                    managed,
+                    token: "token".to_owned(),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+        }
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        ctx.events.on(move |_: ConfigChanged| {
+            let _ = tx.send(());
+            async {}
+        });
+        let ctrl = CtrlComponent::new(ctx.clone());
+        let unenroll = |name: &str| {
+            ctrl.domain_unenroll(Request::new(Domain {
+                name: name.to_owned(),
+                ..Default::default()
+            }))
+        };
+
+        assert_eq!(
+            unenroll("managed").await.unwrap_err().code(),
+            Code::FailedPrecondition
+        );
+        assert_eq!(
+            unenroll("missing").await.unwrap_err().code(),
+            Code::NotFound
+        );
+        unenroll("left").await.unwrap();
+
+        let domains = ctx.domains.domains().await;
+        assert!(!domains.iter().any(|d| d.cfg.domain == "left"));
+        assert!(domains.iter().any(|d| d.cfg.domain == "managed"));
+        rx.recv().await.unwrap();
     }
 }

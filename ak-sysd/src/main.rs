@@ -75,6 +75,8 @@ enum DomainsCommands {
         #[arg(short = 'a', long = "authentik-url")]
         authentik_url: String,
     },
+    /// Remove this machine from an authentik domain
+    Leave { domain_name: String },
     /// List currently configured domains
     List,
 }
@@ -119,6 +121,9 @@ pub async fn main() -> Result<()> {
             authentik_url,
         }) => {
             cli::domains::join(domain_name, authentik_url).await?;
+        }
+        Commands::Domains(DomainsCommands::Leave { domain_name }) => {
+            cli::domains::leave(domain_name).await?;
         }
         Commands::Domains(DomainsCommands::List) => {
             cli::domains::list().await?;
