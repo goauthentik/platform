@@ -211,11 +211,16 @@ ci-lint-cargo-deny: ci--meta-debug
 RS_TEST_EXCLUDE := $(RS_LINT_EXCLUDE) --exclude ak-platform-e2e
 RS_TEST_ARGS := --no-tests pass --no-fail-fast --test-threads 1
 ifeq ($(OS),Windows_NT)
+WCP_TEST_PACKAGES := -p ak-ee-wcp-wire -p ak-ee-wcp -p ak-ee-wcp-browser-host -p ak-ee-wcp-e2e
+# The wcp e2e tests load the real DLL/exe, so they get their own pass: built
+# first, and not rebuilt with workspace-wide feature unification.
 # osquery links the static CRT, so facts and sysd get their own crt-static pass;
-# ee/wcp ships without it. The wcp e2e tests load the real DLL/exe, so build them first.
-RS_TEST_EXCLUDE += --exclude ak-platform-facts --exclude ak-sysd
-RS_TEST_PRE := cargo build -p ak-ee-wcp -p ak-ee-wcp-browser-host &&
-RS_TEST_POST := RUSTFLAGS="$$RUSTFLAGS -C target-feature=+crt-static" \
+# ee/wcp ships without it.
+RS_TEST_EXCLUDE += --exclude ak-ee-wcp-wire --exclude ak-ee-wcp --exclude ak-ee-wcp-browser-host --exclude ak-ee-wcp-e2e \
+	--exclude ak-platform-facts --exclude ak-sysd
+RS_TEST_POST := cargo build -p ak-ee-wcp -p ak-ee-wcp-browser-host && \
+	cargo nextest run $(WCP_TEST_PACKAGES) $(RS_TEST_ARGS) && \
+	RUSTFLAGS="$$RUSTFLAGS -C target-feature=+crt-static" \
 	cargo nextest run -p ak-platform-facts -p ak-sysd $(RS_TEST_ARGS) &&
 endif
 
@@ -224,9 +229,8 @@ ci-test-rust: ci--meta-debug
 	mkdir -p "${TOP}cache"
 	cd "${TOP}" && \
 		export AK_WCP_E2E=1 && \
-		source <(cargo llvm-cov show-env --export-prefix) && \
+		eval "$$(cargo llvm-cov show-env --export-prefix)" && \
 		cargo llvm-cov clean --workspace && \
-		$(RS_TEST_PRE) \
 		cargo nextest run --workspace $(RS_TEST_EXCLUDE) $(RS_TEST_ARGS) && \
 		$(RS_TEST_POST) \
 		cargo llvm-cov report --codecov --ignore-filename-regex generated \
