@@ -81,6 +81,9 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
         .invoke_handler(tauri::generate_handler![
             cmd::authz::recent_authorizations,
             cmd::authz::test_prompt,
+            cmd::domain::list_domains,
+            cmd::domain::join_domain,
+            cmd::domain::leave_domain,
             cmd::page::take_pending_page,
             cmd::profile::get_user_info,
             cmd::profile::list_profiles,

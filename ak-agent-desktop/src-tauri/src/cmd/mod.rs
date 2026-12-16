@@ -1,4 +1,5 @@
 pub(crate) mod authz;
+pub(crate) mod domain;
 pub(crate) mod page;
 pub(crate) mod profile;
 pub(crate) mod settings;

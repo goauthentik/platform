@@ -262,3 +262,26 @@ export async function testPrompt(): Promise<boolean> {
 export async function takePendingPage(): Promise<string | null> {
     return await invoke<string | null>("take_pending_page");
 }
+
+export interface Domain {
+    name: string;
+    url: string;
+    /** Set up by MDM or config management; can't be left from here. */
+    managed: boolean;
+    healthy?: boolean;
+    active: boolean;
+}
+
+export async function listDomains(): Promise<Domain[]> {
+    return await invoke<Domain[]>("list_domains");
+}
+
+/** Shows the OS's administrator dialog unless the app already runs as one. */
+export async function joinDomain(name: string, authentikUrl: string, token: string): Promise<void> {
+    await invoke("join_domain", { name, authentikUrl, token });
+}
+
+/** Shows the OS's administrator dialog unless the app already runs as one. */
+export async function leaveDomain(name: string): Promise<void> {
+    await invoke("leave_domain", { name });
+}

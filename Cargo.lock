@@ -250,6 +250,7 @@ dependencies = [
  "tauri-plugin-sentry",
  "tauri-plugin-single-instance",
  "tokio",
+ "tonic",
  "tracing",
  "url",
 ]

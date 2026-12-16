@@ -1,5 +1,6 @@
 import "./header.js";
 import "../pages/authorizations.js";
+import "../pages/domains.js";
 import "../pages/mcp-instructions.js";
 import "../pages/profile-status.js";
 import "../pages/settings.js";
@@ -21,6 +22,7 @@ import {
 import { SessionUser } from "@goauthentik/api";
 
 import aiAgentIcon from "@carbon/icons/svg/32/ai-agent.svg?raw";
+import enterpriseIcon from "@carbon/icons/svg/32/enterprise.svg?raw";
 import keyIcon from "@carbon/icons/svg/32/password.svg?raw";
 import securityIcon from "@carbon/icons/svg/32/security.svg?raw";
 import settingsIcon from "@carbon/icons/svg/32/settings.svg?raw";
@@ -37,6 +39,7 @@ const PAGES = [
     ["profiles", "Profiles", userIcon],
     ["ssh", "SSH Agent", keyIcon],
     ["mcp", "MCP", aiAgentIcon],
+    ["domains", "Domains", enterpriseIcon],
     ["settings", "Settings", settingsIcon],
 ] as const;
 
@@ -229,6 +232,8 @@ export class AppShell extends LitElement {
                 return html`<ak-ssh-agent .sshStatus=${this.sshStatus}></ak-ssh-agent>`;
             case "mcp":
                 return html`<ak-mcp-instructions></ak-mcp-instructions>`;
+            case "domains":
+                return html`<ak-domains></ak-domains>`;
             case "settings":
                 return html`<ak-settings></ak-settings>`;
             case "authorizations":
