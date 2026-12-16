@@ -39,7 +39,7 @@ const PAGES = [
     ["profiles", "Profiles", userIcon],
     ["ssh", "SSH Agent", keyIcon],
     ["mcp", "MCP", aiAgentIcon],
-    ["domains", "Domains", enterpriseIcon],
+    ["domains", "Domain", enterpriseIcon],
     ["settings", "Settings", settingsIcon],
 ] as const;
 
