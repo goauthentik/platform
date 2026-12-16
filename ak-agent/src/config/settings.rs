@@ -184,6 +184,16 @@ pub struct ExperimentalSettings {
     pub custom_prompt: Option<bool>,
 }
 
+#[derive(Serialize)]
+pub struct SettingsView {
+    /// What the user set in their config file.
+    pub user: Settings,
+    /// What the administrator's policy sets; these values can't be changed.
+    pub policy: Settings,
+    /// The user's settings with the policy applied.
+    pub effective: Settings,
+}
+
 impl Settings {
     #[must_use]
     pub fn effective(&self) -> Self {

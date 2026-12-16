@@ -21,6 +21,7 @@ ak-platform-serde-policy = { workspace = true }
 authentik-client = { workspace = true }
 chrono = { workspace = true }
 eyre = { workspace = true }
+gethostname = { workspace = true }
 hex = { workspace = true }
 jsonwebtoken = { workspace = true }
 oauth2 = { workspace = true }
@@ -28,6 +29,7 @@ pbjson-types = { workspace = true }
 reqwest = { workspace = true }
 reqwest-middleware = { workspace = true }
 schemars = { workspace = true }
+semver = "1"
 sentry = { workspace = true }
 sentry-tower = { workspace = true, features = ["http"] }
 serde = { workspace = true }

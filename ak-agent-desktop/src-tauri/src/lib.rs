@@ -71,7 +71,7 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
         .setup(move |app| {
             setup::setup_deeplink(app)?;
             setup::setup_agent(app, agent);
-            tauri::async_runtime::spawn(cmd::version::send_startup_analytics());
+            tauri::async_runtime::spawn(ak_agent::version::send_startup_analytics());
 
             #[cfg(target_os = "macos")]
             ui::macos::setup_app(app)?;
@@ -79,23 +79,23 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            cmd::authz::recent_authorizations,
-            cmd::authz::test_prompt,
-            cmd::domain::list_domains,
-            cmd::domain::join_domain,
-            cmd::domain::leave_domain,
+            cmd::recent_authorizations,
+            cmd::test_prompt,
+            cmd::list_domains,
+            cmd::join_domain,
+            cmd::leave_domain,
             cmd::page::take_pending_page,
-            cmd::profile::get_user_info,
-            cmd::profile::list_profiles,
-            cmd::profile::active_profile,
-            cmd::profile::setup_profile,
-            cmd::profile::reauth_profile,
-            cmd::profile::delete_profile,
-            cmd::settings::get_settings,
-            cmd::settings::set_settings,
-            cmd::ssh::get_ssh_config,
-            cmd::ssh::get_ssh_status,
-            cmd::version::get_versions,
+            cmd::get_user_info,
+            cmd::list_profiles,
+            cmd::active_profile,
+            cmd::setup_profile,
+            cmd::reauth_profile,
+            cmd::delete_profile,
+            cmd::get_settings,
+            cmd::set_settings,
+            cmd::get_ssh_config,
+            cmd::get_ssh_status,
+            cmd::get_versions,
         ])
         .build(context)?
         .run(|app, event| {

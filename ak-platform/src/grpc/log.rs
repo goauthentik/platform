@@ -6,7 +6,6 @@ use std::{
 
 use tonic::{Code, Status};
 use tower::{Layer, Service};
-use tracing::Span;
 
 use crate::net::server::creds::ProcCredentials;
 
@@ -61,14 +60,6 @@ where
         let mut inner = std::mem::replace(&mut self.inner, clone);
 
         Box::pin(async move {
-            tracing::info!(
-                grpc.service = %service,
-                grpc.method = %method,
-                peer.pid = peer_pid,
-                id = ?Span::current().id(),
-                "started call"
-            );
-
             let result = inner.call(req).await;
             let time_ms = start.elapsed().as_secs_f64() * 1000.0_f64;
             // A trailers-only response (the common tonic error path) carries
@@ -88,7 +79,6 @@ where
                 grpc.message = message,
                 grpc.time_ms = time_ms,
                 peer.pid = peer_pid,
-                id = ?Span::current().id(),
                 "finished call"
             );
 

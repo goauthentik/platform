@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use ak_agent::{Agent, ssh::passthrough::WELL_KNOWN_HOSTS};
 use ak_platform::paths::{AgentSocketID, agent_socket_path};
+use eyre::Result;
 
-use super::Result;
+use crate::{Agent, ssh::passthrough::WELL_KNOWN_HOSTS};
 
 /// How a socket path is written in `ssh_config` and `SSH_AUTH_SOCK`. OpenSSH treats `\` in
 /// `ssh_config` as an escape character, so `\\.\pipe\...` would be read as `\.\pipe\...`.
@@ -29,7 +29,7 @@ fn known_hosts_names<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SshConfig {
+pub struct SshConfig {
     pub socket_path: String,
     /// Sockets pinned to a single profile, by profile name.
     pub profile_socket_paths: BTreeMap<String, String>,
@@ -39,9 +39,8 @@ pub(crate) struct SshConfig {
     pub builtin_passthrough_hosts: Vec<String>,
 }
 
-#[tauri::command]
-pub(crate) async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<SshConfig> {
-    let cfg = state.cfg.read().await;
+pub async fn config(agent: &Agent) -> Result<SshConfig> {
+    let cfg = agent.cfg.read().await;
     // Profiles whose name can't be a socket path don't get a socket.
     let profile_socket_paths = cfg
         .profiles
@@ -53,11 +52,7 @@ pub(crate) async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<Ssh
         .collect();
     drop(cfg);
     Ok(SshConfig {
-        socket_path: ssh_spelling(
-            agent_socket_path(AgentSocketID::SSH)
-                .map_err(|e| e.to_string())?
-                .for_current(),
-        ),
+        socket_path: ssh_spelling(agent_socket_path(AgentSocketID::SSH)?.for_current()),
         profile_socket_paths,
         system_socket_path: std::env::var("SSH_AUTH_SOCK").ok(),
         builtin_passthrough_hosts: known_hosts_names(WELL_KNOWN_HOSTS.iter().copied()),
@@ -66,7 +61,7 @@ pub(crate) async fn get_ssh_config(state: tauri::State<'_, Agent>) -> Result<Ssh
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum SshStatus {
+pub enum SshStatus {
     /// `ssh` uses our agent for any host.
     Active,
     /// `~/.ssh/config` references our agent, but only for some hosts.
@@ -78,20 +73,17 @@ pub(crate) enum SshStatus {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SshStatusResponse {
+pub struct SshStatusResponse {
     pub status: SshStatus,
     /// Agent `ssh` uses for hosts without a specific config.
     pub identity_agent: Option<String>,
 }
 
-#[tauri::command]
-pub(crate) async fn get_ssh_status(state: tauri::State<'_, Agent>) -> Result<SshStatusResponse> {
-    let socket = agent_socket_path(AgentSocketID::SSH)
-        .map_err(|e| e.to_string())?
-        .for_current();
+pub async fn status(agent: &Agent) -> Result<SshStatusResponse> {
+    let socket = agent_socket_path(AgentSocketID::SSH)?.for_current();
     // The shared socket plus every profile-pinned one counts as ours.
     let mut sockets = vec![socket.clone()];
-    sockets.extend(state.cfg.read().await.profiles.keys().filter_map(|name| {
+    sockets.extend(agent.cfg.read().await.profiles.keys().filter_map(|name| {
         Some(
             agent_socket_path(AgentSocketID::SSHProfile(name.clone()))
                 .ok()?
