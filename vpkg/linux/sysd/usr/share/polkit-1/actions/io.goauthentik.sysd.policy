@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+        "https://specifications.freedesktop.org/PolicyKit/1.0/policyconfig.dtd">
+<!--
+    ak-sysd checks this action when a program that doesn't run as root, such as the
+    authentik Agent app, asks to join or leave a domain. Joining a domain hands that
+    authentik instance control over logins to this machine, so it takes an administrator.
+
+    subject is the program that asked, and polkit identifies it, not ak-sysd. Example:
+    let members of the wheel group join and leave domains without a password, in
+    /etc/polkit-1/rules.d/50-authentik-sysd.rules:
+
+        polkit.addRule(function (action, subject) {
+            if (action.id == "io.goauthentik.sysd.manage-domains" &&
+                subject.isInGroup("wheel") && subject.local && subject.active) {
+                return polkit.Result.YES;
+            }
+        });
+-->
+<policyconfig>
+    <vendor>authentik System Agent</vendor>
+    <vendor_url>https://goauthentik.io</vendor_url>
+    <action id="io.goauthentik.sysd.manage-domains">
+        <description>Join or leave an authentik domain.</description>
+        <message>Authentication is required to change the authentik domains this device is joined to.</message>
+        <defaults>
+            <allow_any>auth_admin</allow_any>
+            <allow_inactive>auth_admin</allow_inactive>
+            <allow_active>auth_admin</allow_active>
+        </defaults>
+    </action>
+</policyconfig>

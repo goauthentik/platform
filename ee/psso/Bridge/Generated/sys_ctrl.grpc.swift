@@ -73,12 +73,26 @@ internal enum SystemCtrl: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "Elevate" metadata.
+        internal enum Elevate: Sendable {
+            /// Request type for "Elevate".
+            internal typealias Input = ElevateRequest
+            /// Response type for "Elevate".
+            internal typealias Output = ElevateResponse
+            /// Descriptor for "Elevate".
+            internal static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "sys_ctrl.SystemCtrl"),
+                method: "Elevate",
+                type: .bidirectionalStreaming
+            )
+        }
         /// Descriptors for all methods in the "sys_ctrl.SystemCtrl" service.
         internal static let descriptors: [GRPCCore.MethodDescriptor] = [
             DomainList.descriptor,
             DomainEnroll.descriptor,
             DomainUnenroll.descriptor,
-            TroubleshootInspect.descriptor
+            TroubleshootInspect.descriptor,
+            Elevate.descriptor
         ]
     }
 }
@@ -172,6 +186,31 @@ extension SystemCtrl {
             deserializer: some GRPCCore.MessageDeserializer<TroubleshootInspectResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<TroubleshootInspectResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Elevate" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Elevates this connection, so a non-admin can call DomainEnroll and
+        /// > DomainUnenroll once an administrator authenticated in the OS's own dialog.
+        /// > Fails with PERMISSION_DENIED when they didn't.
+        ///
+        /// - Parameters:
+        ///   - request: A streaming request producing `ElevateRequest` messages.
+        ///   - serializer: A serializer for `ElevateRequest` messages.
+        ///   - deserializer: A deserializer for `ElevateResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func elevate<Result>(
+            request: GRPCCore.StreamingClientRequest<ElevateRequest>,
+            serializer: some GRPCCore.MessageSerializer<ElevateRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<ElevateResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<ElevateResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -310,6 +349,40 @@ extension SystemCtrl {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "Elevate" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Elevates this connection, so a non-admin can call DomainEnroll and
+        /// > DomainUnenroll once an administrator authenticated in the OS's own dialog.
+        /// > Fails with PERMISSION_DENIED when they didn't.
+        ///
+        /// - Parameters:
+        ///   - request: A streaming request producing `ElevateRequest` messages.
+        ///   - serializer: A serializer for `ElevateRequest` messages.
+        ///   - deserializer: A deserializer for `ElevateResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        internal func elevate<Result>(
+            request: GRPCCore.StreamingClientRequest<ElevateRequest>,
+            serializer: some GRPCCore.MessageSerializer<ElevateRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<ElevateResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<ElevateResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.bidirectionalStreaming(
+                request: request,
+                descriptor: SystemCtrl.Method.Elevate.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -411,6 +484,35 @@ extension SystemCtrl.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<SwiftProtobuf.Google_Protobuf_Empty>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<TroubleshootInspectResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Elevate" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Elevates this connection, so a non-admin can call DomainEnroll and
+    /// > DomainUnenroll once an administrator authenticated in the OS's own dialog.
+    /// > Fails with PERMISSION_DENIED when they didn't.
+    ///
+    /// - Parameters:
+    ///   - request: A streaming request producing `ElevateRequest` messages.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    internal func elevate<Result>(
+        request: GRPCCore.StreamingClientRequest<ElevateRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<ElevateResponse>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.elevate(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<ElevateRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<ElevateResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -530,6 +632,40 @@ extension SystemCtrl.ClientProtocol {
             metadata: metadata
         )
         return try await self.troubleshootInspect(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Elevate" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Elevates this connection, so a non-admin can call DomainEnroll and
+    /// > DomainUnenroll once an administrator authenticated in the OS's own dialog.
+    /// > Fails with PERMISSION_DENIED when they didn't.
+    ///
+    /// - Parameters:
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - producer: A closure producing request messages to send to the server. Returning
+    ///       from the closure closes the request stream.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    internal func elevate<Result>(
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        requestProducer producer: @Sendable @escaping (GRPCCore.RPCWriter<ElevateRequest>) async throws -> Void,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<ElevateResponse>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.StreamingClientRequest<ElevateRequest>(
+            metadata: metadata,
+            producer: producer
+        )
+        return try await self.elevate(
             request: request,
             options: options,
             onResponse: handleResponse

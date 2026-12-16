@@ -23,7 +23,7 @@ objc2 = "0.6"
 objc2-app-kit = { workspace = true, features = ["std", "objc2-core-graphics", "NSBitmapImageRep", "NSGraphicsContext", "NSImage", "NSImageRep", "NSWorkspace"] }
 objc2-foundation = { workspace = true, features = ["std", "NSBundle", "NSDictionary", "NSFileManager", "NSGeometry", "NSString"] }
 security-framework = { workspace = true }
-security-framework-sys = "2.17"
+security-framework-sys = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 png = "0.18"

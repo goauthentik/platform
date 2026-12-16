@@ -10,6 +10,10 @@ service SystemCtrl {
   rpc DomainEnroll(DomainEnrollRequest) returns (DomainEnrollResponse);
   rpc DomainUnenroll(Domain) returns (google.protobuf.Empty);
   rpc TroubleshootInspect(google.protobuf.Empty) returns (TroubleshootInspectResponse);
+  // Elevates this connection, so a non-admin can call DomainEnroll and
+  // DomainUnenroll once an administrator authenticated in the OS's own dialog.
+  // Fails with PERMISSION_DENIED when they didn't.
+  rpc Elevate(stream ElevateRequest) returns (stream ElevateResponse);
 }
 
 message Domain {
@@ -38,4 +42,22 @@ message TroubleshootInspectResponse {
   string bucket = 1;
   map<string, string> kv = 2;
   repeated TroubleshootInspectResponse children = 3;
+}
+
+message ElevateRequest {
+  // macOS: AuthorizationExternalForm of an authorization holding the
+  // io.goauthentik.sysd.manage-domains right.
+  // Windows: the client's next Negotiate (SSPI) token.
+  // Linux: empty, sysd asks polkit.
+  bytes token = 1;
+  // Shown in the administrator dialog, in the first message only. Empty keeps
+  // the default. On Windows the client shows the dialog, so it's not sent.
+  string prompt = 2;
+}
+
+message ElevateResponse {
+  // Windows: the server's next Negotiate token.
+  bytes token = 1;
+  // The connection is elevated; last message of the stream.
+  bool done = 2;
 }

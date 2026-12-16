@@ -29,6 +29,10 @@ cp -f "./daemon.plist" $DAEMON_PLIST_PATH
 
 sudo launchctl load -w $DAEMON_PLIST_PATH
 
+# Lets the authentik Agent app join and leave domains once an administrator
+# authenticates, see `SystemCtrl.Elevate`. Not cached, and never granted to root alone.
+security authorizationdb write io.goauthentik.sysd.manage-domains authenticate-admin-nonshared
+
 echo "Finished loading authentik sysd daemon."
 
 set +e

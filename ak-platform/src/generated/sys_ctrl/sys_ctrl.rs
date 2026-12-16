@@ -41,6 +41,28 @@ pub struct TroubleshootInspectResponse {
     #[prost(message, repeated, tag="3")]
     pub children: ::prost::alloc::vec::Vec<TroubleshootInspectResponse>,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ElevateRequest {
+    /// macOS: AuthorizationExternalForm of an authorization holding the
+    /// io.goauthentik.sysd.manage-domains right.
+    /// Windows: the client's next Negotiate (SSPI) token.
+    /// Linux: empty, sysd asks polkit.
+    #[prost(bytes="vec", tag="1")]
+    pub token: ::prost::alloc::vec::Vec<u8>,
+    /// Shown in the administrator dialog, in the first message only. Empty keeps
+    /// the default. On Windows the client shows the dialog, so it's not sent.
+    #[prost(string, tag="2")]
+    pub prompt: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ElevateResponse {
+    /// Windows: the server's next Negotiate token.
+    #[prost(bytes="vec", tag="1")]
+    pub token: ::prost::alloc::vec::Vec<u8>,
+    /// The connection is elevated; last message of the stream.
+    #[prost(bool, tag="2")]
+    pub done: bool,
+}
 include!("sys_ctrl.tonic.rs");
 include!("sys_ctrl.serde.rs");
 // @@protoc_insertion_point(module)

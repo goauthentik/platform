@@ -145,7 +145,8 @@ impl Connected for ConnectedLocalStream {
             #[cfg(target_os = "linux")]
             pidfd: peer_pidfd(&self.stream),
             #[cfg(windows)]
-            system: std::sync::Arc::clone(&self.system),
+            token: std::sync::Arc::clone(&self.token),
+            elevated: std::sync::Arc::clone(&self.elevated),
         }
     }
 }
@@ -161,10 +162,12 @@ pub struct ProcCredentials {
     /// pidfd of the peer, from the kernel. Only set for socket peers.
     #[cfg(target_os = "linux")]
     pidfd: Option<std::sync::Arc<std::os::fd::OwnedFd>>,
-    /// Whether the peer runs as SYSTEM, from the kernel. Only known once the
-    /// connection was read from, see `ConnectedLocalStream`.
+    /// Who the peer runs as, from the kernel. Only known once the connection was
+    /// read from, see `ConnectedLocalStream`.
     #[cfg(windows)]
-    system: std::sync::Arc<std::sync::OnceLock<bool>>,
+    token: std::sync::Arc<std::sync::OnceLock<crate::net::win_pipe::PeerToken>>,
+    /// Shared by every request on the connection, see [`Self::mark_elevated`].
+    elevated: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl ProcCredentials {
@@ -177,7 +180,8 @@ impl ProcCredentials {
             #[cfg(target_os = "linux")]
             pidfd: None,
             #[cfg(windows)]
-            system: std::sync::Arc::default(),
+            token: std::sync::Arc::default(),
+            elevated: std::sync::Arc::default(),
         }
     }
 
@@ -227,9 +231,31 @@ impl ProcCredentials {
     /// Whether the peer runs as root or SYSTEM.
     pub fn is_privileged(&self) -> bool {
         #[cfg(windows)]
-        return self.system.get() == Some(&true);
+        return self.token.get().is_some_and(|t| t.system);
         #[cfg(not(windows))]
         return self.uid == Some(0);
+    }
+
+    /// Whether the peer may administer the machine: root, SYSTEM, or an elevated
+    /// administrator on Windows.
+    pub fn is_admin(&self) -> bool {
+        #[cfg(windows)]
+        return self.token.get().is_some_and(|t| t.system || t.admin);
+        #[cfg(not(windows))]
+        return self.is_privileged();
+    }
+
+    /// Marks the connection these credentials came from as elevated, for every
+    /// request on it from now on. Only for a server that just had an administrator
+    /// authenticate for this peer.
+    pub fn mark_elevated(&self) {
+        self.elevated
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Whether the connection was elevated, see [`Self::mark_elevated`].
+    pub fn is_elevated(&self) -> bool {
+        self.elevated.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     pub fn pid(&self) -> i64 {

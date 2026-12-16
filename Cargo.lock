@@ -497,6 +497,8 @@ dependencies = [
  "pbjson-types",
  "prost",
  "reqwest",
+ "security-framework",
+ "security-framework-sys",
  "serde",
  "serde_json",
  "serde_with",
@@ -518,6 +520,7 @@ dependencies = [
  "widestring",
  "windows 0.62.2",
  "wiremock",
+ "zbus 5.19.0",
 ]
 
 [[package]]

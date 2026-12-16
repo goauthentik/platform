@@ -43,12 +43,11 @@ fn inspect_to_tree_node(r: &TroubleshootInspectResponse) -> TreeNode {
 
 #[expect(clippy::print_stdout, reason = "CLI output")]
 pub async fn inspect() -> Result<()> {
-    let ctrl_client = Client::new(SysdSocketID::CTRL).await?;
-    let inspect = ctrl_client
-        .ctrl()
-        .troubleshoot_inspect(())
-        .await?
-        .into_inner();
+    let inspect = ak_platform::client::elevate::as_admin(
+        "An administrator must approve showing this device's troubleshooting details.",
+        async |mut c| c.troubleshoot_inspect(()).await,
+    )
+    .await?;
 
     let mut root = inspect_to_tree_node(&inspect);
 

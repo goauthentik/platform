@@ -2,14 +2,15 @@ use std::sync::Arc;
 
 use ak_platform::{
     generated::sys_ctrl::{
-        Domain, DomainEnrollRequest, DomainEnrollResponse, DomainListResponse,
+        Domain, DomainEnrollRequest, DomainEnrollResponse, DomainListResponse, ElevateRequest,
         TroubleshootInspectResponse,
         system_ctrl_server::{SystemCtrl, SystemCtrlServer},
     },
+    net::server::elevate::{self, require_admin},
     paths::SysdSocketID,
 };
 use eyre::Result;
-use tonic::{Request, Response, Status};
+use tonic::{Request, Response, Status, Streaming};
 
 use crate::{
     components::{Component, SysdContext},
@@ -74,6 +75,8 @@ impl Component for CtrlComponent {
 
 #[tonic::async_trait]
 impl SystemCtrl for CtrlComponent {
+    type ElevateStream = elevate::ElevateStream;
+
     async fn domain_list(
         &self,
         _request: Request<()>,
@@ -99,6 +102,7 @@ impl SystemCtrl for CtrlComponent {
         &self,
         request: Request<DomainEnrollRequest>,
     ) -> Result<Response<DomainEnrollResponse>, Status> {
+        require_admin(&request)?;
         let req = request.into_inner();
         Self::validate_domain_name(&req.name)?;
 
@@ -143,6 +147,7 @@ impl SystemCtrl for CtrlComponent {
     }
 
     async fn domain_unenroll(&self, request: Request<Domain>) -> Result<Response<()>, Status> {
+        require_admin(&request)?;
         let req = request.into_inner();
         let domains = self.ctx.domains.domains().await;
         let Some(domain) = domains.iter().find(|d| d.cfg.domain == req.name) else {
@@ -165,16 +170,31 @@ impl SystemCtrl for CtrlComponent {
 
     async fn troubleshoot_inspect(
         &self,
-        _request: Request<()>,
+        request: Request<()>,
     ) -> Result<Response<TroubleshootInspectResponse>, Status> {
+        // The state holds the device's tokens.
+        require_admin(&request)?;
         let node = self.ctx.state.inspect().await.map_err(to_status)?;
         Ok(Response::new(Self::node_to_response(node)))
+    }
+
+    async fn elevate(
+        &self,
+        request: Request<Streaming<ElevateRequest>>,
+    ) -> Result<Response<Self::ElevateStream>, Status> {
+        Ok(Response::new(elevate::serve(
+            request,
+            elevate::authenticate,
+        )?))
     }
 }
 
 #[cfg(test)]
 mod test {
-    use ak_platform::generated::sys_ctrl::{Domain, system_ctrl_server::SystemCtrl};
+    use ak_platform::{
+        generated::sys_ctrl::{Domain, system_ctrl_server::SystemCtrl},
+        net::server::creds::ProcCredentials,
+    };
     use tonic::{Code, Request};
 
     use crate::{
@@ -183,11 +203,21 @@ mod test {
         context::testutils::test_context,
     };
 
+    fn request<T>(msg: T, elevated: bool) -> Request<T> {
+        let creds = ProcCredentials::new(Some(42));
+        if elevated {
+            creds.mark_elevated();
+        }
+        let mut req = Request::new(msg);
+        req.extensions_mut().insert(creds);
+        req
+    }
+
     #[tokio::test]
     async fn test_inspect() {
         let ctrl = CtrlComponent::new(test_context().await);
         let res = ctrl
-            .troubleshoot_inspect(Request::new(()))
+            .troubleshoot_inspect(request((), true))
             .await
             .unwrap()
             .into_inner();
@@ -217,10 +247,13 @@ mod test {
         });
         let ctrl = CtrlComponent::new(ctx.clone());
         let unenroll = |name: &str| {
-            ctrl.domain_unenroll(Request::new(Domain {
-                name: name.to_owned(),
-                ..Default::default()
-            }))
+            ctrl.domain_unenroll(request(
+                Domain {
+                    name: name.to_owned(),
+                    ..Default::default()
+                },
+                true,
+            ))
         };
 
         assert_eq!(
@@ -237,5 +270,33 @@ mod test {
         assert!(!domains.iter().any(|d| d.cfg.domain == "left"));
         assert!(domains.iter().any(|d| d.cfg.domain == "managed"));
         rx.recv().await.unwrap();
+    }
+
+    fn denied<T>(r: Result<T, tonic::Status>) {
+        assert_eq!(r.err().map(|s| s.code()), Some(Code::PermissionDenied));
+    }
+
+    #[tokio::test]
+    async fn changes_need_admin_or_elevation() {
+        let ctrl = CtrlComponent::new(test_context().await);
+        denied(ctrl.troubleshoot_inspect(request((), false)).await);
+        denied(ctrl.troubleshoot_inspect(Request::new(())).await);
+        denied(
+            ctrl.domain_unenroll(request(Domain::default(), false))
+                .await,
+        );
+        // Elevated, it gets past the check to the lookup.
+        let res = ctrl
+            .domain_unenroll(request(
+                Domain {
+                    name: "missing".to_owned(),
+                    ..Default::default()
+                },
+                true,
+            ))
+            .await;
+        assert_eq!(res.err().map(|s| s.code()), Some(Code::NotFound));
+        // Listing stays open to everyone.
+        assert!(ctrl.domain_list(request((), false)).await.is_ok());
     }
 }

@@ -185,9 +185,11 @@ impl Agent {
             SocketPermMode::Everyone,
             self.default_routes.clone(),
         );
+        // Open to everyone: calls that change the machine check for an administrator
+        // or an elevated connection themselves, see `components::ctrl::elevate`.
         self.serve(
             SysdSocketID::CTRL,
-            SocketPermMode::Admin,
+            SocketPermMode::Everyone,
             self.ctrl_routes.clone(),
         );
 
