@@ -73,11 +73,11 @@ fn open(path: &HSTRING) -> io::Result<Option<OwnedHandle>> {
 
 /// Who the client of a server pipe is, from its token.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct PeerToken {
+pub(crate) struct PeerToken {
     /// Runs as SYSTEM.
-    pub system: bool,
+    pub(crate) system: bool,
     /// Has Administrators enabled, i.e. is elevated.
-    pub admin: bool,
+    pub(crate) admin: bool,
 }
 
 /// Who the client of a server pipe is. Windows only lets a server look at its client

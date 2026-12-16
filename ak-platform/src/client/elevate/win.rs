@@ -105,7 +105,9 @@ impl Client {
             )
         };
         // SAFETY: allocated by SspiPromptForCredentialsW, not used after this.
-        unsafe { SspiFreeAuthIdentity(Some(identity.cast_const())) };
+        unsafe {
+            SspiFreeAuthIdentity(Some(identity.cast_const()));
+        }
         acquired?;
         Ok(Self { cred, ctx: None })
     }
