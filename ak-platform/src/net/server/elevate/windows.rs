@@ -31,13 +31,14 @@ const MAX_ROUNDS: usize = 8;
 /// Accepts a Negotiate authentication from the client and checks that the account is
 /// an administrator. The password stays in the client.
 pub(super) async fn authenticate(
+    first: ElevateRequest,
     mut inbound: Streaming<ElevateRequest>,
     outbound: &Outbound,
 ) -> Result<Vec<u8>, Status> {
     let mut server = Server::new()?;
+    let mut input = first.token;
     for _ in 0..MAX_ROUNDS {
-        let token = super::next(&mut inbound).await?.token;
-        let (token, done) = server.step(&token)?;
+        let (token, done) = server.step(&input)?;
         if done {
             if !server.is_admin()? {
                 return Err(Status::permission_denied(
@@ -50,6 +51,7 @@ pub(super) async fn authenticate(
             .send(Ok(ElevateResponse { token, done: false }))
             .await
             .map_err(|_| Status::cancelled("client ended elevation"))?;
+        input = super::next(&mut inbound).await?.token;
     }
     Err(Status::permission_denied("too many authentication rounds"))
 }

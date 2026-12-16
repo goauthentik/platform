@@ -10,11 +10,12 @@ use security_framework_sys::authorization::{
     kAuthorizationFlagDefaults, kAuthorizationFlagExtendRights,
     kAuthorizationFlagInteractionAllowed,
 };
-use tonic::{Status, Streaming};
+use tonic::Status;
 
 use crate::{client::elevate::RIGHT, generated::sys_ctrl::ElevateRequest};
 
-/// Shown in the dialog, under "authentik Agent wants to make changes."
+/// Shown in the dialog when the client gives no prompt, under "authentik Agent wants to make
+/// changes."
 const PROMPT: &str =
     "Enter an administrator's password to change the domains this Mac is joined to.";
 
@@ -22,17 +23,20 @@ const PROMPT: &str =
 /// show the dialog in the client's session, as in Apple's
 /// `EvenBetterAuthorizationSample`. The right only allows administrators, so this
 /// can't succeed without one authenticating.
-pub(super) async fn authenticate(
-    mut inbound: Streaming<ElevateRequest>,
-) -> Result<Vec<u8>, Status> {
-    let token = super::next(&mut inbound).await?.token;
-    let bytes: [u8; kAuthorizationExternalFormLength] = token
+pub(super) async fn authenticate(first: ElevateRequest) -> Result<Vec<u8>, Status> {
+    let prompt = if first.prompt.is_empty() {
+        PROMPT.to_owned()
+    } else {
+        first.prompt
+    };
+    let bytes: [u8; kAuthorizationExternalFormLength] = first
+        .token
         .try_into()
         .map_err(|_| Status::invalid_argument("expected an AuthorizationExternalForm"))?;
     let form = AuthorizationExternalForm {
         bytes: bytes.map(|b| libc::c_char::from_ne_bytes(b.to_ne_bytes())),
     };
-    let status = tokio::task::spawn_blocking(move || copy_right(&form))
+    let status = tokio::task::spawn_blocking(move || copy_right(&form, &prompt))
         .await
         .map_err(|e| Status::internal(e.to_string()))??;
     if status == errAuthorizationSuccess {
@@ -47,10 +51,10 @@ pub(super) async fn authenticate(
 }
 
 /// Blocks while the dialog is up.
-fn copy_right(form: &AuthorizationExternalForm) -> Result<i32, Status> {
+fn copy_right(form: &AuthorizationExternalForm, prompt: &str) -> Result<i32, Status> {
     let name = CString::new(RIGHT).map_err(|e| Status::internal(e.to_string()))?;
     let env_name = c"prompt";
-    let prompt = CString::new(PROMPT).map_err(|e| Status::internal(e.to_string()))?;
+    let prompt = CString::new(prompt).map_err(|e| Status::invalid_argument(e.to_string()))?;
     let mut right = AuthorizationItem {
         name: name.as_ptr(),
         valueLength: 0,

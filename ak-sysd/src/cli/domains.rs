@@ -34,7 +34,11 @@ pub async fn join(name: String, authentik_url: String) -> Result<()> {
         authentik_url,
         token: read_token()?,
     };
-    as_admin(|mut c| {
+    let prompt = format!(
+        "An administrator must approve joining this device to {}.",
+        req.name
+    );
+    as_admin(&prompt, |mut c| {
         let req = req.clone();
         async move { c.domain_enroll(req).await }
     })
@@ -47,7 +51,11 @@ pub async fn leave(name: String) -> Result<()> {
         name,
         ..Default::default()
     };
-    as_admin(|mut c| {
+    let prompt = format!(
+        "An administrator must approve removing this device from {}.",
+        req.name
+    );
+    as_admin(&prompt, |mut c| {
         let req = req.clone();
         async move { c.domain_unenroll(req).await }
     })

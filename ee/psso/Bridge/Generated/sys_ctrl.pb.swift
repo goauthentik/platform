@@ -130,6 +130,10 @@ nonisolated struct ElevateRequest: Sendable {
   /// Linux: empty, sysd asks polkit.
   var token: Data = Data()
 
+  /// Shown in the administrator dialog, in the first message only. Empty keeps
+  /// the default. On Windows the client shows the dialog, so it's not sent.
+  var prompt: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -355,7 +359,7 @@ nonisolated extension TroubleshootInspectResponse: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension ElevateRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".ElevateRequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}token\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}token\0\u{1}prompt\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -364,6 +368,7 @@ nonisolated extension ElevateRequest: SwiftProtobuf.Message, SwiftProtobuf._Mess
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBytesField(value: &self.token) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.prompt) }()
       default: break
       }
     }
@@ -373,11 +378,15 @@ nonisolated extension ElevateRequest: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.token.isEmpty {
       try visitor.visitSingularBytesField(value: self.token, fieldNumber: 1)
     }
+    if !self.prompt.isEmpty {
+      try visitor.visitSingularStringField(value: self.prompt, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: ElevateRequest, rhs: ElevateRequest) -> Bool {
     if lhs.token != rhs.token {return false}
+    if lhs.prompt != rhs.prompt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -478,11 +478,17 @@ impl serde::Serialize for ElevateRequest {
         if !self.token.is_empty() {
             len += 1;
         }
+        if !self.prompt.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("sys_ctrl.ElevateRequest", len)?;
         if !self.token.is_empty() {
             #[allow(clippy::needless_borrow)]
             #[allow(clippy::needless_borrows_for_generic_args)]
             struct_ser.serialize_field("token", pbjson::private::base64::encode(&self.token).as_str())?;
+        }
+        if !self.prompt.is_empty() {
+            struct_ser.serialize_field("prompt", &self.prompt)?;
         }
         struct_ser.end()
     }
@@ -495,11 +501,13 @@ impl<'de> serde::Deserialize<'de> for ElevateRequest {
     {
         const FIELDS: &[&str] = &[
             "token",
+            "prompt",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Token,
+            Prompt,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -522,6 +530,7 @@ impl<'de> serde::Deserialize<'de> for ElevateRequest {
                     {
                         match value {
                             "token" => Ok(GeneratedField::Token),
+                            "prompt" => Ok(GeneratedField::Prompt),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -542,6 +551,7 @@ impl<'de> serde::Deserialize<'de> for ElevateRequest {
                     V: serde::de::MapAccess<'de>,
             {
                 let mut token__ = None;
+                let mut prompt__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Token => {
@@ -552,10 +562,17 @@ impl<'de> serde::Deserialize<'de> for ElevateRequest {
                                 Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
                             ;
                         }
+                        GeneratedField::Prompt => {
+                            if prompt__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("prompt"));
+                            }
+                            prompt__ = Some(map_.next_value()?);
+                        }
                     }
                 }
                 Ok(ElevateRequest {
                     token: token__.unwrap_or_default(),
+                    prompt: prompt__.unwrap_or_default(),
                 })
             }
         }

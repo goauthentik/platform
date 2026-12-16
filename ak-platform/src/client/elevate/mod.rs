@@ -32,18 +32,19 @@ pub mod win;
 /// The macOS authorization right, and polkit action, that elevation requires.
 pub const RIGHT: &str = "io.goauthentik.sysd.manage-domains";
 
-/// Elevates the connection `ctrl` runs on; see the module docs. Fails when the dialog
-/// was cancelled or the account isn't an administrator.
-pub async fn elevate(ctrl: &SystemCtrlClient<Channel>) -> Result<()> {
+/// Elevates the connection `ctrl` runs on; see the module docs. `prompt` is shown in
+/// the dialog, so say what the administrator approves; empty keeps the default. Fails
+/// when the dialog was cancelled or the account isn't an administrator.
+pub async fn elevate(ctrl: &SystemCtrlClient<Channel>, prompt: &str) -> Result<()> {
     #[cfg(target_os = "macos")]
-    return macos::elevate(ctrl.clone()).await;
+    return macos::elevate(ctrl.clone(), prompt.to_owned()).await;
     #[cfg(windows)]
-    return win::elevate(ctrl.clone()).await;
+    return win::elevate(ctrl.clone(), prompt.to_owned()).await;
     #[cfg(not(any(target_os = "macos", windows)))]
     {
         #[cfg(target_os = "linux")]
         let _agent = linux::TtyAgent::start();
-        let mut exchange = Exchange::start(ctrl.clone(), Vec::new()).await?;
+        let mut exchange = Exchange::start(ctrl.clone(), Vec::new(), prompt.to_owned()).await?;
         exchange.finish().await
     }
 }
@@ -51,8 +52,8 @@ pub async fn elevate(ctrl: &SystemCtrlClient<Channel>) -> Result<()> {
 /// Runs `call`, which needs an administrator, on a new ctrl connection.
 ///
 /// Run as one (e.g. with sudo), it goes through as before; otherwise the connection is
-/// elevated, which has the OS ask for an administrator, and `call` is retried on it.
-pub async fn as_admin<T, F, Fut>(call: F) -> Result<T>
+/// elevated with `prompt`, see [`elevate`], and `call` is retried on it.
+pub async fn as_admin<T, F, Fut>(prompt: &str, call: F) -> Result<T>
 where
     F: Fn(SystemCtrlClient<Channel>) -> Fut,
     Fut: Future<Output = Result<Response<T>, Status>>,
@@ -62,7 +63,7 @@ where
         Err(s) if s.code() == Code::PermissionDenied => {}
         res => return Ok(res?.into_inner()),
     }
-    elevate(&ctrl).await?;
+    elevate(&ctrl, prompt).await?;
     Ok(call(ctrl).await?.into_inner())
 }
 
@@ -73,10 +74,14 @@ struct Exchange {
 }
 
 impl Exchange {
-    async fn start(mut ctrl: SystemCtrlClient<Channel>, token: Vec<u8>) -> Result<Self> {
+    async fn start(
+        mut ctrl: SystemCtrlClient<Channel>,
+        token: Vec<u8>,
+        prompt: String,
+    ) -> Result<Self> {
         let (tx, rx) = mpsc::channel(1);
         // Queued before the call, which only returns once sysd answers.
-        tx.send(ElevateRequest { token }).await?;
+        tx.send(ElevateRequest { token, prompt }).await?;
         let rx = ctrl.elevate(ReceiverStream::new(rx)).await?.into_inner();
         Ok(Self { tx, rx })
     }
@@ -90,7 +95,13 @@ impl Exchange {
 
     #[cfg_attr(not(windows), expect(dead_code, reason = "only Windows takes turns"))]
     async fn send(&self, token: Vec<u8>) -> Result<()> {
-        Ok(self.tx.send(ElevateRequest { token }).await?)
+        Ok(self
+            .tx
+            .send(ElevateRequest {
+                token,
+                ..Default::default()
+            })
+            .await?)
     }
 
     /// Waits for sysd's verdict, for mechanisms that take a single turn.

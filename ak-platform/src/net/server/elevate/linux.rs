@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use tonic::{Status, Streaming};
+use tonic::Status;
 use zbus::zvariant::OwnedValue;
 
 use crate::{
@@ -43,9 +43,8 @@ const ALLOW_USER_INTERACTION: u32 = 1;
 /// fails closed: no polkit, no elevation.
 pub(super) async fn authenticate(
     creds: &ProcCredentials,
-    mut inbound: Streaming<ElevateRequest>,
+    first: ElevateRequest,
 ) -> Result<Vec<u8>, Status> {
-    super::next(&mut inbound).await?;
     let unknown = || Status::permission_denied("can't identify the calling process");
     let pid = u32::try_from(creds.pid()).map_err(|_| unknown())?;
     let uid = creds
@@ -69,7 +68,7 @@ pub(super) async fn authenticate(
         .check_authorization(
             ("unix-process".to_owned(), subject),
             RIGHT,
-            HashMap::new(),
+            details(first.prompt),
             ALLOW_USER_INTERACTION,
             "",
         )
@@ -79,6 +78,14 @@ pub(super) async fn authenticate(
         return Err(Status::permission_denied("polkit denied elevation"));
     }
     Ok(Vec::new())
+}
+
+/// Replaces the action's message in the dialog; polkit only takes this from root.
+fn details(prompt: String) -> HashMap<String, String> {
+    if prompt.is_empty() {
+        return HashMap::new();
+    }
+    HashMap::from([("polkit.message".to_owned(), prompt)])
 }
 
 /// Start time of `pid` in clock ticks since boot, field 22 of `/proc/<pid>/stat`.

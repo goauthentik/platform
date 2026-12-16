@@ -50,6 +50,9 @@ message ElevateRequest {
   // Windows: the client's next Negotiate (SSPI) token.
   // Linux: empty, sysd asks polkit.
   bytes token = 1;
+  // Shown in the administrator dialog, in the first message only. Empty keeps
+  // the default. On Windows the client shows the dialog, so it's not sent.
+  string prompt = 2;
 }
 
 message ElevateResponse {

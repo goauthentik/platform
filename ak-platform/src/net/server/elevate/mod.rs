@@ -37,19 +37,38 @@ pub fn require_admin<T>(request: &Request<T>) -> Result<(), Status> {
 /// send back with `done`.
 pub async fn authenticate(
     creds: &ProcCredentials,
-    inbound: Streaming<ElevateRequest>,
+    mut inbound: Streaming<ElevateRequest>,
     outbound: &Outbound,
 ) -> Result<Vec<u8>, Status> {
+    let first = next(&mut inbound).await?;
+    check_prompt(&first.prompt)?;
     #[cfg(not(windows))]
-    let _ = outbound;
+    let _ = (outbound, inbound);
     #[cfg(not(target_os = "linux"))]
     let _ = creds;
     #[cfg(target_os = "linux")]
-    return linux::authenticate(creds, inbound).await;
+    return linux::authenticate(creds, first).await;
     #[cfg(target_os = "macos")]
-    return macos::authenticate(inbound).await;
+    return macos::authenticate(first).await;
     #[cfg(windows)]
-    return windows::authenticate(inbound, outbound).await;
+    return windows::authenticate(first, inbound, outbound).await;
+}
+
+/// Longest prompt we pass on, in characters.
+const MAX_PROMPT: usize = 512;
+
+/// The client picks the text an administrator approves, so keep it to a few plain
+/// lines.
+fn check_prompt(prompt: &str) -> Result<(), Status> {
+    if prompt.chars().count() > MAX_PROMPT {
+        return Err(Status::invalid_argument("prompt is too long"));
+    }
+    if prompt.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(Status::invalid_argument(
+            "prompt contains control characters",
+        ));
+    }
+    Ok(())
 }
 
 /// The client's next message.
@@ -58,4 +77,18 @@ async fn next(inbound: &mut Streaming<ElevateRequest>) -> Result<ElevateRequest,
         .message()
         .await?
         .ok_or_else(|| Status::cancelled("client ended elevation"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prompt_is_checked() {
+        assert!(check_prompt("").is_ok());
+        assert!(check_prompt("Approve joining \"corp\".\nSecond line").is_ok());
+        assert!(check_prompt("tab\there").is_err());
+        assert!(check_prompt("nul\0").is_err());
+        assert!(check_prompt(&"x".repeat(MAX_PROMPT + 1)).is_err());
+    }
 }

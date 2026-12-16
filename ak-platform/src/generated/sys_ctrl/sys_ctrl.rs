@@ -49,6 +49,10 @@ pub struct ElevateRequest {
     /// Linux: empty, sysd asks polkit.
     #[prost(bytes="vec", tag="1")]
     pub token: ::prost::alloc::vec::Vec<u8>,
+    /// Shown in the administrator dialog, in the first message only. Empty keeps
+    /// the default. On Windows the client shows the dialog, so it's not sent.
+    #[prost(string, tag="2")]
+    pub prompt: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ElevateResponse {

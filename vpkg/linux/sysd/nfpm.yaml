@@ -49,7 +49,7 @@ contents:
 overrides:
   deb:
     depends:
-      # polkit authorizes elevating ctrl connections (policykit-1 before Debian 12 / Ubuntu 23.04)
+      # polkit authorizes elevating ctrl connections (policykit-1 on Debian 11)
       - "polkitd | policykit-1"
     scripts:
       postinstall: ./sysd/_deb/postinst.sh

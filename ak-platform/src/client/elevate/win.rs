@@ -20,20 +20,21 @@ use windows::{
             Credentials::{CREDUI_INFOW, SecHandle},
         },
     },
-    core::{PCWSTR, w},
+    core::{HSTRING, PCWSTR, w},
 };
 
 use super::Exchange;
 use crate::generated::sys_ctrl::system_ctrl_client::SystemCtrlClient;
 
 /// The dialog and SSPI calls block, and the context stays on one thread.
-pub(super) async fn elevate(ctrl: SystemCtrlClient<Channel>) -> Result<()> {
+pub(super) async fn elevate(ctrl: SystemCtrlClient<Channel>, prompt: String) -> Result<()> {
     let rt = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
-        let mut client = Client::prompt()?;
+        let mut client = Client::prompt(&prompt)?;
         let (token, mut more) = client.step(None)?;
         rt.block_on(async {
-            let mut exchange = Exchange::start(ctrl, token).await?;
+            // We showed the prompt, sysd doesn't.
+            let mut exchange = Exchange::start(ctrl, token, String::new()).await?;
             loop {
                 let res = exchange.next().await?;
                 if res.done {
@@ -51,25 +52,33 @@ pub(super) async fn elevate(ctrl: SystemCtrlClient<Channel>) -> Result<()> {
     .await?
 }
 
+const DEFAULT_PROMPT: &str =
+    "Enter the credentials of an administrator to change the domains this device is joined to.";
+
 struct Client {
     cred: SecHandle,
     ctx: Option<SecHandle>,
 }
 
 impl Client {
-    /// Shows the credential dialog and acquires a Negotiate handle for the account.
-    fn prompt() -> Result<Self> {
-        let info =
-            CREDUI_INFOW {
-                cbSize: u32::try_from(size_of::<CREDUI_INFOW>())?,
-                hwndParent: HWND::default(),
-                pszMessageText: w!("Enter the credentials of an administrator to change the \
-                                    domains this device is joined to."),
-                pszCaptionText: w!("authentik"),
-                hbmBanner: HBITMAP::default(),
-            };
+    /// Shows the credential dialog with `message` (empty for the default) and acquires
+    /// a Negotiate handle for the account.
+    fn prompt(message: &str) -> Result<Self> {
+        let message = HSTRING::from(if message.is_empty() {
+            DEFAULT_PROMPT
+        } else {
+            message
+        });
+        let info = CREDUI_INFOW {
+            cbSize: u32::try_from(size_of::<CREDUI_INFOW>())?,
+            hwndParent: HWND::default(),
+            pszMessageText: PCWSTR(message.as_ptr()),
+            pszCaptionText: w!("authentik"),
+            hbmBanner: HBITMAP::default(),
+        };
         let mut identity: *mut core::ffi::c_void = ptr::null_mut();
-        // SAFETY: `info` and `identity` are live locals; the strings are static.
+        // SAFETY: `info`, `message` and `identity` are live locals; the other strings
+        // are static.
         let err = unsafe {
             SspiPromptForCredentialsW(
                 w!("authentik"),

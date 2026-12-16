@@ -23,6 +23,9 @@ async fn test_packaging_deb() {
         ("docker.io/library/debian", "13"),
     ] {
         let container = pkg_container(image, tag, &bin_dir).await;
+        must_exec(&container, "apt-get update", &[])
+            .await
+            .unwrap_or_else(|e| panic!("apt-get update on {}/{}: {}", image, tag, e));
 
         for pkg in &[
             "/tmp/ak-bin/cli/*.deb",
@@ -31,9 +34,14 @@ async fn test_packaging_deb() {
             "/tmp/ak-bin/pam/*.deb",
             "/tmp/ak-bin/nss/*.deb",
         ] {
-            must_exec(&container, &format!("dpkg -i {}", pkg), &[])
-                .await
-                .unwrap_or_else(|e| panic!("dpkg install {} on {}/{}: {}", pkg, image, tag, e));
+            // apt, unlike dpkg, installs the dependencies too.
+            must_exec(
+                &container,
+                &format!("DEBIAN_FRONTEND=noninteractive apt-get install -y {}", pkg),
+                &[],
+            )
+            .await
+            .unwrap_or_else(|e| panic!("apt install {} on {}/{}: {}", pkg, image, tag, e));
         }
     }
 }
