@@ -1,3 +1,15 @@
+# Each test runs in its own process, so in-process globals and env vars can't
+# collide. Only tests sharing state outside the process are serialized.
+[test-groups]
+serial = { max-threads = 1 }
+
+[[profile.default.overrides]]
+# ak-platform-e2e: one authentik instance and fixed host ports for all tests.
+# ak-ee-wcp-e2e: registers the credential provider in HKLM, serves on sysd's
+# fixed named pipe and looks for any `ak_browser.exe` window.
+filter = "package(ak-platform-e2e) | package(ak-ee-wcp-e2e)"
+test-group = "serial"
+
 # Used in CI when no enterprise license could be retrieved (e.g. external PRs).
 # Tests requiring a license live in an `enterprise` module.
 [profile.no-enterprise]

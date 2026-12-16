@@ -97,8 +97,7 @@ define cargo_test
 			--ignore-filename-regex generated \
 			nextest -p $(1) \
 				--no-tests pass \
-				--no-fail-fast \
-				--test-threads 1
+				--no-fail-fast
 	RUSTFLAGS="$(RUST_BUILD_FLAGS)" \
 		cargo llvm-cov report \
 			--codecov \
