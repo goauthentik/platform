@@ -1,3 +1,4 @@
+//! Elevation through Negotiate (SSPI).
 #![expect(unsafe_code, reason = "SSPI and token FFI")]
 
 use std::ptr;

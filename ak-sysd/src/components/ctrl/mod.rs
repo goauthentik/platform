@@ -203,7 +203,11 @@ impl SystemCtrl for CtrlComponent {
                     Ok(ElevateResponse { token, done: true })
                 }
                 Err(status) => {
-                    tracing::info!(pid = creds.pid(), "elevation refused: {}", status.message());
+                    tracing::info!(
+                        pid = creds.pid(),
+                        reason = status.message(),
+                        "elevation refused"
+                    );
                     Err(status)
                 }
             };

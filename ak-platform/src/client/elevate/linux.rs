@@ -1,3 +1,5 @@
+//! A text polkit agent, so polkit can ask for the password in a terminal.
+
 use std::{
     io::{IsTerminal as _, Read as _},
     os::fd::AsRawFd as _,

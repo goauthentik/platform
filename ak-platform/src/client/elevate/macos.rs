@@ -1,3 +1,5 @@
+//! Hands sysd an authorization to authorize the right on.
+
 use eyre::Result;
 use security_framework::authorization::Authorization;
 use tonic::transport::Channel;

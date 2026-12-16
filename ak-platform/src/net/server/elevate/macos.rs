@@ -1,3 +1,4 @@
+//! Elevation through Authorization Services.
 #![expect(unsafe_code, reason = "Authorization Services FFI")]
 
 use std::{ffi::CString, ptr};

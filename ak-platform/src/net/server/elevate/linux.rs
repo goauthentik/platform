@@ -1,3 +1,5 @@
+//! Elevation through polkit.
+
 use std::collections::HashMap;
 
 use tonic::{Status, Streaming};
