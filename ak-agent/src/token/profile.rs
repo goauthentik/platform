@@ -5,6 +5,7 @@ use std::{
 
 use ak_meta::user_agent;
 use ak_platform::{
+    events::EventBus,
     http::{ReqwestResponseError as _, client_builder},
     shared::AuthentikClaims,
     storage::cfgmgr::ConfigManager,
@@ -34,6 +35,13 @@ impl std::fmt::Display for ReauthRequired {
 
 #[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl std::error::Error for ReauthRequired {}
+
+/// Dispatched once when a profile's refresh token is rejected, so the user can be asked to sign
+/// in again (see [`REAUTH_URL`]).
+#[derive(Clone, Debug)]
+pub struct ProfileReauthRequired {
+    pub profile: String,
+}
 
 /// Outcome of the most recent failed renewal.
 #[derive(Clone, Debug)]
@@ -90,12 +98,14 @@ pub struct ProfileTokenManager {
     jwks: Option<Arc<Jwks>>,
     cancel: Arc<Notify>,
     failed: Arc<RwLock<Option<RenewFailure>>>,
+    bus: EventBus,
 }
 
 impl ProfileTokenManager {
     pub async fn new_verified<N: Into<String>>(
         profile_name: N,
         cfg: Arc<ConfigManager<ConfigV1>>,
+        bus: EventBus,
     ) -> Result<Self> {
         let profile_name = profile_name.into();
         let jwks_url = {
@@ -127,8 +137,9 @@ impl ProfileTokenManager {
         let cfg_bg = Arc::clone(&cfg);
         let name_bg = profile_name.clone();
         let failed_bg = Arc::clone(&failed);
+        let bus_bg = bus.clone();
         tokio::spawn(async move {
-            Self::start_renewing(name_bg, cfg_bg, cancel_bg, failed_bg).await;
+            Self::start_renewing(name_bg, cfg_bg, cancel_bg, failed_bg, bus_bg).await;
         });
 
         Ok(Self {
@@ -137,16 +148,22 @@ impl ProfileTokenManager {
             jwks: Some(jwks),
             cancel,
             failed,
+            bus,
         })
     }
 
-    pub fn new<N: Into<String>>(profile_name: N, cfg: Arc<ConfigManager<ConfigV1>>) -> Self {
+    pub fn new<N: Into<String>>(
+        profile_name: N,
+        cfg: Arc<ConfigManager<ConfigV1>>,
+        bus: EventBus,
+    ) -> Self {
         Self {
             profile_name: profile_name.into(),
             cfg,
             jwks: None,
             cancel: Arc::new(Notify::new()),
             failed: Arc::new(RwLock::new(None)),
+            bus,
         }
     }
 
@@ -247,6 +264,7 @@ impl ProfileTokenManager {
         cfg: Arc<ConfigManager<ConfigV1>>,
         cancel: Arc<Notify>,
         failed: Arc<RwLock<Option<RenewFailure>>>,
+        bus: EventBus,
     ) {
         loop {
             let sleep_dur = {
@@ -290,6 +308,7 @@ impl ProfileTokenManager {
                         jwks: None,
                         cancel: Arc::clone(&cancel),
                         failed: Arc::clone(&failed),
+                        bus: bus.clone(),
                     };
                     if let Err(e) = ptm.renew().await {
                         tracing::warn!(profile = profile_name, "failed to renew token: {e:?}");
@@ -312,11 +331,18 @@ impl ProfileTokenManager {
             eyre::bail!(f.error);
         }
         let result = self.try_renew().await;
-        *self.failed.write().await = result.as_ref().err().map(|e| RenewFailure {
+        let failure = result.as_ref().err().map(|e| RenewFailure {
             error: e.to_string(),
             reauth: e.downcast_ref::<ReauthRequired>().is_some(),
             refresh_token,
         });
+        // The early return above keeps this to once per refresh token.
+        if failure.as_ref().is_some_and(|f| f.reauth) {
+            self.bus.dispatch(ProfileReauthRequired {
+                profile: self.profile_name.clone(),
+            });
+        }
+        *self.failed.write().await = failure;
         result
     }
 
@@ -475,7 +501,7 @@ mod tests {
             ),
         );
 
-        let ptm = ProfileTokenManager::new("p1", cfg);
+        let ptm = ProfileTokenManager::new("p1", cfg, EventBus::new());
 
         assert!(ptm.failure().await.is_none());
         assert!(ptm.renew().await.is_err());
@@ -504,14 +530,23 @@ mod tests {
             .await
             .profiles
             .insert("p1".to_string(), profile("refresh"));
-        let ptm = ProfileTokenManager::new("p1", Arc::clone(&cfg));
+        let bus = EventBus::new();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        bus.on(move |e: ProfileReauthRequired| {
+            let _ = tx.send(e.profile);
+            async {}
+        });
+        let ptm = ProfileTokenManager::new("p1", Arc::clone(&cfg), bus);
 
         assert!(ptm.renew().await.is_err());
         assert!(ptm.failure().await.unwrap().reauth);
+        assert_eq!(rx.recv().await.unwrap(), "p1");
         // The mock server only answers once: a second request would fail
         // without reauth, so this proves the dead token isn't resent.
         assert!(ptm.renew().await.is_err());
         assert!(ptm.failure().await.unwrap().reauth);
+        tokio::task::yield_now().await;
+        assert!(rx.try_recv().is_err(), "reauth is only announced once");
 
         // Signing in again replaces the refresh token and clears the state.
         cfg.write()

@@ -51,7 +51,13 @@ impl GlobalTokenManager {
             let config = self.cfg.read().await;
             let mut managers = self.managers.write().await;
             for name in config.profiles.keys() {
-                match ProfileTokenManager::new_verified(name.clone(), Arc::clone(&self.cfg)).await {
+                match ProfileTokenManager::new_verified(
+                    name.clone(),
+                    Arc::clone(&self.cfg),
+                    self.bus.clone(),
+                )
+                .await
+                {
                     Ok(m) => {
                         managers.insert(name.clone(), Arc::new(m));
                         self.failed.write().await.remove(name);
@@ -101,7 +107,9 @@ impl GlobalTokenManager {
 
             for name in current.difference(&known) {
                 tracing::debug!(profile = name, "adding profile");
-                match ProfileTokenManager::new_verified(name.clone(), Arc::clone(&cfg)).await {
+                match ProfileTokenManager::new_verified(name.clone(), Arc::clone(&cfg), bus.clone())
+                    .await
+                {
                     Ok(m) => {
                         managers.write().await.insert(name.clone(), Arc::new(m));
                         failed.write().await.remove(name);
