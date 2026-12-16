@@ -4,7 +4,6 @@
 use std::ptr;
 
 use eyre::{Result, bail};
-use tonic::transport::Channel;
 use windows::{
     Win32::{
         Foundation::{ERROR_CANCELLED, HWND, SEC_E_OK, SEC_I_CONTINUE_NEEDED},
@@ -23,39 +22,12 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-use super::Exchange;
-use crate::generated::sys_ctrl::system_ctrl_client::SystemCtrlClient;
-
-/// The dialog and SSPI calls block, and the context stays on one thread.
-pub(super) async fn elevate(ctrl: SystemCtrlClient<Channel>, prompt: String) -> Result<()> {
-    let rt = tokio::runtime::Handle::current();
-    tokio::task::spawn_blocking(move || {
-        let mut client = Client::prompt(&prompt)?;
-        let (token, mut more) = client.step(None)?;
-        rt.block_on(async {
-            // We showed the prompt, sysd doesn't.
-            let mut exchange = Exchange::start(ctrl, token, String::new()).await?;
-            loop {
-                let res = exchange.next().await?;
-                if res.done {
-                    return Ok(());
-                }
-                if !more {
-                    bail!("sysd asked for another round after authentication finished");
-                }
-                let (token, next) = client.step(Some(&res.token))?;
-                more = next;
-                exchange.send(token).await?;
-            }
-        })
-    })
-    .await?
-}
+use super::Mechanism;
 
 const DEFAULT_PROMPT: &str =
     "Enter the credentials of an administrator to change the domains this device is joined to.";
 
-struct Client {
+pub(super) struct Client {
     cred: SecHandle,
     ctx: Option<SecHandle>,
 }
@@ -63,7 +35,7 @@ struct Client {
 impl Client {
     /// Shows the credential dialog with `message` (empty for the default) and acquires
     /// a Negotiate handle for the account.
-    fn prompt(message: &str) -> Result<Self> {
+    pub(super) fn prompt(message: &str) -> Result<Self> {
         let message = HSTRING::from(if message.is_empty() {
             DEFAULT_PROMPT
         } else {
@@ -120,8 +92,9 @@ impl Client {
         acquired?;
         Ok(Self { cred, ctx: None })
     }
+}
 
-    /// Our next token, and whether sysd still has to answer it before we're done.
+impl Mechanism for Client {
     fn step(&mut self, input: Option<&[u8]>) -> Result<(Vec<u8>, bool)> {
         let mut in_buf = SecBuffer {
             cbBuffer: u32::try_from(input.map_or(0, <[u8]>::len))?,

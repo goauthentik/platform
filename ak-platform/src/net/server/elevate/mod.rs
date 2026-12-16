@@ -5,6 +5,7 @@
 //! and leave domains without running anything as an administrator.
 
 use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Status, Streaming};
 
 use crate::{
@@ -21,6 +22,9 @@ mod windows;
 
 pub type Outbound = mpsc::Sender<Result<ElevateResponse, Status>>;
 
+/// What `SystemCtrl.Elevate` answers with.
+pub type ElevateStream = ReceiverStream<Result<ElevateResponse, Status>>;
+
 /// For calls that change the machine: the peer is an administrator, or elevated the
 /// connection.
 pub fn require_admin<T>(request: &Request<T>) -> Result<(), Status> {
@@ -33,25 +37,72 @@ pub fn require_admin<T>(request: &Request<T>) -> Result<(), Status> {
     ))
 }
 
-/// Runs the platform's check for `creds`' peer. On success returns the last token to
-/// send back with `done`.
+/// Serves `SystemCtrl.Elevate` with `check`, [`authenticate`] for the platform's.
+///
+/// On success the connection is elevated before the client is told, so its next call
+/// already is.
+pub fn serve<F, Fut>(
+    request: Request<Streaming<ElevateRequest>>,
+    check: F,
+) -> Result<ElevateStream, Status>
+where
+    F: FnOnce(ProcCredentials, ElevateRequest, Streaming<ElevateRequest>, Outbound) -> Fut
+        + Send
+        + 'static,
+    Fut: Future<Output = Result<Vec<u8>, Status>> + Send,
+{
+    let creds = request
+        .extensions()
+        .get::<ProcCredentials>()
+        .cloned()
+        .ok_or_else(|| Status::permission_denied("can't identify the calling process"))?;
+    let mut inbound = request.into_inner();
+    let (tx, rx) = mpsc::channel(1);
+    tokio::spawn(async move {
+        let res = async {
+            let first = next(&mut inbound).await?;
+            check_prompt(&first.prompt)?;
+            check(creds.clone(), first, inbound, tx.clone()).await
+        }
+        .await;
+        let res = match res {
+            Ok(token) => {
+                creds.mark_elevated();
+                tracing::info!(pid = creds.pid(), "elevated ctrl connection");
+                Ok(ElevateResponse { token, done: true })
+            }
+            Err(status) => {
+                tracing::info!(
+                    pid = creds.pid(),
+                    reason = status.message(),
+                    "elevation refused"
+                );
+                Err(status)
+            }
+        };
+        let _ = tx.send(res).await;
+    });
+    Ok(ReceiverStream::new(rx))
+}
+
+/// The platform's check for `creds`' peer, for [`serve`]. On success returns the last
+/// token to send back with `done`.
 pub async fn authenticate(
-    creds: &ProcCredentials,
-    mut inbound: Streaming<ElevateRequest>,
-    outbound: &Outbound,
+    creds: ProcCredentials,
+    first: ElevateRequest,
+    inbound: Streaming<ElevateRequest>,
+    outbound: Outbound,
 ) -> Result<Vec<u8>, Status> {
-    let first = next(&mut inbound).await?;
-    check_prompt(&first.prompt)?;
     #[cfg(not(windows))]
     let _ = (outbound, inbound);
     #[cfg(not(target_os = "linux"))]
     let _ = creds;
     #[cfg(target_os = "linux")]
-    return linux::authenticate(creds, first).await;
+    return linux::authenticate(&creds, first).await;
     #[cfg(target_os = "macos")]
     return macos::authenticate(first).await;
     #[cfg(windows)]
-    return windows::authenticate(first, inbound, outbound).await;
+    return windows::authenticate(first, inbound, &outbound).await;
 }
 
 /// Longest prompt we pass on, in characters.

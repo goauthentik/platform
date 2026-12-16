@@ -3,18 +3,13 @@ use std::sync::Arc;
 use ak_platform::{
     generated::sys_ctrl::{
         Domain, DomainEnrollRequest, DomainEnrollResponse, DomainListResponse, ElevateRequest,
-        ElevateResponse, TroubleshootInspectResponse,
+        TroubleshootInspectResponse,
         system_ctrl_server::{SystemCtrl, SystemCtrlServer},
     },
-    net::server::{
-        creds::ProcCredentials,
-        elevate::{authenticate, require_admin},
-    },
+    net::server::elevate::{self, require_admin},
     paths::SysdSocketID,
 };
 use eyre::Result;
-use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status, Streaming};
 
 use crate::{
@@ -80,7 +75,7 @@ impl Component for CtrlComponent {
 
 #[tonic::async_trait]
 impl SystemCtrl for CtrlComponent {
-    type ElevateStream = ReceiverStream<Result<ElevateResponse, Status>>;
+    type ElevateStream = elevate::ElevateStream;
 
     async fn domain_list(
         &self,
@@ -187,33 +182,10 @@ impl SystemCtrl for CtrlComponent {
         &self,
         request: Request<Streaming<ElevateRequest>>,
     ) -> Result<Response<Self::ElevateStream>, Status> {
-        let creds = request
-            .extensions()
-            .get::<ProcCredentials>()
-            .cloned()
-            .ok_or_else(|| Status::permission_denied("can't identify the calling process"))?;
-        let inbound = request.into_inner();
-        let (tx, rx) = mpsc::channel(1);
-        tokio::spawn(async move {
-            let res = match authenticate(&creds, inbound, &tx).await {
-                Ok(token) => {
-                    // Before answering, so the client's next call is already elevated.
-                    creds.mark_elevated();
-                    tracing::info!(pid = creds.pid(), "elevated ctrl connection");
-                    Ok(ElevateResponse { token, done: true })
-                }
-                Err(status) => {
-                    tracing::info!(
-                        pid = creds.pid(),
-                        reason = status.message(),
-                        "elevation refused"
-                    );
-                    Err(status)
-                }
-            };
-            let _ = tx.send(res).await;
-        });
-        Ok(Response::new(ReceiverStream::new(rx)))
+        Ok(Response::new(elevate::serve(
+            request,
+            elevate::authenticate,
+        )?))
     }
 }
 

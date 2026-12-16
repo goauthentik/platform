@@ -6,15 +6,43 @@ use std::{
     process::{Child, Command},
 };
 
+use eyre::Result;
+
+use super::Mechanism;
+
+/// sysd asks polkit, so there's nothing to hand it. A text agent, if one started, lives
+/// until sysd answered.
+pub(super) struct Client {
+    _agent: Option<TtyAgent>,
+}
+
+impl Client {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "shaped like the other platforms' clients"
+    )]
+    pub(super) fn start() -> Result<Self> {
+        Ok(Self {
+            _agent: TtyAgent::start(),
+        })
+    }
+}
+
+impl Mechanism for Client {
+    fn step(&mut self, _input: Option<&[u8]>) -> Result<(Vec<u8>, bool)> {
+        Ok((Vec::new(), false))
+    }
+}
+
 /// A text polkit agent for this process, started like `systemctl` does, so polkit
 /// can ask for the password in the terminal over SSH or on a console. With
 /// `--fallback` it stays out of the way of a graphical agent serving the session.
-pub(super) struct TtyAgent(Child);
+struct TtyAgent(Child);
 
 impl TtyAgent {
     /// `None` without a terminal or without `pkttyagent`; polkit then uses
     /// whatever agent the session has, if any.
-    pub(super) fn start() -> Option<Self> {
+    fn start() -> Option<Self> {
         if !std::io::stdin().is_terminal() {
             return None;
         }

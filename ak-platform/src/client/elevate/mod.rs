@@ -32,21 +32,67 @@ pub mod win;
 /// The macOS authorization right, and polkit action, that elevation requires.
 pub const RIGHT: &str = "io.goauthentik.sysd.manage-domains";
 
-/// Elevates the connection `ctrl` runs on; see the module docs. `prompt` is shown in
-/// the dialog, so say what the administrator approves; empty keeps the default. Fails
-/// when the dialog was cancelled or the account isn't an administrator.
+/// Elevates the connection `ctrl` runs on; see the module docs.
+///
+/// `prompt` is shown in the dialog, so say what the administrator approves; empty
+/// keeps the default. Fails when the dialog was cancelled or the account isn't an
+/// administrator.
 pub async fn elevate(ctrl: &SystemCtrlClient<Channel>, prompt: &str) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    return elevate_with(ctrl, prompt.to_owned(), linux::Client::start).await;
     #[cfg(target_os = "macos")]
-    return macos::elevate(ctrl.clone(), prompt.to_owned()).await;
+    return elevate_with(ctrl, prompt.to_owned(), macos::Client::new).await;
     #[cfg(windows)]
-    return win::elevate(ctrl.clone(), prompt.to_owned()).await;
-    #[cfg(not(any(target_os = "macos", windows)))]
     {
-        #[cfg(target_os = "linux")]
-        let _agent = linux::TtyAgent::start();
-        let mut exchange = Exchange::start(ctrl.clone(), Vec::new(), prompt.to_owned()).await?;
-        exchange.finish().await
+        // We show the dialog, so sysd gets no prompt.
+        let prompt = prompt.to_owned();
+        return elevate_with(ctrl, String::new(), move || win::Client::prompt(&prompt)).await;
     }
+}
+
+/// The client's half of the handshake on one platform.
+pub trait Mechanism {
+    /// Our next token for sysd, given its last one (`None` to begin), and whether sysd
+    /// still has to answer it.
+    fn step(&mut self, input: Option<&[u8]>) -> Result<(Vec<u8>, bool)>;
+}
+
+/// Elevates the connection `ctrl` runs on with the [`Mechanism`] `start` returns,
+/// sending sysd `prompt`.
+///
+/// The dialogs block, and the macOS and Windows handles stay on one thread, so it all
+/// runs on a blocking thread.
+pub async fn elevate_with<M, F>(
+    ctrl: &SystemCtrlClient<Channel>,
+    prompt: String,
+    start: F,
+) -> Result<()>
+where
+    M: Mechanism,
+    F: FnOnce() -> Result<M> + Send + 'static,
+{
+    let ctrl = ctrl.clone();
+    let rt = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        let mut mechanism = start()?;
+        let (token, mut more) = mechanism.step(None)?;
+        rt.block_on(async {
+            let mut exchange = Exchange::start(ctrl, token, prompt).await?;
+            loop {
+                let res = exchange.next().await?;
+                if res.done {
+                    return Ok(());
+                }
+                if !more {
+                    bail!("sysd asked for another round after authentication finished");
+                }
+                let (token, next) = mechanism.step(Some(&res.token))?;
+                more = next;
+                exchange.send(token).await?;
+            }
+        })
+    })
+    .await?
 }
 
 /// Runs `call`, which needs an administrator, on a new ctrl connection.
@@ -93,7 +139,6 @@ impl Exchange {
         }
     }
 
-    #[cfg_attr(not(windows), expect(dead_code, reason = "only Windows takes turns"))]
     async fn send(&self, token: Vec<u8>) -> Result<()> {
         Ok(self
             .tx
@@ -102,15 +147,5 @@ impl Exchange {
                 ..Default::default()
             })
             .await?)
-    }
-
-    /// Waits for sysd's verdict, for mechanisms that take a single turn.
-    #[cfg_attr(windows, expect(dead_code, reason = "Windows takes turns"))]
-    async fn finish(&mut self) -> Result<()> {
-        if self.next().await?.done {
-            Ok(())
-        } else {
-            bail!("sysd asked for another round")
-        }
     }
 }

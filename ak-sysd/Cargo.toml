@@ -42,7 +42,6 @@ ssh-key = { workspace = true, features = ["ed25519", "getrandom", "std"] }
 subtle = "2"
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["time", "signal"] }
-tokio-stream = { workspace = true }
 tokio-util = { workspace = true }
 tonic = { workspace = true }
 tonic-prost = { workspace = true }
@@ -72,6 +71,7 @@ tikv-jemallocator = { version = "0.8.0", features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = { workspace = true }
+tokio-stream = { workspace = true }
 zbus = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
