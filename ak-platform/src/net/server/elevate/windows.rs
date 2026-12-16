@@ -2,7 +2,7 @@
 
 use std::ptr;
 
-use ak_platform::{
+use crate::{
     client::elevate::win::take_buffer,
     generated::sys_ctrl::{ElevateRequest, ElevateResponse},
 };

@@ -15,10 +15,16 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Streaming, transport::Channel};
 
-use crate::generated::sys_ctrl::{
-    ElevateRequest, ElevateResponse, system_ctrl_client::SystemCtrlClient,
+use tonic::{Code, Response, Status};
+
+use crate::{
+    client::sysd::Client,
+    generated::sys_ctrl::{ElevateRequest, ElevateResponse, system_ctrl_client::SystemCtrlClient},
+    paths::SysdSocketID,
 };
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 /// Shared with sysd's side of the handshake.
@@ -37,9 +43,29 @@ pub async fn elevate(ctrl: &SystemCtrlClient<Channel>) -> Result<()> {
     return win::elevate(ctrl.clone()).await;
     #[cfg(not(any(target_os = "macos", windows)))]
     {
+        #[cfg(target_os = "linux")]
+        let _agent = linux::TtyAgent::start();
         let mut exchange = Exchange::start(ctrl.clone(), Vec::new()).await?;
         exchange.finish().await
     }
+}
+
+/// Runs `call`, which needs an administrator, on a new ctrl connection.
+///
+/// Run as one (e.g. with sudo), it goes through as before; otherwise the connection is
+/// elevated, which has the OS ask for an administrator, and `call` is retried on it.
+pub async fn as_admin<T, F, Fut>(call: F) -> Result<T>
+where
+    F: Fn(SystemCtrlClient<Channel>) -> Fut,
+    Fut: Future<Output = Result<Response<T>, Status>>,
+{
+    let ctrl = Client::new(SysdSocketID::CTRL).await?.ctrl();
+    match call(ctrl.clone()).await {
+        Err(s) if s.code() == Code::PermissionDenied => {}
+        res => return Ok(res?.into_inner()),
+    }
+    elevate(&ctrl).await?;
+    Ok(call(ctrl).await?.into_inner())
 }
 
 /// One `Elevate` stream.

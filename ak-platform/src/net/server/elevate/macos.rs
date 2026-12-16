@@ -2,7 +2,7 @@
 
 use std::{ffi::CString, ptr};
 
-use ak_platform::{client::elevate::RIGHT, generated::sys_ctrl::ElevateRequest};
+use crate::{client::elevate::RIGHT, generated::sys_ctrl::ElevateRequest};
 use security_framework_sys::authorization::{
     AuthorizationCopyRights, AuthorizationCreateFromExternalForm, AuthorizationExternalForm,
     AuthorizationFree, AuthorizationItem, AuthorizationItemSet, AuthorizationRef,

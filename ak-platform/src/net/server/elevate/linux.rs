@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use ak_platform::{
+use crate::{
     client::elevate::RIGHT, generated::sys_ctrl::ElevateRequest,
     net::server::creds::ProcCredentials,
 };
@@ -20,7 +20,7 @@ mod polkit {
         default_path = "/org/freedesktop/PolicyKit1/Authority",
         gen_blocking = false
     )]
-    pub(super) trait PolkitAuthority {
+    pub trait PolkitAuthority {
         async fn check_authorization(
             &self,
             subject: (String, HashMap<String, OwnedValue>),

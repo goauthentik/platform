@@ -1,10 +1,10 @@
-//! sysd's side of `SystemCtrl.Elevate`, see `ak_platform::client::elevate`.
+//! The server side of `SystemCtrl.Elevate`, see [`crate::client::elevate`].
 //!
 //! An administrator authenticates in the OS's dialog, and the connection is then
 //! elevated for the calls that change the machine, so that the desktop app can join
 //! and leave domains without running anything as an administrator.
 
-use ak_platform::{
+use crate::{
     generated::sys_ctrl::{ElevateRequest, ElevateResponse},
     net::server::creds::ProcCredentials,
 };
@@ -18,11 +18,11 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
-pub(super) type Outbound = mpsc::Sender<Result<ElevateResponse, Status>>;
+pub type Outbound = mpsc::Sender<Result<ElevateResponse, Status>>;
 
 /// For calls that change the machine: the peer is an administrator, or elevated the
 /// connection.
-pub(super) fn require_admin<T>(request: &Request<T>) -> Result<(), Status> {
+pub fn require_admin<T>(request: &Request<T>) -> Result<(), Status> {
     let creds = request.extensions().get::<ProcCredentials>();
     if creds.is_some_and(|c| c.is_admin() || c.is_elevated()) {
         return Ok(());
@@ -34,7 +34,7 @@ pub(super) fn require_admin<T>(request: &Request<T>) -> Result<(), Status> {
 
 /// Runs the platform's check for `creds`' peer. On success returns the last token to
 /// send back with `done`.
-pub(super) async fn authenticate(
+pub async fn authenticate(
     creds: &ProcCredentials,
     inbound: Streaming<ElevateRequest>,
     outbound: &Outbound,

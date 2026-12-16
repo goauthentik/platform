@@ -1,6 +1,7 @@
 use std::io::IsTerminal as _;
 
 use ak_platform::{
+    client::elevate::as_admin,
     client::sysd::Client,
     generated::sys_ctrl::{Domain, DomainEnrollRequest},
     paths::SysdSocketID,
@@ -29,29 +30,29 @@ fn read_token() -> Result<String> {
 }
 
 pub async fn join(name: String, authentik_url: String) -> Result<()> {
-    let token = read_token()?;
-    let client = Client::new(SysdSocketID::CTRL).await?;
-    client
-        .ctrl()
-        .domain_enroll(DomainEnrollRequest {
-            name,
-            authentik_url,
-            token,
-        })
-        .await?;
+    let req = DomainEnrollRequest {
+        name,
+        authentik_url,
+        token: read_token()?,
+    };
+    as_admin(|mut c| {
+        let req = req.clone();
+        async move { c.domain_enroll(req).await }
+    })
+    .await?;
     Ok(())
 }
 
 pub async fn leave(name: String) -> Result<()> {
-    let client = Client::new(SysdSocketID::CTRL).await?;
-    client
-        .ctrl()
-        .domain_unenroll(Domain {
-            name,
-            ..Default::default()
-        })
-        .await?;
-    Ok(())
+    let req = Domain {
+        name,
+        ..Default::default()
+    };
+    as_admin(|mut c| {
+        let req = req.clone();
+        async move { c.domain_unenroll(req).await }
+    })
+    .await
 }
 
 pub async fn list() -> Result<()> {

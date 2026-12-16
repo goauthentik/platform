@@ -6,7 +6,10 @@ use ak_platform::{
         ElevateResponse, TroubleshootInspectResponse,
         system_ctrl_server::{SystemCtrl, SystemCtrlServer},
     },
-    net::server::creds::ProcCredentials,
+    net::server::{
+        creds::ProcCredentials,
+        elevate::{authenticate, require_admin},
+    },
     paths::SysdSocketID,
 };
 use eyre::Result;
@@ -14,14 +17,11 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status, Streaming};
 
-use self::elevate::require_admin;
 use crate::{
     components::{Component, SysdContext},
     state::TroubleshootNode,
     util::to_status,
 };
-
-mod elevate;
 
 /// A domain was added or removed; the agent restarts every component.
 #[derive(Clone, Debug)]
@@ -195,7 +195,7 @@ impl SystemCtrl for CtrlComponent {
         let inbound = request.into_inner();
         let (tx, rx) = mpsc::channel(1);
         tokio::spawn(async move {
-            let res = match elevate::authenticate(&creds, inbound, &tx).await {
+            let res = match authenticate(&creds, inbound, &tx).await {
                 Ok(token) => {
                     // Before answering, so the client's next call is already elevated.
                     creds.mark_elevated();

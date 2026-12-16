@@ -48,12 +48,17 @@ contents:
     packager: rpm
 overrides:
   deb:
+    depends:
+      # polkit authorizes elevating ctrl connections (policykit-1 before Debian 12 / Ubuntu 23.04)
+      - "polkitd | policykit-1"
     scripts:
       postinstall: ./sysd/_deb/postinst.sh
       preremove: ./sysd/_deb/prerm.sh
       postremove: ./sysd/_deb/postrm.sh
   rpm:
     depends:
+      # polkit authorizes elevating ctrl connections
+      - "polkit"
       # semodule, to load the policy module on SELinux systems
       - "(policycoreutils if selinux-policy-targeted)"
     scripts:
@@ -61,6 +66,9 @@ overrides:
       preremove: ./sysd/_rpm/preun.sh
       postremove: ./sysd/_rpm/postrm.sh
   archlinux:
+    depends:
+      # polkit authorizes elevating ctrl connections
+      - "polkit"
     scripts:
       postinstall: ./sysd/_arch/postinstall.sh
       preremove: ./sysd/_arch/preremove.sh
