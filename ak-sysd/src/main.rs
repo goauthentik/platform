@@ -81,8 +81,12 @@ enum DomainsCommands {
 
 #[derive(Subcommand, Clone)]
 enum TroubleshootCommands {
-    /// Validate NSS/PAM setup and daemon reachability
-    Check,
+    /// Validate NSS/PAM setup, daemon reachability and each domain's health
+    Check {
+        /// Print the results as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect facts
     Facts,
     /// Inspect state
@@ -123,8 +127,8 @@ pub async fn main() -> Result<()> {
         Commands::Domains(DomainsCommands::List) => {
             cli::domains::list().await?;
         }
-        Commands::Troubleshoot(TroubleshootCommands::Check) => {
-            cli::troubleshoot::check().await?;
+        Commands::Troubleshoot(TroubleshootCommands::Check { json }) => {
+            cli::troubleshoot::check(json).await?;
         }
         Commands::Troubleshoot(TroubleshootCommands::Facts) => {
             cli::troubleshoot::facts()?;

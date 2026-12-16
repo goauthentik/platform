@@ -47,6 +47,8 @@ enum Commands {
     Whoami,
     /// Version of authentik Agent components
     Version,
+    /// Status of all profiles; fails if any needs attention
+    Status,
     /// Switch to a different active profile
     #[command(alias = "s")]
     SwitchProfile { profile: Option<String> },
@@ -165,9 +167,10 @@ async fn main() -> ExitCode {
         Commands::Completion { shell } => commands::completions::completions(*shell),
         Commands::Whoami => commands::whoami::whoami(app).await,
         Commands::Version => commands::version::version(app).await,
+        Commands::Status => commands::config::list_profiles(app, true).await,
         Commands::SwitchProfile { profile } => commands::config::switch_profile(app, profile).await,
         Commands::Config { command } => match command {
-            ConfigCommands::ListProfiles => commands::config::list_profiles(app).await,
+            ConfigCommands::ListProfiles => commands::config::list_profiles(app, false).await,
             ConfigCommands::DeleteProfile { profile } => {
                 commands::config::delete_profile(app, profile).await
             }
