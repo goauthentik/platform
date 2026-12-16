@@ -59,14 +59,15 @@ struct Client {
 impl Client {
     /// Shows the credential dialog and acquires a Negotiate handle for the account.
     fn prompt() -> Result<Self> {
-        let info = CREDUI_INFOW {
-            cbSize: u32::try_from(size_of::<CREDUI_INFOW>())?,
-            hwndParent: HWND::default(),
-            pszMessageText: w!("Enter the credentials of an administrator to change the \
+        let info =
+            CREDUI_INFOW {
+                cbSize: u32::try_from(size_of::<CREDUI_INFOW>())?,
+                hwndParent: HWND::default(),
+                pszMessageText: w!("Enter the credentials of an administrator to change the \
                                     domains this device is joined to."),
-            pszCaptionText: w!("authentik"),
-            hbmBanner: HBITMAP::default(),
-        };
+                pszCaptionText: w!("authentik"),
+                hbmBanner: HBITMAP::default(),
+            };
         let mut identity: *mut core::ffi::c_void = ptr::null_mut();
         // SAFETY: `info` and `identity` are live locals; the strings are static.
         let err = unsafe {

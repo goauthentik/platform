@@ -2,10 +2,6 @@
 
 use std::ptr;
 
-use crate::{
-    client::elevate::win::take_buffer,
-    generated::sys_ctrl::{ElevateRequest, ElevateResponse},
-};
 use tonic::{Status, Streaming};
 use windows::Win32::{
     Foundation::{CloseHandle, HANDLE, SEC_E_OK, SEC_I_CONTINUE_NEEDED},
@@ -23,6 +19,10 @@ use windows::Win32::{
 };
 
 use super::Outbound;
+use crate::{
+    client::elevate::win::take_buffer,
+    generated::sys_ctrl::{ElevateRequest, ElevateResponse},
+};
 
 /// NTLM takes three messages and Kerberos two; anything longer is not a client.
 const MAX_ROUNDS: usize = 8;

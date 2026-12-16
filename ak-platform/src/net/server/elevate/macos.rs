@@ -2,7 +2,6 @@
 
 use std::{ffi::CString, ptr};
 
-use crate::{client::elevate::RIGHT, generated::sys_ctrl::ElevateRequest};
 use security_framework_sys::authorization::{
     AuthorizationCopyRights, AuthorizationCreateFromExternalForm, AuthorizationExternalForm,
     AuthorizationFree, AuthorizationItem, AuthorizationItemSet, AuthorizationRef,
@@ -11,6 +10,8 @@ use security_framework_sys::authorization::{
     kAuthorizationFlagInteractionAllowed,
 };
 use tonic::{Status, Streaming};
+
+use crate::{client::elevate::RIGHT, generated::sys_ctrl::ElevateRequest};
 
 /// Shown in the dialog, under "authentik Agent wants to make changes."
 const PROMPT: &str =

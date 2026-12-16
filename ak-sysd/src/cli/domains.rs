@@ -1,8 +1,7 @@
 use std::io::IsTerminal as _;
 
 use ak_platform::{
-    client::elevate::as_admin,
-    client::sysd::Client,
+    client::{elevate::as_admin, sysd::Client},
     generated::sys_ctrl::{Domain, DomainEnrollRequest},
     paths::SysdSocketID,
     tui,

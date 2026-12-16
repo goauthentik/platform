@@ -4,12 +4,13 @@
 //! elevated for the calls that change the machine, so that the desktop app can join
 //! and leave domains without running anything as an administrator.
 
+use tokio::sync::mpsc;
+use tonic::{Request, Status, Streaming};
+
 use crate::{
     generated::sys_ctrl::{ElevateRequest, ElevateResponse},
     net::server::creds::ProcCredentials,
 };
-use tokio::sync::mpsc;
-use tonic::{Request, Status, Streaming};
 
 #[cfg(target_os = "linux")]
 mod linux;

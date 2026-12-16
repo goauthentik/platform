@@ -13,9 +13,7 @@
 use eyre::{Result, bail};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
-use tonic::{Streaming, transport::Channel};
-
-use tonic::{Code, Response, Status};
+use tonic::{Code, Response, Status, Streaming, transport::Channel};
 
 use crate::{
     client::sysd::Client,
