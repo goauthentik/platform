@@ -1,7 +1,10 @@
 use std::io::IsTerminal as _;
 
 use ak_platform::{
-    client::sysd::Client, generated::sys_ctrl::DomainEnrollRequest, paths::SysdSocketID, tui,
+    client::sysd::Client,
+    generated::sys_ctrl::{Domain, DomainEnrollRequest},
+    paths::SysdSocketID,
+    tui,
 };
 use eyre::Result;
 
@@ -34,6 +37,18 @@ pub async fn join(name: String, authentik_url: String) -> Result<()> {
             name,
             authentik_url,
             token,
+        })
+        .await?;
+    Ok(())
+}
+
+pub async fn leave(name: String) -> Result<()> {
+    let client = Client::new(SysdSocketID::CTRL).await?;
+    client
+        .ctrl()
+        .domain_unenroll(Domain {
+            name,
+            ..Default::default()
         })
         .await?;
     Ok(())
