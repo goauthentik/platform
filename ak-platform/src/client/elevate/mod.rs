@@ -5,10 +5,10 @@
 //! elevated, so use the same client for those calls.
 //!
 //! - Linux: sysd asks polkit, whose agent shows the dialog.
-//! - macOS: sysd authorizes [`RIGHT`] on an authorization we hand it, which shows the
-//!   dialog in our session.
-//! - Windows: we show the credential dialog and authenticate the account to sysd with
-//!   Negotiate (SSPI), so sysd never sees the password.
+//! - macOS: sysd authorizes [`RIGHT`] on an authorization we hand it, which shows the dialog in our
+//!   session.
+//! - Windows: we show the credential dialog and authenticate the account to sysd with Negotiate
+//!   (SSPI), so sysd never sees the password.
 
 use eyre::{Result, bail};
 use tokio::sync::mpsc;

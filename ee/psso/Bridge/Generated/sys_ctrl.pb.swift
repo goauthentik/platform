@@ -125,8 +125,9 @@ nonisolated struct ElevateRequest: Sendable {
   // methods supported on all messages.
 
   /// macOS: AuthorizationExternalForm of an authorization holding the
-  /// io.goauthentik.sysd.manage-domains right. Windows: the client's next
-  /// Negotiate (SSPI) token. Linux: empty, sysd asks polkit.
+  /// io.goauthentik.sysd.manage-domains right.
+  /// Windows: the client's next Negotiate (SSPI) token.
+  /// Linux: empty, sysd asks polkit.
   var token: Data = Data()
 
   var unknownFields = SwiftProtobuf.UnknownStorage()

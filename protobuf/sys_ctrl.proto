@@ -46,8 +46,9 @@ message TroubleshootInspectResponse {
 
 message ElevateRequest {
   // macOS: AuthorizationExternalForm of an authorization holding the
-  // io.goauthentik.sysd.manage-domains right. Windows: the client's next
-  // Negotiate (SSPI) token. Linux: empty, sysd asks polkit.
+  // io.goauthentik.sysd.manage-domains right.
+  // Windows: the client's next Negotiate (SSPI) token.
+  // Linux: empty, sysd asks polkit.
   bytes token = 1;
 }
 

@@ -81,6 +81,7 @@ impl Component for CtrlComponent {
 #[tonic::async_trait]
 impl SystemCtrl for CtrlComponent {
     type ElevateStream = ReceiverStream<Result<ElevateResponse, Status>>;
+
     async fn domain_list(
         &self,
         _request: Request<()>,

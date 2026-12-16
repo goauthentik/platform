@@ -44,8 +44,9 @@ pub struct TroubleshootInspectResponse {
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ElevateRequest {
     /// macOS: AuthorizationExternalForm of an authorization holding the
-    /// io.goauthentik.sysd.manage-domains right. Windows: the client's next
-    /// Negotiate (SSPI) token. Linux: empty, sysd asks polkit.
+    /// io.goauthentik.sysd.manage-domains right.
+    /// Windows: the client's next Negotiate (SSPI) token.
+    /// Linux: empty, sysd asks polkit.
     #[prost(bytes="vec", tag="1")]
     pub token: ::prost::alloc::vec::Vec<u8>,
 }
