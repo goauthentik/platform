@@ -15,7 +15,8 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_PIPE_BUSY, GENERIC_READ, GENERIC_WRITE, HANDLE},
         Security::{
-            GetTokenInformation, IsWellKnownSid, RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser,
+            CheckTokenMembership, CreateWellKnownSid, GetTokenInformation, IsWellKnownSid, PSID,
+            RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser, WinBuiltinAdministratorsSid,
             WinLocalSystemSid,
         },
         Storage::FileSystem::{
@@ -70,16 +71,25 @@ fn open(path: &HSTRING) -> io::Result<Option<OwnedHandle>> {
     }
 }
 
-/// Whether the client of a server pipe runs as SYSTEM. Windows only lets a server look
-/// at its client once it has read from the pipe, so this fails before the first read.
-pub(super) fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
-    // SAFETY: `pipe` is a valid borrowed server pipe handle; `token`, `buf` and `len`
-    // are live locals sized as passed; the thread reverts to self (or aborts) before
-    // anything else runs; `buf` is only read as TOKEN_USER after GetTokenInformation
-    // succeeded and is u64-aligned for it.
+/// Who the client of a server pipe is, from its token.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PeerToken {
+    /// Runs as SYSTEM.
+    pub system: bool,
+    /// Has Administrators enabled, i.e. is elevated.
+    pub admin: bool,
+}
+
+/// Who the client of a server pipe is. Windows only lets a server look at its client
+/// once it has read from the pipe, so this comes back empty before the first read.
+pub(super) fn peer_token(pipe: BorrowedHandle<'_>) -> PeerToken {
+    // SAFETY: `pipe` is a valid borrowed server pipe handle; `token`, `buf`, `sid` and
+    // the lengths are live locals sized as passed; the thread reverts to self (or
+    // aborts) before anything else runs; `buf` is only read as TOKEN_USER after
+    // GetTokenInformation succeeded and is u64-aligned for it.
     unsafe {
         if ImpersonateNamedPipeClient(HANDLE(pipe.as_raw_handle())).is_err() {
-            return false;
+            return PeerToken::default();
         }
         let mut token = HANDLE::default();
         // As self: an identification-level token can't be used to open anything.
@@ -89,7 +99,7 @@ pub(super) fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
             std::process::abort();
         }
         if opened.is_err() {
-            return false;
+            return PeerToken::default();
         }
         // u64s to satisfy TOKEN_USER's alignment.
         let mut buf = [0_u64; 64];
@@ -106,12 +116,47 @@ pub(super) fn peer_is_system(pipe: BorrowedHandle<'_>) -> bool {
             size_of_val(&buf) as u32,
             &raw mut len,
         );
-        let _ = CloseHandle(token);
-        info.is_ok()
+        let system = info.is_ok()
             && IsWellKnownSid(
                 (*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid,
                 WinLocalSystemSid,
             )
-            .as_bool()
+            .as_bool();
+        let admin = token_is_admin(token);
+        let _ = CloseHandle(token);
+        PeerToken { system, admin }
+    }
+}
+
+/// Whether `token` has the Administrators group enabled. A UAC-filtered token only
+/// has it for deny, so this is only true when elevated, which is what the Admin DACL
+/// in `net::server` draws the line at too.
+///
+/// # Safety
+/// `token` must be an open impersonation (or identification) token with
+/// `TOKEN_QUERY` access.
+unsafe fn token_is_admin(token: HANDLE) -> bool {
+    // SECURITY_MAX_SID_SIZE (68) bytes, in u64s for alignment.
+    let mut sid = [0_u64; 9];
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "72-byte buffer always fits u32"
+    )]
+    let mut sid_len = size_of_val(&sid) as u32;
+    let sid = PSID(sid.as_mut_ptr().cast());
+    let mut member = windows::core::BOOL::default();
+    // SAFETY: `sid` points at a buffer of `sid_len` bytes; `token` is valid per the
+    // function's contract and `member` a live out-parameter.
+    unsafe {
+        CreateWellKnownSid(
+            WinBuiltinAdministratorsSid,
+            None,
+            Some(sid),
+            &raw mut sid_len,
+        )
+        .is_ok()
+            && CheckTokenMembership(Some(token), sid, &raw mut member).is_ok()
+            && member.as_bool()
     }
 }

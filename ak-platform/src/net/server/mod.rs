@@ -53,10 +53,13 @@ impl SocketPermMode {
 
 pub struct ConnectedLocalStream {
     stream: LocalSocketStream,
-    /// Whether the peer runs as SYSTEM. Windows only lets a pipe server look at its
-    /// client after reading from it, so it's set on the first read.
+    /// Who the peer runs as. Windows only lets a pipe server look at its client after
+    /// reading from it, so it's set on the first read.
     #[cfg(windows)]
-    system: std::sync::Arc<std::sync::OnceLock<bool>>,
+    token: std::sync::Arc<std::sync::OnceLock<crate::net::win_pipe::PeerToken>>,
+    /// Set once the peer elevated this connection, see
+    /// [`creds::ProcCredentials::mark_elevated`].
+    elevated: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl fmt::Debug for ConnectedLocalStream {
@@ -73,12 +76,12 @@ impl AsyncRead for ConnectedLocalStream {
     ) -> Poll<io::Result<()>> {
         let res = Pin::new(&mut self.stream).poll_read(cx, buf);
         #[cfg(windows)]
-        if matches!(res, Poll::Ready(Ok(()))) && self.system.get().is_none() {
+        if matches!(res, Poll::Ready(Ok(()))) && self.token.get().is_none() {
             use std::os::windows::io::AsHandle as _;
             let LocalSocketStream::NamedPipe(pipe) = &self.stream;
             let _ = self
-                .system
-                .set(crate::net::win_pipe::peer_is_system(pipe.as_handle()));
+                .token
+                .set(crate::net::win_pipe::peer_token(pipe.as_handle()));
         }
         res
     }
@@ -215,7 +218,8 @@ pub async fn listen(path: PlatformString, perm: SocketPermMode) -> Result<Listen
                     let stream = ConnectedLocalStream {
                         stream,
                         #[cfg(windows)]
-                        system: std::sync::Arc::default(),
+                        token: std::sync::Arc::default(),
+                        elevated: std::sync::Arc::default(),
                     };
                     if tx.send(Ok(stream)).await.is_err() {
                         break;
