@@ -6,6 +6,7 @@
 //! endpoint stages that the host renders in a web view with short-lived device-signed JWTs.
 
 use std::{
+    collections::HashMap,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -55,7 +56,7 @@ pub enum SysdError {
     Keyring(String),
 }
 
-/// Keyring entry holding the [`Enrollment`]; the iOS SSO extension reads the one its container
+/// Keyring entry holding the [`Enrollment`]s; the iOS SSO extension reads the ones its container
 /// app wrote through the shared keychain access group.
 const KEYRING_USER: &str = "default";
 
@@ -63,8 +64,8 @@ fn keyring_service() -> String {
     ak_platform_keyring::service("device")
 }
 
-/// What the keyring stores for this device.
-#[derive(Serialize, Deserialize)]
+/// This device's enrollment with one authentik instance.
+#[derive(Clone, Serialize, Deserialize)]
 struct Enrollment {
     authentik_url: String,
     /// Sent as the device serial at enrollment; the `iss` of device-signed tokens.
@@ -72,12 +73,21 @@ struct Enrollment {
     device_token: String,
 }
 
+/// What the keyring stores; `One` is the format from before several instances were supported.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Many(Vec<Enrollment>),
+    One(Enrollment),
+}
+
 #[derive(uniffi::Object)]
 pub struct Sysd {
     /// Runs the check-in loop; `None` only while dropping.
     rt: Option<Runtime>,
     started: AtomicBool,
-    flows: Mutex<Option<(Vec<String>, Instant)>>,
+    /// Endpoint flows per instance, keyed by authentik URL.
+    flows: Mutex<HashMap<String, (Vec<String>, Instant)>>,
 }
 
 impl Drop for Sysd {
@@ -95,7 +105,7 @@ impl Sysd {
     /// `io.crates.keyring.Keyring.initializeNdkContext(applicationContext)` so the keyring can
     /// reach the Keystore.
     ///
-    /// `keychain_group` is the app group the enrollment is shared through on Apple platforms
+    /// `keychain_group` is the app group the enrollments are shared through on Apple platforms
     /// (defaults to the release one); other platforms ignore it.
     ///
     /// `device_identifier` stands in for the hardware serial in device facts on platforms that
@@ -130,17 +140,22 @@ impl Sysd {
         Ok(Arc::new(Self {
             rt: Some(rt),
             started: AtomicBool::new(false),
-            flows: Mutex::new(None),
+            flows: Mutex::new(HashMap::new()),
         }))
     }
 
-    /// The authentik instance this device is enrolled with.
-    pub async fn authentik_url(&self) -> Option<String> {
-        self.enrollment().await.ok().map(|e| e.authentik_url)
+    /// The authentik instances this device is enrolled with, in enrollment order.
+    pub async fn authentik_urls(&self) -> Result<Vec<String>, SysdError> {
+        Ok(self
+            .enrollments()
+            .await?
+            .into_iter()
+            .map(|e| e.authentik_url)
+            .collect())
     }
 
-    /// Exchanges a one-time registration token for this device's token and persists it,
-    /// replacing any existing enrollment, then checks in.
+    /// Exchanges a one-time registration token for this device's token with `authentik_url` and
+    /// persists it, replacing an existing enrollment with that instance, then checks in.
     pub async fn enroll(
         &self,
         authentik_url: String,
@@ -155,26 +170,37 @@ impl Sysd {
         )
         .await
         .map_err(|e| SysdError::Http(e.to_string()))?;
-        let enrollment = Enrollment {
-            authentik_url,
+        let mut enrollments = self.enrollments().await?;
+        // The same instance with or without a trailing slash.
+        let key = authentik_url.trim_end_matches('/');
+        enrollments.retain(|e| e.authentik_url.trim_end_matches('/') != key);
+        enrollments.push(Enrollment {
+            authentik_url: authentik_url.clone(),
             device_identifier,
             device_token: res.token,
-        };
-        ak_platform_keyring::store()
-            .set(
-                &keyring_service(),
-                KEYRING_USER,
-                // Readable after first unlock: the SSO extension and check-ins run locked.
-                Accessibility::User,
-                serde_json::to_string(&enrollment)
-                    .map_err(|e| SysdError::Invalid(e.to_string()))?,
-            )
-            .await
-            .map_err(|e| SysdError::Keyring(e.to_string()))?;
-        *self.flows.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        if let Err(e) = self.check_in().await {
+        });
+        self.save(&enrollments).await?;
+        self.flows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&authentik_url);
+        if let Err(e) = self.check_in(authentik_url).await {
             tracing::warn!("check-in after enrollment failed: {e}");
         }
+        Ok(())
+    }
+
+    /// Forgets the enrollment with `authentik_url` on this device; authentik keeps the device
+    /// until it's deleted there.
+    pub async fn unenroll(&self, authentik_url: String) -> Result<(), SysdError> {
+        let mut enrollments = self.enrollments().await?;
+        let key = authentik_url.trim_end_matches('/');
+        enrollments.retain(|e| e.authentik_url.trim_end_matches('/') != key);
+        self.save(&enrollments).await?;
+        self.flows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&authentik_url);
         Ok(())
     }
 
@@ -186,15 +212,23 @@ impl Sysd {
         serde_json::to_string_pretty(&facts).map_err(|e| SysdError::Invalid(e.to_string()))
     }
 
-    /// Sends device facts to authentik and returns the seconds until the next check-in is due.
-    pub async fn check_in(&self) -> Result<u64, SysdError> {
-        let e = self.enrollment().await?;
+    /// Sends device facts to the instance at `authentik_url` and returns the seconds until its
+    /// next check-in is due.
+    pub async fn check_in(&self, authentik_url: String) -> Result<u64, SysdError> {
+        let e = self
+            .enrollments()
+            .await?
+            .into_iter()
+            .find(|e| e.authentik_url.trim_end_matches('/') == authentik_url.trim_end_matches('/'))
+            .ok_or(SysdError::NotEnrolled)?;
         let cfg = device_api(&e)?;
         let remote = endpoints_agents_connectors_agent_config_retrieve(&cfg)
             .await
             .map_err(|e| SysdError::Http(e.to_string()))?;
-        *self.flows.lock().unwrap_or_else(|e| e.into_inner()) =
-            Some((remote.endpoint_flows, Instant::now()));
+        self.flows.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            e.authentik_url.clone(),
+            (remote.endpoint_flows, Instant::now()),
+        );
         let facts = tokio::task::spawn_blocking(ak_platform_facts::gather)
             .await
             .map_err(|e| SysdError::Invalid(e.to_string()))?;
@@ -207,9 +241,9 @@ impl Sysd {
             .unwrap_or(DEFAULT_REFRESH_INTERVAL_SECS))
     }
 
-    /// Checks in now and then on the server's interval until this `Sysd` is dropped. Calling it
-    /// again is a no-op. Mobile OSes suspend background apps, so the host should also call
-    /// [`Self::check_in`] from its own background scheduler.
+    /// Checks in with every instance now and then on the shortest interval they configure until
+    /// this `Sysd` is dropped. Calling it again is a no-op. Mobile OSes suspend background apps,
+    /// so the host should also call [`Self::check_in`] from its own background scheduler.
     pub fn start(self: Arc<Self>) {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
@@ -219,10 +253,13 @@ impl Sysd {
         rt.spawn(async move {
             loop {
                 let Some(sysd) = this.upgrade() else { return };
-                let delay = sysd.check_in().await.unwrap_or_else(|e| {
-                    tracing::warn!("check-in failed: {e}");
-                    DEFAULT_REFRESH_INTERVAL_SECS
-                });
+                let mut delay = DEFAULT_REFRESH_INTERVAL_SECS;
+                for url in sysd.authentik_urls().await.unwrap_or_default() {
+                    match sysd.check_in(url.clone()).await {
+                        Ok(d) => delay = delay.min(d),
+                        Err(e) => tracing::warn!("check-in with {url} failed: {e}"),
+                    }
+                }
                 drop(sysd);
                 let jitter = u64::try_from(uuid::Uuid::new_v4().as_u128() % 30).unwrap_or(0);
                 tokio::time::sleep(Duration::from_secs(delay + jitter)).await;
@@ -230,48 +267,91 @@ impl Sysd {
         });
     }
 
-    /// Whether `url` is a flow with an endpoint stage on the instance this device is enrolled
+    /// Whether `url` is a flow with an endpoint stage on an instance this device is enrolled
     /// with, i.e. one the host should render itself and prove the device to.
     pub async fn is_endpoint_flow(&self, url: String) -> Result<bool, SysdError> {
-        let e = self.enrollment().await?;
-        let cached = self
-            .flows
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .filter(|(_, fetched)| fetched.elapsed() < FLOWS_TTL);
-        let flows = if let Some((flows, _)) = cached {
-            flows
-        } else {
-            let remote = endpoints_agents_connectors_agent_config_retrieve(&device_api(&e)?)
-                .await
-                .map_err(|e| SysdError::Http(e.to_string()))?;
-            *self.flows.lock().unwrap_or_else(|e| e.into_inner()) =
-                Some((remote.endpoint_flows.clone(), Instant::now()));
-            remote.endpoint_flows
-        };
-        Ok(is_endpoint_flow(&url, &e.authentik_url, &flows))
+        Ok(self.enrollment_for(&url).await?.is_some())
     }
 
-    /// A fresh single-use JWT proving this device to the endpoint stage, see
-    /// [`sign_endpoint_token`].
-    pub async fn sign_endpoint_token(&self) -> Result<String, SysdError> {
-        let e = self.enrollment().await?;
+    /// A fresh single-use JWT proving this device to the endpoint stage of the flow at `url`,
+    /// signed for the instance that flow belongs to, see [`sign_endpoint_token`].
+    pub async fn sign_endpoint_token(&self, url: String) -> Result<String, SysdError> {
+        let e = self
+            .enrollment_for(&url)
+            .await?
+            .ok_or(SysdError::NotEnrolled)?;
         sign_endpoint_token(&e.device_token, &e.device_identifier)
     }
 }
 
 impl Sysd {
-    async fn enrollment(&self) -> Result<Enrollment, SysdError> {
+    async fn enrollments(&self) -> Result<Vec<Enrollment>, SysdError> {
         let data = match ak_platform_keyring::store()
             .get(&keyring_service(), KEYRING_USER, Accessibility::User)
             .await
         {
             Ok(data) => data,
-            Err(KeyringError::NotFound()) => return Err(SysdError::NotEnrolled),
+            Err(KeyringError::NotFound()) => return Ok(Vec::new()),
             Err(e) => return Err(SysdError::Keyring(e.to_string())),
         };
-        serde_json::from_str(&data).map_err(|e| SysdError::Invalid(e.to_string()))
+        match serde_json::from_str(&data).map_err(|e| SysdError::Invalid(e.to_string()))? {
+            Stored::Many(enrollments) => Ok(enrollments),
+            Stored::One(enrollment) => Ok(vec![enrollment]),
+        }
+    }
+
+    async fn save(&self, enrollments: &[Enrollment]) -> Result<(), SysdError> {
+        ak_platform_keyring::store()
+            .set(
+                &keyring_service(),
+                KEYRING_USER,
+                // Readable after first unlock: the SSO extension and check-ins run locked.
+                Accessibility::User,
+                serde_json::to_string(enrollments)
+                    .map_err(|e| SysdError::Invalid(e.to_string()))?,
+            )
+            .await
+            .map_err(|e| SysdError::Keyring(e.to_string()))
+    }
+
+    /// The enrollment whose instance serves `url` as an endpoint flow. Only instances on `url`'s
+    /// origin are asked for their flows.
+    async fn enrollment_for(&self, url: &str) -> Result<Option<Enrollment>, SysdError> {
+        let enrollments = self.enrollments().await?;
+        if enrollments.is_empty() {
+            return Err(SysdError::NotEnrolled);
+        }
+        let origin = Url::parse(url)
+            .map_err(|e| SysdError::Invalid(e.to_string()))?
+            .origin();
+        for e in enrollments {
+            if Url::parse(&e.authentik_url).map(|u| u.origin()).ok() != Some(origin.clone()) {
+                continue;
+            }
+            let cached = self
+                .flows
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&e.authentik_url)
+                .filter(|(_, fetched)| fetched.elapsed() < FLOWS_TTL)
+                .map(|(flows, _)| flows.clone());
+            let flows = if let Some(flows) = cached {
+                flows
+            } else {
+                let remote = endpoints_agents_connectors_agent_config_retrieve(&device_api(&e)?)
+                    .await
+                    .map_err(|e| SysdError::Http(e.to_string()))?;
+                self.flows.lock().unwrap_or_else(|e| e.into_inner()).insert(
+                    e.authentik_url.clone(),
+                    (remote.endpoint_flows.clone(), Instant::now()),
+                );
+                remote.endpoint_flows
+            };
+            if is_endpoint_flow(url, &e.authentik_url, &flows) {
+                return Ok(Some(e));
+            }
+        }
+        Ok(None)
     }
 }
 
@@ -445,38 +525,98 @@ mod tests {
         );
     }
 
+    fn enrollment(url: &str, token: &str) -> Enrollment {
+        Enrollment {
+            authentik_url: url.to_owned(),
+            device_identifier: "id-1".to_owned(),
+            device_token: token.to_owned(),
+        }
+    }
+
+    fn verifies(jwt: &str, device_token: &str) -> bool {
+        let mut v = Validation::new(Algorithm::HS512);
+        v.set_audience(&[ENDPOINT_AUDIENCE]);
+        v.set_issuer(&["id-1"]);
+        decode::<Value>(
+            jwt,
+            &DecodingKey::from_secret(device_token.as_bytes()).expect("key"),
+            &v,
+        )
+        .is_ok()
+    }
+
+    /// One test for everything touching the keyring entry, which all tests in this process share.
     #[tokio::test]
-    async fn signs_with_stored_enrollment() {
+    async fn signs_for_the_matching_instance() {
         let sysd = Sysd::new(None, None).expect("failed to build sysd");
+        let flow = "https://a.example/if/flow/default-authentication-flow/".to_owned();
+        sysd.save(&[]).await.expect("failed to clear enrollments");
         assert!(matches!(
-            sysd.sign_endpoint_token().await,
+            sysd.sign_endpoint_token(flow.clone()).await,
             Err(SysdError::NotEnrolled)
         ));
-        let enrollment = Enrollment {
-            authentik_url: "https://ak.example".to_owned(),
-            device_identifier: "id-1".to_owned(),
-            device_token: "t".to_owned(),
-        };
+
+        // An enrollment stored before several instances were supported still reads.
         ak_platform_keyring::store()
             .set(
                 &keyring_service(),
                 KEYRING_USER,
                 Accessibility::User,
-                serde_json::to_string(&enrollment).expect("serialize"),
+                serde_json::to_string(&enrollment("https://a.example", "ta")).expect("serialize"),
             )
             .await
             .expect("failed to store enrollment");
         assert_eq!(
-            sysd.authentik_url().await.as_deref(),
-            Some("https://ak.example")
+            sysd.authentik_urls().await.expect("failed to list"),
+            vec!["https://a.example"]
         );
+
+        let mut enrollments = sysd.enrollments().await.expect("failed to load");
+        enrollments.push(enrollment("https://b.example/", "tb"));
+        sysd.save(&enrollments).await.expect("failed to save");
+        {
+            let mut flows = sysd.flows.lock().expect("lock");
+            let slugs = vec!["default-authentication-flow".to_owned()];
+            flows.insert(
+                "https://a.example".to_owned(),
+                (slugs.clone(), Instant::now()),
+            );
+            flows.insert("https://b.example/".to_owned(), (slugs, Instant::now()));
+        }
         let jwt = sysd
-            .sign_endpoint_token()
+            .sign_endpoint_token(flow.clone())
             .await
-            .expect("failed to sign token");
-        let mut v = Validation::new(Algorithm::HS512);
-        v.set_audience(&[ENDPOINT_AUDIENCE]);
-        v.set_issuer(&["id-1"]);
-        assert!(decode::<Value>(&jwt, &DecodingKey::from_secret(b"t").expect("key"), &v).is_ok());
+            .expect("failed to sign for a");
+        assert!(verifies(&jwt, "ta"));
+        let jwt = sysd
+            .sign_endpoint_token(
+                "https://b.example/if/flow/default-authentication-flow/".to_owned(),
+            )
+            .await
+            .expect("failed to sign for b");
+        assert!(verifies(&jwt, "tb"));
+        assert!(
+            !sysd
+                .is_endpoint_flow(
+                    "https://c.example/if/flow/default-authentication-flow/".to_owned()
+                )
+                .await
+                .expect("failed to check c")
+        );
+
+        sysd.unenroll("https://a.example/".to_owned())
+            .await
+            .expect("failed to unenroll");
+        assert_eq!(
+            sysd.authentik_urls().await.expect("failed to list"),
+            vec!["https://b.example/"]
+        );
+        assert!(
+            !sysd
+                .is_endpoint_flow(flow)
+                .await
+                .expect("failed to check a")
+        );
+        sysd.save(&[]).await.expect("failed to clear enrollments");
     }
 }

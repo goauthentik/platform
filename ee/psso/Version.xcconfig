@@ -1,0 +1,3 @@
+// The platform version from common.mk; `make bump` rewrites this file.
+MARKETING_VERSION = 0.80.0
+CURRENT_PROJECT_VERSION = 0.80.0

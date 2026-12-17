@@ -3,13 +3,22 @@
 <!--
   iOS: only the Extensible SSO payload belongs in a profile. Set these on the app
   (io.goauthentik.platform) in the MDM instead:
-  - Managed app configuration (enrollment):
+  - Managed app configuration (enrollment), one entry per authentik instance:
       <dict>
-        <key>URL</key><string>https://authentik.company</string>
-        <key>RegistrationToken</key><string>...</string>
+        <key>Instances</key>
+        <array>
+          <dict>
+            <key>URL</key><string>https://authentik.company</string>
+            <key>RegistrationToken</key><string>...</string>
+          </dict>
+        </array>
       </dict>
-  - App attributes: AssociatedDomains = [authsrv:authentik.company],
+    A single instance can also use flat URL and RegistrationToken keys, as on macOS.
+    Instances dropped from the configuration are unenrolled on the app's next launch.
+  - App attributes: AssociatedDomains = [authsrv:authentik.company, ...for every instance],
     AssociatedDomainsEnableDirectDownloads = true
+  With several instances, keep this single payload and list every instance under URLs: Apple
+  requires URLs to be unique across all installed Extensible SSO payloads.
 -->
 <plist version="1.0">
 <dict>

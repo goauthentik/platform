@@ -27,6 +27,9 @@ final class EndpointFlowSession {
         do {
             try await self.setToken(in: webView)
         } catch {
+            #if os(iOS)
+                Log.add("SSO extension: signing the device token failed: \(error)")
+            #endif
             self.cancel()
             return
         }

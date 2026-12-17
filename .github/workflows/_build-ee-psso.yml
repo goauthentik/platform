@@ -50,3 +50,19 @@ jobs:
         with:
           name: authentik_xcode-27_psso
           path: bin/psso.tar
+  build-ios:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+        with:
+          path: cache/
+          key: target-cache-psso-ios-xcode-27-${{ hashFiles('ee/psso/**') }}
+          restore-keys: |
+            target-cache-psso-ios-xcode-27-
+      # Unsigned: checks the iOS app and SSO extension build; nothing is shipped yet.
+      - run: |
+          brew install xcbeautify
+          make ee/psso/build-ios

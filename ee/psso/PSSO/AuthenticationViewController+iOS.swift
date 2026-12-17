@@ -1,6 +1,7 @@
 #if os(iOS)
     import AuthenticationServices
     import OSLog
+    import Sentry
     import UIKit
     import WebKit
 
@@ -13,6 +14,20 @@
             subsystem: Bundle.main.bundleIdentifier!, category: "AuthenticationViewController")
         private let webView = WKWebView()
         private var session: EndpointFlowSession?
+
+        override init(nibName: String?, bundle: Bundle?) {
+            super.init(nibName: nibName, bundle: bundle)
+            Telemetry.setup()
+        }
+
+        required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            Telemetry.setup()
+        }
+
+        deinit {
+            SentrySDK.flush(timeout: 3)
+        }
 
         override func loadView() {
             self.webView.navigationDelegate = self
@@ -68,6 +83,7 @@
             self.logger.info("request for \(request.url.absoluteString, privacy: .public)")
             guard let sysd = Sysd.shared else {
                 self.logger.error("failed to start sysd")
+                Log.add("SSO extension: failed to start sysd")
                 request.doNotHandle()
                 return
             }
@@ -80,17 +96,21 @@
             } catch {
                 self.logger.error(
                     "failed to check for endpoint flow: \(error, privacy: .public)")
+                Log.add(
+                    "SSO extension: checking \(request.url.host() ?? "request") failed: \(error)")
                 request.doNotHandle()
                 return
             }
+            Log.add("SSO extension: signing in to \(request.url.host() ?? "authentik")")
             let session = EndpointFlowSession(request: request) {
-                try await sysd.signEndpointToken()
+                try await sysd.signEndpointToken(url: request.url.absoluteString)
             }
             self.session = session
             request.presentAuthorizationViewController { _, error in
                 Task { @MainActor in
                     if let error {
                         self.logger.error("failed to present: \(error)")
+                        Log.add("SSO extension: failed to present: \(error)")
                         session.cancel()
                         return
                     }

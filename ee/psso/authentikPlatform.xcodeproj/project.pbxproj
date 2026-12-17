@@ -27,11 +27,15 @@
 		B4E5D0012FC0000000A1B2C3 /* PSSO.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 609FE38424893242009FD079 /* PSSO.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B4E5D0072FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */; };
 		B4E5D0082FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */; };
-		B4E5D0302FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0202FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift */; platformFilters = (ios, ); };
-		B4E5D0312FC0000000A1B2C3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B4E5D0212FC0000000A1B2C3 /* Assets.xcassets */; platformFilters = (ios, ); };
+		B4E5D0302FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0202FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift */; platformFilter = ios; };
+		B4E5D0312FC0000000A1B2C3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B4E5D0212FC0000000A1B2C3 /* Assets.xcassets */; platformFilter = ios; };
 		B4E5D0322FC0000000A1B2C3 /* EndpointFlowSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0222FC0000000A1B2C3 /* EndpointFlowSession.swift */; };
 		B4E5D0332FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */; };
 		B4E5D0342FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */; };
+		B4E5D0402FC0000000A1B2C3 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0412FC0000000A1B2C3 /* Diagnostics.swift */; platformFilter = ios; };
+		B4E5D0422FC0000000A1B2C3 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0412FC0000000A1B2C3 /* Diagnostics.swift */; };
+		B4E5D0432FC0000000A1B2C3 /* Sentry in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = B4E5D0442FC0000000A1B2C3 /* Sentry */; };
+		B4E5D0452FC0000000A1B2C3 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = B4E5D0462FC0000000A1B2C3 /* Sentry */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,6 +111,8 @@
 		B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sysd+Shared.swift"; sourceTree = "<group>"; };
 		B4E5D0242FC0000000A1B2C3 /* PSSO-Debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PSSO-Debug.entitlements"; sourceTree = "<group>"; };
 		B4E5D0252FC0000000A1B2C3 /* PSSO-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PSSO-iOS.entitlements"; sourceTree = "<group>"; };
+		B4E5D0412FC0000000A1B2C3 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
+		B4E5D0502FC0000000A1B2C3 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -124,6 +130,7 @@
 				609FE38724893242009FD079 /* AuthenticationServices.framework in Frameworks */,
 				B42B450A2EA24B120046D847 /* Bridge.framework in Frameworks */,
 				B4E5D0072FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */,
+				B4E5D0432FC0000000A1B2C3 /* Sentry in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -145,6 +152,7 @@
 			files = (
 				B4714C492F5DF1EE003B0896 /* AuthenticationServices.framework in Frameworks */,
 				B4E5D0082FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */,
+				B4E5D0452FC0000000A1B2C3 /* Sentry in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -164,6 +172,7 @@
 			children = (
 				B47CF5DB2FBE10DC008F0033 /* TestIntegration.xctestplan */,
 				B47CF5DA2FBE1056008F0033 /* TestUnit.xctestplan */,
+				B4E5D0502FC0000000A1B2C3 /* Version.xcconfig */,
 				609FE38824893242009FD079 /* PSSO */,
 				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
 				B4E5D0042FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework */,
@@ -203,6 +212,7 @@
 				B4E5D0202FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift */,
 				B4E5D0222FC0000000A1B2C3 /* EndpointFlowSession.swift */,
 				B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */,
+				B4E5D0412FC0000000A1B2C3 /* Diagnostics.swift */,
 				B4E5D0212FC0000000A1B2C3 /* Assets.xcassets */,
 				B49BA5622E100E4400184992 /* PlatformSSO.swift */,
 				B402BE7E2E10B08F0024C7D9 /* EnterpriseSSO.swift */,
@@ -247,6 +257,9 @@
 				B4E5D0062FC0000000A1B2C3 /* SysdCore */,
 			);
 			name = PSSO;
+			packageProductDependencies = (
+				B4E5D0442FC0000000A1B2C3 /* Sentry */,
+			);
 			productName = PSSO;
 			productReference = 609FE38424893242009FD079 /* PSSO.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -299,6 +312,7 @@
 			);
 			name = authentik;
 			packageProductDependencies = (
+				B4E5D0462FC0000000A1B2C3 /* Sentry */,
 			);
 			productName = App;
 			productReference = B4361FB02F5DE66900B77BDF /* authentik.app */;
@@ -427,6 +441,7 @@
 				B4E5D0302FC0000000A1B2C3 /* AuthenticationViewController+iOS.swift in Sources */,
 				B4E5D0322FC0000000A1B2C3 /* EndpointFlowSession.swift in Sources */,
 				B4E5D0332FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */,
+				B4E5D0402FC0000000A1B2C3 /* Diagnostics.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -442,6 +457,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B4E5D0342FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */,
+				B4E5D0422FC0000000A1B2C3 /* Diagnostics.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -612,6 +628,7 @@
 		};
 		609FE39424893243009FD079 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B4E5D0502FC0000000A1B2C3 /* Version.xcconfig */;
 			buildSettings = {
 				AK_BUNDLE_PREFIX = io.goauthentik.dev;
 				CODE_SIGN_ENTITLEMENTS = "PSSO/PSSO-Debug.entitlements";
@@ -653,6 +670,7 @@
 		};
 		609FE39524893243009FD079 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B4E5D0502FC0000000A1B2C3 /* Version.xcconfig */;
 			buildSettings = {
 				AK_BUNDLE_PREFIX = io.goauthentik;
 				CODE_SIGN_ENTITLEMENTS = PSSO/PSSO.entitlements;
@@ -803,6 +821,7 @@
 		};
 		B4361FB82F5DE66B00B77BDF /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B4E5D0502FC0000000A1B2C3 /* Version.xcconfig */;
 			buildSettings = {
 				AK_BUNDLE_PREFIX = io.goauthentik.dev;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -811,7 +830,6 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CODE_SIGN_ENTITLEMENTS = App/authentik.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 232G855Y8N;
 				ENABLE_PREVIEWS = YES;
@@ -832,7 +850,6 @@
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AK_BUNDLE_PREFIX).platform";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -853,6 +870,7 @@
 		};
 		B4361FB92F5DE66B00B77BDF /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B4E5D0502FC0000000A1B2C3 /* Version.xcconfig */;
 			buildSettings = {
 				AK_BUNDLE_PREFIX = io.goauthentik;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -862,7 +880,6 @@
 				CODE_SIGN_ENTITLEMENTS = App/authentik.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 232G855Y8N;
 				ENABLE_PREVIEWS = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
@@ -882,7 +899,6 @@
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AK_BUNDLE_PREFIX).platform";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1082,6 +1098,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B4D2A66D2EA260B8000B8E49 /* XCRemoteSwiftPackageReference "swift-atomics" */;
 			productName = Atomics;
+		};
+		B4E5D0442FC0000000A1B2C3 /* Sentry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B49BA5542E0EF70B00184992 /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
+			productName = Sentry;
+		};
+		B4E5D0462FC0000000A1B2C3 /* Sentry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B49BA5542E0EF70B00184992 /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
+			productName = Sentry;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

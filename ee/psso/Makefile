@@ -16,8 +16,7 @@ clean:
 
 .PHONY: bump
 bump:
-	"${TOP}/hack/plist.py" "${PWD}/PSSO/Info.plist" "CFBundleVersion" "${VERSION}"
-	"${TOP}/hack/plist.py" "${PWD}/PSSO/Info.plist" "CFBundleShortVersionString" "${VERSION}"
+	$(SED_INPLACE) 's/^MARKETING_VERSION = .*/MARKETING_VERSION = ${VERSION}/;s/^CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = ${VERSION}/' "${PWD}/Version.xcconfig"
 
 .PHONY: build
 build: sysd-core
@@ -40,6 +39,20 @@ build: sysd-core
 ifdef SENTRY_AUTH_TOKEN
 	@$(call sentry_upload_symbols,"${TOP}/bin/${TARGET}")
 endif
+
+# Builds the iOS container app and its SSO extension, unsigned, to catch build breaks; the
+# device and TestFlight builds are signed in Xcode for now.
+.PHONY: build-ios
+build-ios: sysd-core
+	mkdir -p ${TOP}/cache/${TARGET}
+	set -o pipefail && xcodebuild \
+		-scheme App \
+		-project authentikPlatform.xcodeproj \
+		-derivedDataPath "${TOP}/cache/${TARGET}" \
+		-configuration Release \
+		-destination 'generic/platform=iOS' \
+		CODE_SIGNING_ALLOWED=NO \
+		build | xcbeautify
 
 .PHONY: test
 test: sysd-core
