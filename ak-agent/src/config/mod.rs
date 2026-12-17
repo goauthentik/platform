@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod policy;
 pub mod settings;
-pub use settings::{Settings, SshFallbackAgentConfig};
+pub use settings::{Settings, SettingsView, SshFallbackAgentConfig};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigV1 {

@@ -93,14 +93,12 @@ pub(crate) fn setup_agent(app: &App, agent: Agent) {
     });
     let handle = app.handle().clone();
     agent.bus.on(move |e: ProfileReauthRequired| {
+        let (title, body) = e.notification();
         let res = handle
             .notification()
             .builder()
-            .title("Sign in again")
-            .body(format!(
-                "The session for profile '{}' expired. Open the authentik Agent to sign in again.",
-                e.profile
-            ))
+            .title(title)
+            .body(body)
             .show();
         // Shows the reauth banner if the window is open.
         let emitted = handle.emit("ak-config-reloaded", ());
@@ -115,17 +113,12 @@ pub(crate) fn setup_agent(app: &App, agent: Agent) {
     });
     let handle = app.handle().clone();
     agent.bus.on(move |e: SshAccessDenied| {
+        let (title, body) = e.notification();
         let res = handle
             .notification()
             .builder()
-            .title("SSH access denied")
-            .body(match e.command {
-                Some(cmd) => format!("authentik denied '{cmd}' (profile '{}').", e.profile),
-                None => format!(
-                    "authentik denied access to host {} (profile '{}').",
-                    e.host_fingerprint, e.profile
-                ),
-            })
+            .title(title)
+            .body(body)
             .show();
         async move {
             if let Err(e) = res {

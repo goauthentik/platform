@@ -30,6 +30,19 @@ pub struct SshAccessDenied {
     pub command: Option<String>,
 }
 
+impl SshAccessDenied {
+    pub fn notification(&self) -> (&'static str, String) {
+        let body = match &self.command {
+            Some(cmd) => format!("authentik denied '{cmd}' (profile '{}').", self.profile),
+            None => format!(
+                "authentik denied access to host {} (profile '{}').",
+                self.host_fingerprint, self.profile
+            ),
+        };
+        ("SSH access denied", body)
+    }
+}
+
 pub struct SSHAgentTransaction {
     pub agent: Arc<Agent>,
     pub priv_key: Arc<PrivateKey>,

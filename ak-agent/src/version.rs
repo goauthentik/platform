@@ -1,3 +1,5 @@
+//! Component versions, the update check and the startup ping.
+
 use std::time::{Duration, Instant};
 
 use ak_platform::{
@@ -9,10 +11,9 @@ use ak_platform::{
 };
 use semver::Version;
 use sha2::{Digest as _, Sha512};
-use tauri::http;
 use tokio::sync::Mutex;
 
-use super::Result;
+use crate::Agent;
 
 const VERSION_URL: &str = "https://version.goauthentik.io/versions/platform/latest.json";
 const ANALYTICS_URL: &str = "https://goauthentik.io/api/event";
@@ -28,7 +29,7 @@ struct VersionInfo {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct StableVersion {
+pub struct StableVersion {
     pub version: String,
     #[serde(default)]
     pub changelog_url: String,
@@ -36,7 +37,7 @@ pub(crate) struct StableVersion {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ComponentVersion {
+pub struct ComponentVersion {
     pub version: Option<String>,
     pub server_version: Option<String>,
     pub error: Option<String>,
@@ -44,17 +45,16 @@ pub(crate) struct ComponentVersion {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Versions {
+pub struct Versions {
     pub agent: String,
     pub sysd: ComponentVersion,
     /// Set only when upstream has a newer release than this build.
     pub update: Option<StableVersion>,
 }
 
-#[tauri::command]
-pub(crate) async fn get_versions(state: tauri::State<'_, ak_agent::Agent>) -> Result<Versions> {
+pub async fn versions(agent: &Agent) -> Versions {
     let sysd = ping_component(sysd_socket_path(SysdSocketID::Default)).await;
-    let update = if state
+    let update = if agent
         .settings()
         .await
         .telemetry
@@ -65,11 +65,11 @@ pub(crate) async fn get_versions(state: tauri::State<'_, ak_agent::Agent>) -> Re
     } else {
         None
     };
-    Ok(Versions {
+    Versions {
         agent: ak_meta::full_version(),
         sysd,
         update: update.filter(|l| is_newer(&l.version, &ak_meta::version())),
-    })
+    }
 }
 
 fn env_flag(name: &str) -> bool {
@@ -114,7 +114,7 @@ fn is_newer(upstream: &str, local: &str) -> bool {
 }
 
 /// Anonymous startup ping, same shape as authentik's `disable_startup_analytics` one.
-pub(crate) async fn send_startup_analytics() {
+pub async fn send_startup_analytics() {
     if cfg!(debug_assertions)
         || cfg!(test)
         || std::env::var_os("CI").is_some()
@@ -125,11 +125,13 @@ pub(crate) async fn send_startup_analytics() {
     let Ok(client) = ak_platform::http::client_builder().build() else {
         return;
     };
-    let install_id = hex::encode(Sha512::digest(tauri_plugin_os::hostname().as_bytes()));
+    let install_id = hex::encode(Sha512::digest(
+        gethostname::gethostname().to_string_lossy().as_bytes(),
+    ));
     let _ = client
         .post(ANALYTICS_URL)
         .header(reqwest::header::USER_AGENT, &install_id[..16])
-        .header(http::HeaderName::from_static("x-authentik-product"), "platform")
+        .header(reqwest::header::HeaderName::from_static("x-authentik-product"), "platform")
         .json(&serde_json::json!({
             "domain": "authentik",
             "name": "pageview",

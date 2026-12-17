@@ -1,35 +1,37 @@
-//! Joining and leaving domains through sysd's ctrl socket. Changes need an
-//! administrator, so on `PERMISSION_DENIED` the connection is elevated, which shows the
-//! OS's administrator dialog, and the call is retried on it.
+//! Joining and leaving domains through sysd's ctrl socket.
+//!
+//! Changes need an administrator, so on `PERMISSION_DENIED` the connection is elevated, which shows
+//! the OS's administrator dialog, and the call is retried on it.
 
-use ak_platform::{
+use eyre::{Result, eyre};
+use tonic::{Status, transport::Channel};
+
+use crate::{
     client::{elevate, sysd::Client},
     generated::sys_ctrl::{self, DomainEnrollRequest, system_ctrl_client::SystemCtrlClient},
     paths::SysdSocketID,
 };
-use tonic::{Status, transport::Channel};
-
-use super::Result;
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Domain {
-    name: String,
-    url: String,
-    managed: bool,
-    healthy: Option<bool>,
-    active: bool,
+pub struct Domain {
+    pub name: String,
+    pub url: String,
+    pub managed: bool,
+    pub healthy: Option<bool>,
+    pub active: bool,
 }
 
 async fn ctrl() -> Result<SystemCtrlClient<Channel>> {
     Ok(Client::new(SysdSocketID::CTRL)
         .await
-        .map_err(|e| format!("sysd is not reachable: {e}"))?
+        .map_err(|e| eyre!("sysd is not reachable: {e}"))?
         .ctrl())
 }
 
-fn message(status: &Status) -> String {
-    status.message().to_owned()
+/// sysd's refusals are meant to be shown to the user as they are.
+fn message(status: &Status) -> eyre::Report {
+    eyre!("{}", status.message())
 }
 
 /// [`elevate::as_admin`], with sysd's refusals shown by their message alone.
@@ -38,14 +40,15 @@ where
     F: Fn(SystemCtrlClient<Channel>) -> Fut,
     Fut: Future<Output = std::result::Result<tonic::Response<T>, Status>>,
 {
-    elevate::as_admin(prompt, call).await.map_err(|e| {
-        e.downcast_ref::<Status>()
-            .map_or_else(|| format!("{e:#}"), message)
-    })
+    elevate::as_admin(prompt, call)
+        .await
+        .map_err(|e| match e.downcast_ref::<Status>() {
+            Some(s) => message(s),
+            None => e,
+        })
 }
 
-#[tauri::command]
-pub(crate) async fn list_domains() -> Result<Vec<Domain>> {
+pub async fn list() -> Result<Vec<Domain>> {
     let res = ctrl()
         .await?
         .domain_list(())
@@ -66,8 +69,7 @@ pub(crate) async fn list_domains() -> Result<Vec<Domain>> {
         .collect())
 }
 
-#[tauri::command]
-pub(crate) async fn join_domain(name: String, authentik_url: String, token: String) -> Result<()> {
+pub async fn join(name: String, authentik_url: String, token: String) -> Result<()> {
     let prompt = format!("An administrator must approve joining this device to {name}.");
     as_admin(&prompt, |mut c| {
         let req = DomainEnrollRequest {
@@ -81,8 +83,7 @@ pub(crate) async fn join_domain(name: String, authentik_url: String, token: Stri
     .map(|_| ())
 }
 
-#[tauri::command]
-pub(crate) async fn leave_domain(name: String) -> Result<()> {
+pub async fn leave(name: String) -> Result<()> {
     let prompt = format!("An administrator must approve removing this device from {name}.");
     as_admin(&prompt, |mut c| {
         let req = sys_ctrl::Domain {

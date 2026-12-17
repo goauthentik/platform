@@ -4,18 +4,33 @@ use ak_platform::{
     events::EventBus,
     generated::agent_ctrl::{Profile, ProfileStatus},
     paths::xdg_config_path,
+    setup,
     storage::cfgmgr::ConfigManager,
+    string::PlatformString,
 };
-use ak_platform_authz::PromptAccount;
-use eyre::{Result, bail};
+use ak_platform_authz::{
+    Caller, Operation, PromptAccount,
+    sys::{self, AuthorizationRequest},
+};
+use authentik_client::{apis::core_api::core_users_me_retrieve, models::SessionUser};
+use eyre::{OptionExt as _, Result, WrapErr as _, bail};
+use url::Url;
 use waitgroup::WaitGroup;
 
 use crate::{
-    config::{ConfigV1, ConfigV1Profile, Settings},
+    config::{ConfigV1, ConfigV1Profile, Settings, SettingsView},
     grpc::AgentGRPCServer,
     ssh::AgentSSHServer,
     token::global::GlobalTokenManager,
 };
+
+#[derive(serde::Serialize)]
+pub struct ProfileView {
+    #[serde(flatten)]
+    pub profile: Profile,
+    /// Cached, so it's still shown when the session can't renew.
+    pub avatar: String,
+}
 
 #[derive(Clone)]
 pub struct Agent {
@@ -38,6 +53,126 @@ impl Agent {
 
     pub async fn settings(&self) -> Settings {
         self.cfg.read().await.settings.effective()
+    }
+
+    pub async fn settings_view(&self) -> SettingsView {
+        let user = self.cfg.read().await.settings.clone();
+        SettingsView {
+            effective: user.effective(),
+            policy: Settings::policy().clone(),
+            user,
+        }
+    }
+
+    /// Replaces the user's settings. The policy still applies on top of them.
+    pub async fn set_settings(&self, settings: Settings) -> Result<()> {
+        self.cfg.write().await.settings = settings;
+        self.cfg.save().await
+    }
+
+    /// Shows the authorization prompt as configured, without granting anything. True if approved.
+    pub async fn test_prompt(&self) -> Result<bool> {
+        let settings = self.settings().await;
+        let active = self.cfg.read().await.active_profile.clone();
+        let account = self.prompt_account(&active).await;
+        // This process is the caller, so the prompt shows it like any other.
+        let caller = tokio::task::spawn_blocking(|| Caller::from_pid(std::process::id())).await?;
+        sys::prompt(AuthorizationRequest {
+            // Reads as "authentik Agent wants to read your authentik account info".
+            operation: Operation::WhoAmI,
+            msg: PlatformString::new_with_default("show a test authorization prompt"),
+            caller,
+            target: String::new(),
+            account,
+            custom_prompt: settings.experimental.custom_prompt.unwrap_or(false),
+            details: Vec::new(),
+            note: None,
+        })
+        .await
+    }
+
+    /// Signs in to authentik with the device flow and saves the result as profile `name`.
+    /// `on_url` gets the URL the user has to open.
+    pub async fn login<C: FnOnce(Url) -> Result<()>>(
+        &self,
+        name: &str,
+        authentik_url: String,
+        client_id: String,
+        app_slug: String,
+        on_url: C,
+    ) -> Result<()> {
+        // Checked again when saving; this only spares a login that can't be saved.
+        let rules = self.settings().await.profile_management;
+        rules.check_url(&authentik_url)?;
+        let prof = setup::setup(
+            setup::Options {
+                authentik_url: Url::parse(&authentik_url).wrap_err("invalid authentik URL")?,
+                app_slug: app_slug.clone(),
+                client_id: client_id.clone(),
+                user_agent: ak_meta::user_agent(),
+                require_dpop: rules.require_dpop.unwrap_or(false),
+            },
+            on_url,
+        )
+        .await
+        .wrap_err("device flow setup failed")?;
+        let (Some(at), Some(rt)) = (prof.access_token, prof.refresh_token) else {
+            bail!("device flow setup did not return access/refresh token");
+        };
+        self.setup_profile(
+            name,
+            ConfigV1Profile::from_tokens(
+                authentik_url,
+                app_slug,
+                client_id,
+                at,
+                rt,
+                prof.dpop_private_key_pem.unwrap_or_default(),
+            ),
+        )
+        .await
+        .wrap_err("failed to save profile")
+    }
+
+    /// [`Self::login`] again with an existing profile's settings, e.g. after its refresh token
+    /// expired.
+    pub async fn reauth<C: FnOnce(Url) -> Result<()>>(&self, name: &str, on_url: C) -> Result<()> {
+        let prof = self.profile(name).await?;
+        self.login(
+            name,
+            prof.authentik_url,
+            prof.client_id,
+            prof.app_slug,
+            on_url,
+        )
+        .await
+    }
+
+    /// The signed-in user of `name`. Caches their avatar, so it's still shown when the session
+    /// can't renew.
+    pub async fn user_info(&self, name: &str) -> Result<SessionUser> {
+        let prof = self.profile(name).await?;
+        let cached_avatar = prof.avatar.clone();
+        let me = core_users_me_retrieve(&prof.api_config()?).await?;
+        if cached_avatar != me.user.avatar {
+            if let Some(p) = self.cfg.write().await.profiles.get_mut(name) {
+                p.avatar.clone_from(&me.user.avatar);
+            }
+            if let Err(e) = self.cfg.save().await {
+                tracing::warn!(profile = name, "failed to cache avatar: {e:?}");
+            }
+        }
+        Ok(me)
+    }
+
+    async fn profile(&self, name: &str) -> Result<ConfigV1Profile> {
+        self.cfg
+            .read()
+            .await
+            .profiles
+            .get(name)
+            .cloned()
+            .ok_or_eyre("profile not found")
     }
 
     /// The account of `profile`, as authorization prompts show it.
@@ -113,6 +248,22 @@ impl Agent {
             profiles.push(profile);
         }
         profiles
+    }
+
+    /// [`Self::list_profiles`] with each profile's cached avatar.
+    pub async fn profile_views(&self) -> Vec<ProfileView> {
+        let profiles = self.list_profiles().await;
+        let cfg = self.cfg.read().await;
+        profiles
+            .into_iter()
+            .map(|profile| ProfileView {
+                avatar: cfg
+                    .profiles
+                    .get(&profile.name)
+                    .map_or_default(|p| p.avatar.clone()),
+                profile,
+            })
+            .collect()
     }
 
     /// Remove a profile. If it was active, another remaining profile (if any) becomes active.

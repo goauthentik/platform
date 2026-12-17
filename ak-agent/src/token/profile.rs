@@ -43,6 +43,18 @@ pub struct ProfileReauthRequired {
     pub profile: String,
 }
 
+impl ProfileReauthRequired {
+    pub fn notification(&self) -> (&'static str, String) {
+        (
+            "Sign in again",
+            format!(
+                "The session for profile '{}' expired. Open the authentik Agent to sign in again.",
+                self.profile
+            ),
+        )
+    }
+}
+
 /// Outcome of the most recent failed renewal.
 #[derive(Clone, Debug)]
 pub struct RenewFailure {
