@@ -22,6 +22,12 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS`.
 
+Every file also has a build provenance attestation, which shows that it was built by this repository's release workflow. Verify a file with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify authentik_chrome.zip --repo goauthentik/platform
+```
+
 ## Development
 
 The primary supported development environment is the devcontainer included with this repo. It runs next to a test machine container (`containers/test`, built by `make containers/test/local-build`) and a local authentik on port 9123.
