@@ -22,6 +22,13 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS`.
 
+`SHA256SUMS.asc` is its signature, made with the same key that signs the [package repositories](https://pkg.goauthentik.io). To check it:
+
+```sh
+curl -fsSL https://pkg.goauthentik.io/keys/gpg-key.asc | gpg --import
+gpg --verify SHA256SUMS.asc SHA256SUMS
+```
+
 Every file also has a build provenance attestation, which shows that it was built by this repository's release workflow. Verify a file with the [GitHub CLI](https://cli.github.com):
 
 ```sh
