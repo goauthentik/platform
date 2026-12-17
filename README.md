@@ -12,6 +12,16 @@
 > [!CAUTION]
 > The authentik Platform is in a pre-alpha state and features/behaviors might change without notice. Use at your own risk.
 
+## Verifying a release
+
+Each [release](https://github.com/goauthentik/platform/releases) has a `SHA256SUMS` file with the SHA-256 checksum of every other file. Download it next to the files and run:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS`.
+
 ## Development
 
 The primary supported development environment is the devcontainer included with this repo. It runs next to a test machine container (`containers/test`, built by `make containers/test/local-build`) and a local authentik on port 9123.

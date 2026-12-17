@@ -164,15 +164,25 @@ jobs:
         with:
           name: all-packages
           path: ./packages
+      # Copied under the names GitHub gives the assets (spaces become dots),
+      # so SHA256SUMS matches the files users download.
+      - name: Collect release files and checksums
+        run: |
+          set -euo pipefail
+          mkdir release
+          cp packages/authentik_browser-ext/browser-ext/authentik_chrome.zip release/
+          cp packages/authentik_browser-ext/browser-ext/authentik_firefox.zip release/
+          cp "packages/authentik_package-macos/authentik Agent Installer.pkg" release/authentik.Agent.Installer.pkg
+          cp "packages/authentik_package-windows/authentik Agent Installer.msi" release/authentik.Agent.Installer.msi
+          cp packages/authentik_package-linux-*/*/*.pkg.tar.zst release/
+          cd release
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           token: ${{ steps.app-token.outputs.token }}
-          files: |
-            ./packages/authentik_browser-ext/browser-ext/authentik_chrome.zip
-            ./packages/authentik_browser-ext/browser-ext/authentik_firefox.zip
-            ./packages/authentik_package-macos/authentik Agent Installer.pkg
-            ./packages/authentik_package-windows/authentik Agent Installer.msi
-            ./packages/authentik_package-linux-*/*/*.pkg.tar.zst
+          fail_on_unmatched_files: true
+          files: ./release/*
       - id: get-version
         run: |
           VERSION=$(make print-version 2> /dev/null)
@@ -214,9 +224,9 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release download "$TAG" -R "${{ github.repository }}" -p authentik.Agent.Installer.pkg -O agent.pkg
-          SHA=$(sha256sum agent.pkg | cut -d' ' -f1)
-          rm agent.pkg
+          SHA=$(gh release download "$TAG" -R "${{ github.repository }}" -p SHA256SUMS -O - \
+            | awk '$2 == "authentik.Agent.Installer.pkg" { print $1 }')
+          test -n "$SHA"
           sed -i \
             -e "s/^  version \".*\"/  version \"${TAG#v}\"/" \
             -e "s/^  sha256 \".*\"/  sha256 \"${SHA}\"/" \
