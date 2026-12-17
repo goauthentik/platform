@@ -169,7 +169,7 @@ unsafe fn catalog_member(
         )
     }
     .ok()?;
-    let hash = &mut hash[..usize::try_from(len).ok()?];
+    let hash = hash.get_mut(..usize::try_from(len).ok()?)?;
     // SAFETY: `admin` is a valid catalog admin context and `hash` a valid slice.
     let catalog = unsafe { CryptCATAdminEnumCatalogFromHash(admin, hash, None, None) };
     if catalog == 0 {
@@ -245,7 +245,8 @@ unsafe fn signer_name(data: &WINTRUST_DATA) -> Option<String> {
     })
     .ok()?;
     // n counts the trailing NUL; 1 means an empty name.
-    (n > 1).then(|| String::from_utf16_lossy(&buf[..n - 1]))
+    let name = buf.get(..n.checked_sub(1)?)?;
+    (!name.is_empty()).then(|| String::from_utf16_lossy(name))
 }
 
 /// Name from the version resource and the executable's icon.
@@ -368,8 +369,8 @@ pub(crate) fn account_name(sid: &str) -> Option<String> {
     let _ = unsafe { LocalFree(Some(HLOCAL(psid.0))) };
     found.ok()?;
     // On success the lengths exclude the trailing NUL.
-    let name = String::from_utf16_lossy(&name[..usize::try_from(name_len).ok()?]);
-    let domain = String::from_utf16_lossy(&domain[..usize::try_from(domain_len).ok()?]);
+    let name = String::from_utf16_lossy(name.get(..usize::try_from(name_len).ok()?)?);
+    let domain = String::from_utf16_lossy(domain.get(..usize::try_from(domain_len).ok()?)?);
     Some(if domain.is_empty() {
         name
     } else {

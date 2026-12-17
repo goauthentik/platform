@@ -111,8 +111,7 @@ unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
     // SAFETY: `title` is a local buffer; the slice carries its length.
     let len = unsafe { GetWindowTextW(hwnd, &mut title) };
     if len <= 0_i32
-        || String::from_utf16_lossy(&title[..usize::try_from(len).unwrap_or_default()])
-            != ak_ee_wcp_wire::WINDOW_TITLE
+        || String::from_utf16_lossy(utf16_prefix(&title, len)) != ak_ee_wcp_wire::WINDOW_TITLE
     {
         return true.into();
     }
@@ -160,7 +159,15 @@ fn is_browser_host(pid: u32) -> bool {
         return false;
     }
 
-    String::from_utf16_lossy(&buf[..usize::try_from(len).unwrap_or_default()])
+    String::from_utf16_lossy(utf16_prefix(&buf, len))
         .to_ascii_lowercase()
         .ends_with("ak_browser.exe")
+}
+
+/// The first `len` units of a buffer a Win32 call filled in, empty if `len` is out of range.
+fn utf16_prefix<L: TryInto<usize>>(buf: &[u16], len: L) -> &[u16] {
+    len.try_into()
+        .ok()
+        .and_then(|len| buf.get(..len))
+        .unwrap_or_default()
 }

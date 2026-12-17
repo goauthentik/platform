@@ -397,7 +397,7 @@ impl ProfileTokenManager {
             let body = res.text().await?;
             // RFC 6749 5.2: an expired or revoked refresh token is `invalid_grant`.
             if serde_json::from_str::<serde_json::Value>(&body)
-                .is_ok_and(|v| v["error"] == "invalid_grant")
+                .is_ok_and(|v| v.get("error").is_some_and(|e| e == "invalid_grant"))
             {
                 return Err(ReauthRequired(self.profile_name.clone()).into());
             }
