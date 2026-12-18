@@ -47,6 +47,7 @@ impl Display for SigningKeyError {
     }
 }
 
+#[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
 impl Error for SigningKeyError {}
 
 /// A P-256 key that signs with ES256 (ECDSA over SHA-256).

@@ -25,7 +25,7 @@ eyre = { workspace = true }
 gethostname = { workspace = true }
 hex = { workspace = true }
 jsonwebtoken = { workspace = true }
-p256 = { version = "0.13", features = ["jwk"] }
+p256 = { workspace = true, features = ["jwk"] }
 oauth2 = { workspace = true }
 pbjson-types = { workspace = true }
 reqwest = { workspace = true }

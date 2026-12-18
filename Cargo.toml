@@ -203,6 +203,7 @@ objc2-foundation = { version = "0.3", default-features = false }
 pbjson = "0.9.0"
 pbjson-types = "0.9.0"
 proc-macro2 = "1"
+p256 = "0.13"
 prost = "0.14"
 psl = "2"
 quote = "1"

@@ -15,7 +15,7 @@ chrono = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 hardware-enclave = { workspace = true }
-p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+p256 = { workspace = true, features = ["ecdsa", "pkcs8"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = { workspace = true }

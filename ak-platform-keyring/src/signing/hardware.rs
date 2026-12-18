@@ -59,6 +59,10 @@ impl HardwareKeyStore {
     }
 }
 
+#[expect(
+    clippy::missing_trait_methods,
+    reason = "open_or_generate's default is all this store needs"
+)]
 impl SigningKeyStore for HardwareKeyStore {
     fn open(&self, label: &str) -> Result<Box<dyn SigningKey>, SigningKeyError> {
         let signer = self.signer(label)?;
