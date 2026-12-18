@@ -285,3 +285,107 @@ export async function joinDomain(name: string, authentikUrl: string, token: stri
 export async function leaveDomain(name: string): Promise<void> {
     await invoke("leave_domain", { name });
 }
+
+export type CheckStatus = "ok" | "warning" | "error";
+
+export interface Check {
+    status: CheckStatus;
+    title: string;
+    detail: string;
+}
+
+export interface DiagnosticsDomain extends Domain {
+    /** Seconds this device's clock is ahead of the domain's authentik. */
+    clockSkewSecs?: number;
+    reachError?: string;
+}
+
+export interface PsoExtension {
+    identifier: string;
+    version: string;
+    path: string;
+    enabled?: boolean;
+}
+
+export interface PlatformSso {
+    device?: Record<string, unknown>;
+    login?: Record<string, unknown>;
+    user?: Record<string, unknown>;
+    tokens?: { received?: string; expiration?: string; expired: boolean };
+}
+
+export interface Esso {
+    extensionIdentifier: string;
+    teamIdentifier: string;
+    type: string;
+    urls: string[];
+    /** `authsrv:` entries of the associated domains profile. */
+    associatedDomains: string[];
+    /** authentik URL MDM configured for this device. */
+    managedUrl?: string;
+}
+
+export interface LinuxModule {
+    /** Unset when it's in none of `searched`. */
+    path?: string;
+    searched: string[];
+}
+
+export interface Linux {
+    nssModule: LinuxModule;
+    pamModule: LinuxModule;
+    /** Sources of the databases authentik serves, from `/etc/nsswitch.conf`. */
+    nsswitch: Record<string, string>;
+    /** `/etc/pam.d` files using `pam_authentik.so`, with the management groups that do. */
+    pamServices: { service: string; types: string[] }[];
+    directory?: { users: number; groups: number; currentUserListed: boolean };
+    sysdUnit?: string;
+    currentUser?: string;
+    errors: string[];
+}
+
+export interface Windows {
+    /** Unset when it isn't registered. */
+    credentialProvider?: {
+        disabled: boolean;
+        excludedByPolicy: boolean;
+        dll?: string;
+        missing: string[];
+    };
+    /** What the credential provider cached from sysd. */
+    cachedCapabilities?: { interactiveAuthAvailable: boolean; debug: boolean };
+    webview2?: string;
+    nativeHosts: { browser: string; manifest?: string; exists: boolean }[];
+}
+
+export interface Diagnostics {
+    checks: Check[];
+    app: { version: string; debugBuild: boolean; os: string; executable?: string };
+    sysd: ComponentVersion & { capabilities: string[] };
+    domains: DiagnosticsDomain[];
+    domainsError?: string;
+    profiles: Omit<profile, "lastRenewed" | "nextRenew" | "avatar">[];
+    paths: { label: string; path: string; exists: boolean }[];
+    /** Only on macOS. */
+    macos?: {
+        mdm: Record<string, string>;
+        extensions: PsoExtension[];
+        platformSso: PlatformSso;
+        esso?: Esso;
+        errors: string[];
+    };
+    /** Only on Linux. */
+    linux?: Linux;
+    /** Only on Windows. */
+    windows?: Windows;
+}
+
+/** Key material and the device token are left out, so the result can be shared. */
+export async function diagnostics(): Promise<Diagnostics> {
+    return await invoke<Diagnostics>("diagnostics");
+}
+
+/** The last 15 minutes of authentik's log lines, plus the OS's related ones with `system`. */
+export async function diagnosticLogs(system: boolean): Promise<string> {
+    return await invoke<string>("diagnostic_logs", { system });
+}

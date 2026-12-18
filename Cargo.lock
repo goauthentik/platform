@@ -235,6 +235,7 @@ dependencies = [
  "ak-platform-authz",
  "ak-platform-keyring",
  "authentik-client",
+ "chrono",
  "eyre",
  "sentry",
  "serde",
@@ -250,6 +251,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "winreg",
 ]
 
 [[package]]
