@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use eyre::Result;
 use serde::Serialize;
 use serde_json::{Map, Value};
+use url::Url;
 
-use super::{Check, Status, run, same_origin, tail};
+use super::{Check, Status, run, tail};
 
 const EXTENSION_IDS: [&str; 2] = [
     "io.goauthentik.platform.psso",
@@ -184,7 +185,7 @@ impl MacOs {
             ));
             return;
         }
-        let host = url::Url::parse(domain)
+        let host = Url::parse(domain)
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_default();
@@ -514,6 +515,17 @@ impl SsoTokens {
     }
 }
 
+fn same_origin(a: &str, b: &str) -> bool {
+    match (Url::parse(a), Url::parse(b)) {
+        (Ok(a), Ok(b)) => {
+            a.scheme() == b.scheme()
+                && a.host_str() == b.host_str()
+                && a.port_or_known_default() == b.port_or_known_default()
+        }
+        _ => false,
+    }
+}
+
 fn str_value<'a>(map: &'a Map<String, Value>, key: &str) -> &'a str {
     map.get(key).and_then(Value::as_str).unwrap_or_default()
 }
@@ -586,6 +598,18 @@ Expiration:
         let domains = parse_associated_domains(&v);
         assert_eq!(domains.len(), 2);
         assert_eq!(authsrv_host(&domains[1]), "dev.example.com");
+    }
+
+    #[test]
+    fn compares_origins() {
+        assert!(same_origin(
+            "https://auth.example.com/endpoint/apple/sso/token/",
+            "https://auth.example.com"
+        ));
+        assert!(!same_origin(
+            "https://auth.example.com/token/",
+            "https://other.example.com"
+        ));
     }
 
     #[test]

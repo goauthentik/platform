@@ -21,7 +21,6 @@ use chrono::{DateTime, Utc};
 use eyre::{OptionExt as _, Result, bail};
 use serde::Serialize;
 use tokio::process::Command;
-use url::Url;
 
 use crate::{Agent, version::ComponentVersion};
 
@@ -379,32 +378,9 @@ fn tail(out: &str) -> String {
     out.lines().skip(skip).collect::<Vec<_>>().join("\n")
 }
 
-fn same_origin(a: &str, b: &str) -> bool {
-    match (Url::parse(a), Url::parse(b)) {
-        (Ok(a), Ok(b)) => {
-            a.scheme() == b.scheme()
-                && a.host_str() == b.host_str()
-                && a.port_or_known_default() == b.port_or_known_default()
-        }
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn compares_origins() {
-        assert!(same_origin(
-            "https://auth.example.com/endpoint/apple/sso/token/",
-            "https://auth.example.com"
-        ));
-        assert!(!same_origin(
-            "https://auth.example.com/token/",
-            "https://other.example.com"
-        ));
-    }
 
     #[test]
     fn keeps_last_lines() {
