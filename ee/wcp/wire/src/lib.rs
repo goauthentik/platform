@@ -97,9 +97,13 @@ impl TryFrom<HostReportProto> for HostReport {
 /// sign-in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostCommand {
-    /// Load `url`, injecting `header_token` on every request, and show the
-    /// window once the page is up.
-    StartSignIn { url: String, header_token: String },
+    /// Load `url`, injecting `header_token` (and `header_token_v2`, when not
+    /// empty) on every request, and show the window once the page is up.
+    StartSignIn {
+        url: String,
+        header_token: String,
+        header_token_v2: String,
+    },
     /// Close without completing the flow.
     Cancel,
 }
@@ -116,17 +120,22 @@ struct StartSignInProto {
     url: String,
     #[prost(string, tag = "2")]
     header_token: String,
+    #[prost(string, tag = "3")]
+    header_token_v2: String,
 }
 
 impl From<&HostCommand> for HostCommandProto {
     fn from(c: &HostCommand) -> Self {
         let command = match c {
-            HostCommand::StartSignIn { url, header_token } => {
-                CommandKind::StartSignIn(StartSignInProto {
-                    url: url.clone(),
-                    header_token: header_token.clone(),
-                })
-            }
+            HostCommand::StartSignIn {
+                url,
+                header_token,
+                header_token_v2,
+            } => CommandKind::StartSignIn(StartSignInProto {
+                url: url.clone(),
+                header_token: header_token.clone(),
+                header_token_v2: header_token_v2.clone(),
+            }),
             HostCommand::Cancel => CommandKind::Cancel(true),
         };
         Self {
@@ -143,6 +152,7 @@ impl TryFrom<HostCommandProto> for HostCommand {
             Some(CommandKind::StartSignIn(start)) => Ok(Self::StartSignIn {
                 url: start.url,
                 header_token: start.header_token,
+                header_token_v2: start.header_token_v2,
             }),
             Some(CommandKind::Cancel(_)) => Ok(Self::Cancel),
             None => Err(WireError::MissingOutcome),
@@ -337,6 +347,11 @@ pub const TOKEN_QUERY_PARAM: &str = "ak-auth-ia-token";
 /// request the sign-in window makes.
 pub const AUTH_HEADER_NAME: &str = "X-Authentik-Platform-Auth-DTH";
 
+/// Its successor: a short-lived JWT signed with the device token (see
+/// `ak_sysd_core::sign_endpoint_token`), sent alongside the hash while
+/// authentik still accepts both.
+pub const AUTH_HEADER_V2_NAME: &str = "X-Authentik-Platform-Auth-DTH-V2";
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -411,6 +426,7 @@ mod tests {
             HostCommand::StartSignIn {
                 url: "https://authentik.company/if/flow/default/".to_string(),
                 header_token: "header-token".to_string(),
+                header_token_v2: "header-token-v2".to_string(),
             },
             HostCommand::Cancel,
         ] {

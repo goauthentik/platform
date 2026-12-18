@@ -30,6 +30,7 @@ use windows::{
 };
 
 const HEADER_TOKEN: &str = "credui-registration-header-token";
+const HEADER_TOKEN_V2: &str = "credui-registration-header-token-v2";
 const VALID_TOKEN: &str = "credui-registration-valid-token";
 const USERNAME: &str = "credui-registration-user";
 
@@ -65,6 +66,7 @@ async fn registered_provider_completes_sign_in_via_real_com_activation() {
     let _mock = mock_sysd::start(mock_sysd::MockConfig {
         interactive_auth_url: server.url.clone(),
         header_token: HEADER_TOKEN.to_string(),
+        header_token_v2: HEADER_TOKEN_V2.to_string(),
         valid_token: VALID_TOKEN.to_string(),
         username: USERNAME.to_string(),
     })

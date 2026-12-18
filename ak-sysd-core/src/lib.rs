@@ -253,7 +253,7 @@ impl Sysd {
         Ok(is_endpoint_flow(&url, &e.authentik_url, &flows))
     }
 
-    /// A fresh single-use JWT proving this device to the endpoint stage, see
+    /// A fresh JWT, single use per transaction, proving this device to the endpoint stage, see
     /// [`sign_endpoint_token`].
     pub async fn sign_endpoint_token(&self) -> Result<String, SysdError> {
         let e = self.enrollment().await?;
@@ -301,12 +301,15 @@ struct EndpointTokenClaims<'a> {
     aud: &'a str,
     iat: u64,
     exp: u64,
-    /// Random per token, so the stage can accept each token only once.
+    /// Random per token, so the stage can bind each token to the one transaction (flow execution
+    /// or interactive sign-in) that first presents it, and refuse it in any other.
     jti: String,
 }
 
 /// A JWT proving this device to the endpoint stage: HS512 with the device token, `iss` is the
-/// device identifier sent at enrollment. Mint a fresh one per flow; each is single-use.
+/// device identifier sent at enrollment. Single use per transaction: mint a fresh one for each
+/// flow or interactive sign-in. Within that transaction the same token may be sent on every
+/// request, as the sign-in windows do with `X-Authentik-Platform-Auth-DTH-V2`.
 pub fn sign_endpoint_token(
     device_token: &str,
     device_identifier: &str,
