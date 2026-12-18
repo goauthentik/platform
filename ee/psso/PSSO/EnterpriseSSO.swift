@@ -67,9 +67,15 @@ extension AuthenticationViewController: ASAuthorizationProviderExtensionAuthoriz
         _ request: ASAuthorizationProviderExtensionAuthorizationRequest
     ) async -> Bool {
         // ponytail: assumes authentik at the root of the host; use the enrollment URL for subpaths.
-        guard let tokens = request.loginManager?.ssoTokens,
+        guard let loginManager = request.loginManager,
+            let tokens = loginManager.ssoTokens,
             let session = tokens["session_key"] as? String,
             let origin = URL(string: "/", relativeTo: request.url)?.absoluteURL,
+            // The session belongs to the instance Platform SSO signed in with; with several
+            // domains enrolled, never send it to another one.
+            let issuer = loginManager.loginConfiguration?.tokenEndpointURL,
+            issuer.scheme == origin.scheme, issuer.host() == origin.host(),
+            issuer.port == origin.port,
             await self.isValidSession(session, origin: origin)
         else {
             return false
