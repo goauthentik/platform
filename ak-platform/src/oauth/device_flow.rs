@@ -220,6 +220,7 @@ pub async fn poll_for_device_token(
 
 #[cfg(test)]
 mod tests {
+    use ak_platform_keyring::signing::software::SoftwareSigningKey;
     use serde_json::json;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
@@ -227,7 +228,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::dpop::{DpopKeyPair, DpopSigner, LocalDpopProver};
+    use crate::dpop::LocalDpopProver;
 
     fn test_auth(interval: Duration) -> Result<DeviceAuthorization> {
         Ok(DeviceAuthorization {
@@ -388,7 +389,7 @@ mod tests {
 
         let url = Url::parse(&format!("{}/token/", server.uri()))?;
         let auth = test_auth(Duration::from_millis(10))?;
-        let signer = DpopSigner::Software(DpopKeyPair::generate());
+        let signer = SoftwareSigningKey::generate();
         let prover = LocalDpopProver(&signer);
         let result =
             poll_for_device_token(&url, "client-id", &auth, Some(&prover), "test-agent").await?;

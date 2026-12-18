@@ -389,7 +389,7 @@ impl AgentAuth for AgentGRPCServer {
             .ok_or_else(|| Status::failed_precondition("profile has no DPoP key"))?;
 
         let proof = build_proof(
-            &signer,
+            signer.as_ref(),
             &inner.htm,
             &inner.htu,
             inner.code_for_c_s256.as_deref(),

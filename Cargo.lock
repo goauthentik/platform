@@ -510,6 +510,7 @@ name = "ak-platform"
 version = "0.80.0"
 dependencies = [
  "ak-meta",
+ "ak-platform-keyring",
  "base64 0.23.1",
  "bytes",
  "chrono",
@@ -517,7 +518,6 @@ dependencies = [
  "env_filter",
  "eventlog",
  "eyre",
- "hardware-enclave",
  "http 1.6.0",
  "http-body",
  "http-body-util",
@@ -638,12 +638,14 @@ dependencies = [
 name = "ak-platform-keyring"
 version = "0.80.0"
 dependencies = [
- "ak-platform",
  "android-native-keyring-store",
  "chrono",
  "core-foundation 0.10.1",
+ "dirs-next",
  "eyre",
+ "hardware-enclave",
  "keyring-core",
+ "p256",
  "secret-service",
  "security-framework 3.7.0",
  "serde",

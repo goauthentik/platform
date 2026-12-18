@@ -18,6 +18,7 @@ pub mod windows;
 pub mod memory;
 
 pub mod cache;
+pub mod signing;
 
 /// A backend capable of storing, retrieving and deleting credentials.
 ///
@@ -71,11 +72,14 @@ pub fn store() -> &'static DefaultStore {
     &INSTANCE
 }
 
+/// Reverse-DNS prefix of all agent credential entries.
+#[cfg(debug_assertions)]
+pub const SERVICE_PREFIX: &str = "io.goauthentik.agent-debug";
+#[cfg(not(debug_assertions))]
+pub const SERVICE_PREFIX: &str = "io.goauthentik.agent";
+
 pub fn service(name: &str) -> String {
-    #[cfg(debug_assertions)]
-    return format!("io.goauthentik.agent-debug.{name}");
-    #[cfg(not(debug_assertions))]
-    return format!("io.goauthentik.agent.{name}");
+    format!("{SERVICE_PREFIX}.{name}")
 }
 
 #[derive(Debug)]

@@ -1,10 +1,7 @@
 use std::sync::Arc;
 
 use ak_platform::{
-    dpop::{
-        DpopKeyPair, DpopSigner, LocalDpopProver,
-        hardware::{HardwareKeyError, HardwareSigningKey},
-    },
+    dpop::{DpopSigner, LocalDpopProver, thumbprint},
     events::EventBus,
     generated::agent_ctrl::{Profile, ProfileStatus},
     paths::xdg_config_path,
@@ -16,13 +13,16 @@ use ak_platform_authz::{
     Caller, Operation, PromptAccount,
     sys::{self, AuthorizationRequest},
 };
+use ak_platform_keyring::signing::{
+    KeyBackend, SigningKeyError, SigningKeyStore as _, software::SoftwareSigningKey,
+};
 use authentik_client::{apis::core_api::core_users_me_retrieve, models::SessionUser};
 use eyre::{OptionExt as _, Result, WrapErr as _, bail, eyre};
 use url::Url;
 use waitgroup::WaitGroup;
 
 use crate::{
-    config::{ConfigV1, ConfigV1Profile, DpopKeyBackend, Settings, SettingsView},
+    config::{ConfigV1, ConfigV1Profile, DpopKeyBackend, Settings, SettingsView, dpop_key_store},
     grpc::AgentGRPCServer,
     ssh::AgentSSHServer,
     token::global::GlobalTokenManager,
@@ -126,8 +126,8 @@ impl Agent {
                 require_dpop: rules.require_dpop.unwrap_or(false),
             },
             setup::DpopKey {
-                jkt: signer.thumbprint()?,
-                prover: &LocalDpopProver(&signer),
+                jkt: thumbprint(signer.as_ref())?,
+                prover: &LocalDpopProver(signer.as_ref()),
             },
             on_url,
         )
@@ -208,41 +208,35 @@ impl Agent {
         app_slug: String,
         client_id: String,
     ) -> Result<(DpopSigner, bool)> {
-        let software = || -> Result<_> {
-            let kp = DpopKeyPair::generate();
-            let pem = kp.to_pkcs8_pem()?;
-            Ok((
-                DpopSigner::Software(kp),
-                DpopKeyBackend::Software,
-                pem,
-                false,
-            ))
+        let software = || -> Result<(DpopSigner, String)> {
+            let key = SoftwareSigningKey::generate();
+            let pem = key.to_pkcs8_pem()?;
+            Ok((Box::new(key), pem))
         };
-        let (signer, dpop_key_backend, dpop_private_key, hardware_backed) =
-            match HardwareSigningKey::open_or_generate(name) {
-                Ok(hw) => (
-                    DpopSigner::Hardware(hw),
-                    DpopKeyBackend::Hardware,
-                    String::new(),
-                    true,
-                ),
-                Err(HardwareKeyError::NotAvailable) => {
-                    tracing::info!(
-                        profile = name,
-                        "no hardware key storage available on this device, using a software DPoP \
-                         key"
-                    );
-                    software()?
-                }
-                Err(HardwareKeyError::Other(e)) => {
-                    tracing::warn!(
-                        profile = name,
-                        error = %e,
-                        "hardware DPoP key generation failed, falling back to a software key"
-                    );
-                    software()?
-                }
-            };
+        let (signer, dpop_private_key) = match dpop_key_store()?.open_or_generate(name) {
+            Ok(key) => (key, String::new()),
+            Err(SigningKeyError::NotAvailable) => {
+                tracing::info!(
+                    profile = name,
+                    "no hardware key storage available on this device, using a software DPoP key"
+                );
+                software()?
+            }
+            Err(e) => {
+                tracing::warn!(
+                    profile = name,
+                    error = %e,
+                    "hardware DPoP key generation failed, falling back to a software key"
+                );
+                software()?
+            }
+        };
+        let hardware_backed = signer.backend() == KeyBackend::Hardware;
+        let dpop_key_backend = if hardware_backed {
+            DpopKeyBackend::Hardware
+        } else {
+            DpopKeyBackend::Software
+        };
 
         {
             let mut cfg = self.cfg.write().await;

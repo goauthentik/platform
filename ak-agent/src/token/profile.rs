@@ -388,7 +388,7 @@ impl ProfileTokenManager {
             .header(reqwest::header::USER_AGENT, user_agent());
 
         if let Some(signer) = &dpop_signer {
-            let proof = ak_platform::dpop::build_proof(signer, "POST", &token_url, None)?;
+            let proof = ak_platform::dpop::build_proof(signer.as_ref(), "POST", &token_url, None)?;
             req = req.header("DPoP", proof);
         }
 

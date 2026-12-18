@@ -2,13 +2,20 @@ use std::{collections::HashMap, fmt::Debug};
 
 use ak_meta::user_agent;
 use ak_platform::{
-    dpop::{DpopKeyPair, DpopSigner, hardware::HardwareSigningKey},
+    dpop::DpopSigner,
     http::client_builder,
     log::{LevelFilter, set_log_level},
-    paths::DEFAULT_PROFILE,
+    paths::{DEFAULT_PROFILE, xdg_config_path},
     storage::cfgmgr::schema::Config,
 };
-use ak_platform_keyring::{self, KeyringStore as _};
+use ak_platform_keyring::{
+    self, KeyringStore as _,
+    signing::{
+        SigningKeyStore as _,
+        hardware::{HardwareKeyStore, KeyPolicy},
+        software::SoftwareSigningKey,
+    },
+};
 use authentik_client::apis::configuration::Configuration;
 use eyre::Result;
 use reqwest::Client;
@@ -17,6 +24,17 @@ use serde::{Deserialize, Serialize};
 pub mod policy;
 pub mod settings;
 pub use settings::{Settings, SettingsView, SshFallbackAgentConfig};
+
+/// Hardware-backed `DPoP` keys, labelled by profile name. They sign silently:
+/// every background token refresh needs a proof, so a user-presence prompt
+/// would break unattended renewal.
+pub fn dpop_key_store() -> Result<HardwareKeyStore> {
+    Ok(HardwareKeyStore::new(
+        "dpop",
+        xdg_config_path("dpop-keys")?,
+        KeyPolicy::Silent,
+    ))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -187,12 +205,11 @@ impl ConfigV1Profile {
     pub fn dpop_signer(&self, profile_name: &str) -> Result<Option<DpopSigner>> {
         match self.dpop_key_backend {
             DpopKeyBackend::None => Ok(None),
-            DpopKeyBackend::Software => Ok(Some(DpopSigner::Software(
-                DpopKeyPair::from_pkcs8_pem(&self.dpop_private_key)?,
-            ))),
-            DpopKeyBackend::Hardware => Ok(Some(DpopSigner::Hardware(
-                HardwareSigningKey::open_or_generate(profile_name)?,
-            ))),
+            DpopKeyBackend::Software => Ok(Some(Box::new(SoftwareSigningKey::from_pkcs8_pem(
+                &self.dpop_private_key,
+            )?))),
+            // Never generate here: a new key wouldn't match the bound thumbprint.
+            DpopKeyBackend::Hardware => Ok(Some(dpop_key_store()?.open(profile_name)?)),
         }
     }
 

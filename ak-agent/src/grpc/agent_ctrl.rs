@@ -72,8 +72,7 @@ impl AgentCtrl for AgentGRPCServer {
             )
             .await
             .map_err(|e| Status::from_error(e.into()))?;
-        let dpop_jkt = signer
-            .thumbprint()
+        let dpop_jkt = ak_platform::dpop::thumbprint(signer.as_ref())
             .map_err(|e| Status::from_error(e.into()))?;
         Ok(Response::new(PrepareDpopKeyResponse {
             header: Some(ResponseHeader { successful: true }),

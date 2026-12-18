@@ -16,10 +16,10 @@ name = "grpc_client"
 
 [dependencies]
 ak-meta = { workspace = true }
+ak-platform-keyring = { workspace = true }
 base64 = { workspace = true }
 jsonwebtoken = { workspace = true }
-hardware-enclave = { workspace = true }
-p256 = { version = "0.13", features = ["pkcs8", "jwk", "ecdsa"] }
+p256 = { version = "0.13", features = ["jwk"] }
 sha2 = { workspace = true }
 uuid = { workspace = true }
 reqwest = { workspace = true }
