@@ -34,7 +34,7 @@ mod windows;
 #[cfg(target_os = "linux")]
 pub use linux::logs;
 #[cfg(target_os = "macos")]
-pub use macos::logs;
+pub use macos::{logs, reregister_app};
 #[cfg(target_os = "windows")]
 pub use windows::logs;
 
@@ -56,6 +56,9 @@ pub(crate) struct Check {
     status: Status,
     title: String,
     detail: String,
+    /// A fix the page can offer, by name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action: Option<&'static str>,
 }
 
 impl Check {
@@ -64,7 +67,14 @@ impl Check {
             status,
             title: title.into(),
             detail: detail.into(),
+            action: None,
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn with_action(mut self, action: &'static str) -> Self {
+        self.action = Some(action);
+        self
     }
 }
 

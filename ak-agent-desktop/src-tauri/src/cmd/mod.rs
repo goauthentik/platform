@@ -138,3 +138,12 @@ pub(crate) async fn diagnostics(state: State<'_, Agent>) -> Result<ak_agent::dia
 pub(crate) async fn diagnostic_logs(system: bool) -> Result<String> {
     ak_agent::diagnostics::logs(system).await.map_err(err)
 }
+
+/// Registers the app with `LaunchServices` again, the fix the associated domain check offers.
+#[tauri::command]
+pub(crate) async fn reregister_app() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    return ak_agent::diagnostics::reregister_app().await.map_err(err);
+    #[cfg(not(target_os = "macos"))]
+    Err("Only needed on macOS.".to_owned())
+}
