@@ -443,9 +443,10 @@ impl Esso {
                     Status::Error,
                     "macOS hasn't applied the associated domain",
                     format!(
-                        "At {time} a sign-in to {host} didn't reach the extension, because macOS hasn't approved the domain for authentik \
-                         Agent. This happens when the associated domains profile arrives after \
-                         the app is installed. Re-register the app, then sign in again."
+                        "At {time} a sign-in to {host} didn't reach the extension, because macOS \
+                         hasn't approved the domain for authentik Agent. This happens when the \
+                         associated domains profile arrives after the app is installed. \
+                         Re-register the app, then sign in again."
                     ),
                 )
                 .with_action("reregister"),
