@@ -1,5 +1,6 @@
 import "./header.js";
 import "../pages/authorizations.js";
+import "../pages/diagnostics.js";
 import "../pages/domains.js";
 import "../pages/mcp-instructions.js";
 import "../pages/profile-status.js";
@@ -9,6 +10,7 @@ import "./ssh-status-badge.js";
 import "./status-bar.js";
 import {
     activeProfile,
+    getSettings,
     getSshStatus,
     getVersions,
     listProfiles,
@@ -22,6 +24,7 @@ import {
 import { SessionUser } from "@goauthentik/api";
 
 import aiAgentIcon from "@carbon/icons/svg/32/ai-agent.svg?raw";
+import debugIcon from "@carbon/icons/svg/32/debug.svg?raw";
 import enterpriseIcon from "@carbon/icons/svg/32/enterprise.svg?raw";
 import keyIcon from "@carbon/icons/svg/32/password.svg?raw";
 import securityIcon from "@carbon/icons/svg/32/security.svg?raw";
@@ -43,7 +46,10 @@ const PAGES = [
     ["settings", "Settings", settingsIcon],
 ] as const;
 
-type Page = (typeof PAGES)[number][0];
+/** Only listed while the debug setting is on. */
+const DIAGNOSTICS = ["diagnostics", "Diagnostics", debugIcon] as const;
+
+type Page = (typeof PAGES)[number][0] | (typeof DIAGNOSTICS)[0];
 
 @customElement("ak-app-shell")
 export class AppShell extends LitElement {
@@ -154,6 +160,9 @@ export class AppShell extends LitElement {
     @state()
     private sshStatus?: SshStatusResponse;
 
+    @state()
+    private debug = false;
+
     private _unlisten?: () => void;
     private _unlistenNavigate?: () => void;
 
@@ -213,6 +222,7 @@ export class AppShell extends LitElement {
         }
 
         await this._refreshSshStatus();
+        await this._refreshDebug();
 
         try {
             this.versions = await getVersions();
@@ -220,6 +230,16 @@ export class AppShell extends LitElement {
             console.warn("Failed to fetch versions", exc);
         }
     }
+
+    private _refreshDebug = async () => {
+        try {
+            this.debug = (await getSettings()).effective.debug ?? false;
+        } catch (exc) {
+            console.warn("Failed to fetch settings", exc);
+        }
+
+        if (!this.debug && this.page === "diagnostics") this.page = "settings";
+    };
 
     renderPage() {
         switch (this.page) {
@@ -236,6 +256,8 @@ export class AppShell extends LitElement {
                 return html`<ak-domains></ak-domains>`;
             case "settings":
                 return html`<ak-settings></ak-settings>`;
+            case "diagnostics":
+                return html`<ak-diagnostics></ak-diagnostics>`;
             case "authorizations":
                 return html`<ak-authorizations
                     .profile=${this.profiles?.find((p) => p.name === this.activeProfile)}
@@ -286,9 +308,10 @@ export class AppShell extends LitElement {
                 class="body"
                 @ak-profile-added=${() => this._refresh()}
                 @ak-profile-deleted=${() => this._refresh()}
+                @ak-settings-changed=${this._refreshDebug}
             >
                 <nav>
-                    ${PAGES.map(
+                    ${[...PAGES, ...(this.debug ? [DIAGNOSTICS] : [])].map(
                         ([page, label, pageIcon]) => html`
                             <button
                                 aria-current=${this.page === page ? "page" : "false"}

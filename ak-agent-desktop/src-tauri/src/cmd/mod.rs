@@ -127,3 +127,14 @@ pub(crate) async fn get_ssh_status(state: State<'_, Agent>) -> Result<SshStatusR
 pub(crate) async fn get_versions(state: State<'_, Agent>) -> Result<Versions> {
     Ok(ak_agent::version::versions(&state).await)
 }
+
+#[tauri::command]
+pub(crate) async fn diagnostics(state: State<'_, Agent>) -> Result<ak_agent::diagnostics::Report> {
+    Ok(ak_agent::diagnostics::Report::gather(&state).await)
+}
+
+/// Recent log lines of authentik's components, plus the OS's related ones with `system`.
+#[tauri::command]
+pub(crate) async fn diagnostic_logs(system: bool) -> Result<String> {
+    ak_agent::diagnostics::logs(system).await.map_err(err)
+}

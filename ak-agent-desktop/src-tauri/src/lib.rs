@@ -96,6 +96,8 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
             cmd::get_ssh_config,
             cmd::get_ssh_status,
             cmd::get_versions,
+            cmd::diagnostics,
+            cmd::diagnostic_logs,
         ])
         .build(context)?
         .run(|app, event| {

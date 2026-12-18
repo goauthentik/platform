@@ -279,6 +279,10 @@ export class Settings extends LitElement {
         }
 
         this.settings = await getSettings();
+
+        this.dispatchEvent(
+            new CustomEvent("ak-settings-changed", { bubbles: true, composed: true }),
+        );
     }
 
     private _locked(path: string[]) {
@@ -482,7 +486,12 @@ export class Settings extends LitElement {
                 "Look for new releases of authentik Agent.",
                 true,
             )}
-            ${this._switch(["debug"], "Debug logging", "Log at trace level, for troubleshooting.", false)}
+            ${this._switch(
+                ["debug"],
+                "Debug mode",
+                "Log at trace level and show the Diagnostics page, for troubleshooting.",
+                false,
+            )}
         </section>`;
     }
 

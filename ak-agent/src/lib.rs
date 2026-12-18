@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod config;
+pub mod diagnostics;
 pub mod grpc;
 pub mod ssh;
 pub mod token;

@@ -223,6 +223,7 @@ dependencies = [
  "uuid",
  "waitgroup",
  "windows_exe_info",
+ "winreg",
 ]
 
 [[package]]
