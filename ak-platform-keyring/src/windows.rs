@@ -283,16 +283,22 @@ impl KeyringStore for WindowsStore {
         _access: Accessibility,
         data: String,
     ) -> Result<(), KeyringError> {
-        match self.entry(service, user)?.set_password(&data) {
-            Ok(()) => Ok(()),
+        // A value lives in exactly one place. `get` prefers Credential Manager,
+        // so whichever store isn't written to now must be cleared, or a value
+        // that moves between them (a token growing past the size limit, or
+        // shrinking back under it) would leave a stale copy behind.
+        let entry = self.entry(service, user)?;
+        match entry.set_password(&data) {
+            Ok(()) => Self::delete_file(service, user),
             Err(NoEntry) => Err(KeyringError::NotFound()),
-            Err(e) => {
-                if should_fallback_to_file(&e) {
-                    Self::write_file(service, user, &data)
-                } else {
-                    Err(map_kc(e))
+            Err(e) if should_fallback_to_file(&e) => {
+                Self::write_file(service, user, &data)?;
+                match entry.delete_credential() {
+                    Ok(()) | Err(NoEntry) => Ok(()),
+                    Err(e) => Err(map_kc(e)),
                 }
             }
+            Err(e) => Err(map_kc(e)),
         }
     }
 
@@ -316,8 +322,6 @@ impl KeyringStore for WindowsStore {
 
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
-    use std::{env, fs};
-
     use super::*;
     use crate::service;
 
@@ -356,56 +360,77 @@ mod tests {
 
     #[tokio::test]
     async fn payload_below_windows_limit_uses_native_store() {
-        let service = "test-service-native";
-        let user = "test-user-native";
-        let payload = "x".repeat(1000);
-        let temp_dir = env::temp_dir().join(format!("ak-platform-keyring-{}", std::process::id()));
-        let old_localappdata = env::var_os("LOCALAPPDATA");
-        let old_appdata = env::var_os("APPDATA");
-
-        fs::create_dir_all(&temp_dir).unwrap();
-        unsafe {
-            env::set_var("LOCALAPPDATA", &temp_dir);
-            env::set_var("APPDATA", &temp_dir);
-        }
-
         let store = WindowsStore::new();
+        let service = unique_service("native");
+        let user = "user";
+        let payload = "x".repeat(1000);
+
         store
-            .set(service, user, Accessibility::User, payload.clone())
+            .set(&service, user, Accessibility::User, payload.clone())
             .await
             .unwrap();
-
-        let file_path = temp_dir.join(format!(
-            "{}-{}.bin",
-            sanitize_path_component(service),
-            sanitize_path_component(user)
-        ));
         assert!(
-            !file_path.exists(),
+            !WindowsStore::file_path(&service, user).unwrap().exists(),
             "payload should not fall back to file storage below the platform limit"
         );
-
-        let loaded = store.get(service, user, Accessibility::User).await.unwrap();
-        assert_eq!(loaded, payload);
+        assert_eq!(store.get_blocking(&service, user).unwrap(), payload);
 
         store
-            .delete(service, user, Accessibility::User)
+            .delete(&service, user, Accessibility::User)
             .await
             .unwrap();
-        let _ = fs::remove_file(file_path);
-        let _ = fs::remove_dir_all(&temp_dir);
+    }
 
-        unsafe {
-            match old_localappdata {
-                Some(v) => env::set_var("LOCALAPPDATA", v),
-                None => env::remove_var("LOCALAPPDATA"),
-            }
-            match old_appdata {
-                Some(v) => env::set_var("APPDATA", v),
-                None => env::remove_var("APPDATA"),
-            }
-        }
-        store.delete_blocking(service, user).unwrap();
+    #[tokio::test]
+    async fn value_moving_between_stores_leaves_no_stale_copy() {
+        let store = WindowsStore::new();
+        let service = unique_service("move");
+        let user = "user";
+        let small = "s".repeat(100);
+        let large = "l".repeat(5000);
+        let file = WindowsStore::file_path(&service, user).unwrap();
+
+        // Native -> file: the old Credential Manager entry must go, or `get`
+        // would keep returning it.
+        store
+            .set(&service, user, Accessibility::User, small.clone())
+            .await
+            .unwrap();
+        store
+            .set(&service, user, Accessibility::User, large.clone())
+            .await
+            .unwrap();
+        assert!(file.exists());
+        assert!(matches!(
+            store.entry(&service, user).unwrap().get_password(),
+            Err(NoEntry)
+        ));
+        assert_eq!(
+            store
+                .get(&service, user, Accessibility::User)
+                .await
+                .unwrap(),
+            large
+        );
+
+        // File -> native: the file must go too.
+        store
+            .set(&service, user, Accessibility::User, small.clone())
+            .await
+            .unwrap();
+        assert!(!file.exists());
+        assert_eq!(
+            store
+                .get(&service, user, Accessibility::User)
+                .await
+                .unwrap(),
+            small
+        );
+
+        store
+            .delete(&service, user, Accessibility::User)
+            .await
+            .unwrap();
     }
 
     // These hit the real Credential Manager, like the macOS tests hit the real
