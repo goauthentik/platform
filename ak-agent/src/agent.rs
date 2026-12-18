@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use ak_platform::{
-    dpop::{DpopSigner, LocalDpopProver, thumbprint},
     events::EventBus,
     generated::agent_ctrl::{Profile, ProfileStatus},
     paths::xdg_config_path,
@@ -23,6 +22,7 @@ use waitgroup::WaitGroup;
 
 use crate::{
     config::{ConfigV1, ConfigV1Profile, DpopKeyBackend, Settings, SettingsView, dpop_key_store},
+    dpop::{DpopSigner, LocalDpopProver, thumbprint},
     grpc::AgentGRPCServer,
     ssh::AgentSSHServer,
     token::global::GlobalTokenManager,

@@ -42,10 +42,10 @@ pub struct HardwareKeyStore {
 
 impl HardwareKeyStore {
     /// `name` must be unique per use, e.g. `"dpop"`.
-    pub fn new(name: impl Into<String>, keys_dir: impl Into<PathBuf>, policy: KeyPolicy) -> Self {
+    pub fn new(name: &str, keys_dir: PathBuf, policy: KeyPolicy) -> Self {
         Self {
-            name: name.into(),
-            keys_dir: keys_dir.into(),
+            name: name.to_owned(),
+            keys_dir,
             policy,
         }
     }

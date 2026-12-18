@@ -19,11 +19,13 @@ ak-platform-authz = { workspace = true }
 ak-platform-keyring = { workspace = true }
 ak-platform-serde-policy = { workspace = true }
 authentik-client = { workspace = true }
+base64 = { workspace = true }
 chrono = { workspace = true }
 eyre = { workspace = true }
 gethostname = { workspace = true }
 hex = { workspace = true }
 jsonwebtoken = { workspace = true }
+p256 = { version = "0.13", features = ["jwk"] }
 oauth2 = { workspace = true }
 pbjson-types = { workspace = true }
 reqwest = { workspace = true }

@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use dirs_next::data_dir;
+use ak_platform::paths::xdg_data_path;
 use keyring_core::{CredentialStore, Error::NoEntry};
 use windows::Win32::{
     Foundation::{HLOCAL, LocalFree},
@@ -52,14 +52,8 @@ impl WindowsStore {
     }
 
     fn storage_dir() -> Result<PathBuf, KeyringError> {
-        // Same location as `ak_platform::paths::xdg_data_path("tokens")`, which
-        // this crate can't use: `ak-platform` depends on it.
-        let mut dir = data_dir()
-            .ok_or_else(|| KeyringError::Other(eyre::eyre!("failed to get data directory")))?;
-        dir.push("authentik");
-        #[cfg(debug_assertions)]
-        dir.push("dev");
-        dir.push("tokens");
+        let path = xdg_data_path("tokens").map_err(KeyringError::Other)?;
+        let dir = PathBuf::from(path);
         fs::create_dir_all(&dir).map_err(|e| KeyringError::Other(eyre::Report::from(e)))?;
         Ok(dir)
     }

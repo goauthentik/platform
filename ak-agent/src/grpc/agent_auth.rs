@@ -2,7 +2,6 @@ use std::fmt::Debug;
 
 use ak_meta::user_agent;
 use ak_platform::{
-    dpop::build_proof,
     generated::{
         agent::{ResponseHeader, Token},
         agent_auth::{
@@ -30,6 +29,8 @@ use sha2::{Digest as _, Sha256};
 use ssh_key::{HashAlg, LineEnding};
 use tonic::{Request, Response, Status};
 use url::form_urlencoded;
+
+use crate::dpop::build_proof;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct CachedExchangeToken {

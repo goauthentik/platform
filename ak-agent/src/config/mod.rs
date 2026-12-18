@@ -2,7 +2,6 @@ use std::{collections::HashMap, fmt::Debug};
 
 use ak_meta::user_agent;
 use ak_platform::{
-    dpop::DpopSigner,
     http::client_builder,
     log::{LevelFilter, set_log_level},
     paths::{DEFAULT_PROFILE, xdg_config_path},
@@ -21,6 +20,8 @@ use eyre::Result;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
+use crate::dpop::DpopSigner;
+
 pub mod policy;
 pub mod settings;
 pub use settings::{Settings, SettingsView, SshFallbackAgentConfig};
@@ -31,7 +32,7 @@ pub use settings::{Settings, SettingsView, SshFallbackAgentConfig};
 pub fn dpop_key_store() -> Result<HardwareKeyStore> {
     Ok(HardwareKeyStore::new(
         "dpop",
-        xdg_config_path("dpop-keys")?,
+        xdg_config_path("dpop-keys")?.into(),
         KeyPolicy::Silent,
     ))
 }

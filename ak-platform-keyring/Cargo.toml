@@ -22,7 +22,7 @@ security-framework = { workspace = true }
 core-foundation = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-dirs-next = "2.0.0"
+ak-platform = { workspace = true }
 keyring-core = { workspace = true }
 windows-native-keyring-store = "1.1.0"
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory"] }
