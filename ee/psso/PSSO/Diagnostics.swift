@@ -1,32 +1,30 @@
 import Foundation
-import Sentry
 
-/// Error reporting for the container app and the iOS SSO extension. macOS's PSSO extension
-/// reports through Bridge's `Sentry` instead.
+#if os(iOS)
+    import Sentry
+#endif
+
+/// Error reporting for the iOS container app and SSO extension. macOS's PSSO extension reports
+/// through Bridge's `Sentry`; the macOS container app doesn't report, since linking Sentry there
+/// clashes with Bridge's copy.
 enum Telemetry {
     static func setup() {
-        SentrySDK.start { options in
-            // Same project as the rest of authentik-platform (ak-meta, ee/psso, browser-ext).
-            options.dsn =
-                "https://c83cdbb55c9bd568ecfa275932b6de17@o4504163616882688.ingest.us.sentry.io/4509208005312512"
-            options.sendDefaultPii = false
-            options.releaseName = "ak-platform-ee-psso-\(platform)@\(version)"
-            #if DEBUG
-                options.environment = "development"
-            #endif
-        }
+        #if os(iOS)
+            SentrySDK.start { options in
+                // Same project as the rest of authentik-platform (ak-meta, ee/psso, browser-ext).
+                options.dsn =
+                    "https://c83cdbb55c9bd568ecfa275932b6de17@o4504163616882688.ingest.us.sentry.io/4509208005312512"
+                options.sendDefaultPii = false
+                options.releaseName = "ak-platform-ee-psso-ios@\(version)"
+                #if DEBUG
+                    options.environment = "development"
+                #endif
+            }
+        #endif
     }
 
     static var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
-    }
-
-    private static var platform: String {
-        #if os(iOS)
-            "ios"
-        #else
-            "macos"
-        #endif
     }
 }
 

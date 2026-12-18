@@ -34,8 +34,8 @@
 		B4E5D0342FC0000000A1B2C3 /* Sysd+Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0232FC0000000A1B2C3 /* Sysd+Shared.swift */; };
 		B4E5D0402FC0000000A1B2C3 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0412FC0000000A1B2C3 /* Diagnostics.swift */; platformFilter = ios; };
 		B4E5D0422FC0000000A1B2C3 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E5D0412FC0000000A1B2C3 /* Diagnostics.swift */; };
-		B4E5D0432FC0000000A1B2C3 /* Sentry in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = B4E5D0442FC0000000A1B2C3 /* Sentry */; };
-		B4E5D0452FC0000000A1B2C3 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = B4E5D0462FC0000000A1B2C3 /* Sentry */; };
+		B4E5D0432FC0000000A1B2C3 /* Sentry-Dynamic in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = B4E5D0442FC0000000A1B2C3 /* Sentry-Dynamic */; };
+		B4E5D0452FC0000000A1B2C3 /* Sentry-Dynamic in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = B4E5D0462FC0000000A1B2C3 /* Sentry-Dynamic */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -130,7 +130,7 @@
 				609FE38724893242009FD079 /* AuthenticationServices.framework in Frameworks */,
 				B42B450A2EA24B120046D847 /* Bridge.framework in Frameworks */,
 				B4E5D0072FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */,
-				B4E5D0432FC0000000A1B2C3 /* Sentry in Frameworks */,
+				B4E5D0432FC0000000A1B2C3 /* Sentry-Dynamic in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -152,7 +152,7 @@
 			files = (
 				B4714C492F5DF1EE003B0896 /* AuthenticationServices.framework in Frameworks */,
 				B4E5D0082FC0000000A1B2C3 /* SysdCore/AkSysdCore.xcframework in Frameworks */,
-				B4E5D0452FC0000000A1B2C3 /* Sentry in Frameworks */,
+				B4E5D0452FC0000000A1B2C3 /* Sentry-Dynamic in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -258,7 +258,7 @@
 			);
 			name = PSSO;
 			packageProductDependencies = (
-				B4E5D0442FC0000000A1B2C3 /* Sentry */,
+				B4E5D0442FC0000000A1B2C3 /* Sentry-Dynamic */,
 			);
 			productName = PSSO;
 			productReference = 609FE38424893242009FD079 /* PSSO.appex */;
@@ -312,7 +312,7 @@
 			);
 			name = authentik;
 			packageProductDependencies = (
-				B4E5D0462FC0000000A1B2C3 /* Sentry */,
+				B4E5D0462FC0000000A1B2C3 /* Sentry-Dynamic */,
 			);
 			productName = App;
 			productReference = B4361FB02F5DE66900B77BDF /* authentik.app */;
@@ -1099,15 +1099,15 @@
 			package = B4D2A66D2EA260B8000B8E49 /* XCRemoteSwiftPackageReference "swift-atomics" */;
 			productName = Atomics;
 		};
-		B4E5D0442FC0000000A1B2C3 /* Sentry */ = {
+		B4E5D0442FC0000000A1B2C3 /* Sentry-Dynamic */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = B49BA5542E0EF70B00184992 /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
-			productName = Sentry;
+			productName = "Sentry-Dynamic";
 		};
-		B4E5D0462FC0000000A1B2C3 /* Sentry */ = {
+		B4E5D0462FC0000000A1B2C3 /* Sentry-Dynamic */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = B49BA5542E0EF70B00184992 /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
-			productName = Sentry;
+			productName = "Sentry-Dynamic";
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
