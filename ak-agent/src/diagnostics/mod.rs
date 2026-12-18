@@ -2,7 +2,6 @@
 
 use std::{path::Path, time::Duration};
 
-use crate::{Agent, version::ComponentVersion};
 use ak_platform::{
     client::{
         domain::{self, Domain},
@@ -23,6 +22,8 @@ use eyre::{OptionExt as _, Result, bail};
 use serde::Serialize;
 use tokio::process::Command;
 use url::Url;
+
+use crate::{Agent, version::ComponentVersion};
 
 #[cfg(target_os = "linux")]
 mod linux;
