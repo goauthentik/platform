@@ -98,6 +98,7 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
             cmd::get_versions,
             cmd::diagnostics,
             cmd::diagnostic_logs,
+            cmd::reregister_app,
         ])
         .build(context)?
         .run(|app, event| {

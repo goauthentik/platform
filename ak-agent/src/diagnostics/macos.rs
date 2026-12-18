@@ -17,6 +17,9 @@ const EXTENSION_IDS: [&str; 2] = [
 const SECRET_KEYS: [&str; 2] = ["customNonceRequestValues", "temporaryAccountCredentials"];
 /// Profile payloads MDM installed, as the preferences macOS made of them. World readable.
 const MANAGED_PREFS: &str = "/Library/Managed Preferences";
+const APP_BUNDLE: &str = "/Applications/authentik Agent.app";
+const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/\
+                          LaunchServices.framework/Support/lsregister";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +63,20 @@ pub(crate) struct Esso {
     associated_domains: Vec<String>,
     /// authentik URL from the `io.goauthentik.platform` payload, without its registration token.
     managed_url: Option<String>,
+    /// The last hour's attempts by browsers and apps to sign in to one of `urls`, oldest first.
+    sign_ins: Vec<SignIn>,
+}
+
+/// One `beginAuthorizationWithRequestParameters` of Apple's SSO framework.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SignIn {
+    time: String,
+    /// False when macOS didn't hand the request to the extension, as the associated domain
+    /// wasn't approved.
+    handled: bool,
+    /// Logged only for requests that weren't handled.
+    host: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -96,6 +113,23 @@ pub async fn logs(system: bool) -> Result<String> {
     )
     .await?;
     Ok(tail(&out))
+}
+
+/// Registers the app with `LaunchServices` again, so a late associated domains profile applies.
+///
+/// `swcd` only reads MDM's associated domains when the `LaunchServices` database changes, so a
+/// profile that arrives after the app is installed isn't applied until then.
+pub async fn reregister_app() -> Result<()> {
+    let bundle = std::env::current_exe()
+        .ok()
+        .and_then(|exe| {
+            exe.ancestors()
+                .find(|p| p.extension().is_some_and(|e| e == "app"))
+                .map(|p| p.display().to_string())
+        })
+        .unwrap_or_else(|| APP_BUNDLE.to_owned());
+    run(LSREGISTER, &["-f", &bundle]).await?;
+    Ok(())
 }
 
 impl MacOs {
@@ -189,17 +223,12 @@ impl MacOs {
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_default();
-        if esso
+        let entries: Vec<_> = esso
             .associated_domains
             .iter()
-            .any(|d| authsrv_host(d) == host)
-        {
-            checks.push(Check::new(
-                Status::Ok,
-                "Extensible SSO covers the active domain",
-                format!("authsrv:{host}"),
-            ));
-        } else {
+            .filter(|d| authsrv_host(d) == host)
+            .collect();
+        if entries.is_empty() {
             checks.push(Check::new(
                 Status::Error,
                 "Associated domain is missing",
@@ -213,6 +242,28 @@ impl MacOs {
                     }
                 ),
             ));
+        } else {
+            checks.push(Check::new(
+                Status::Ok,
+                "Extensible SSO covers the active domain",
+                format!("authsrv:{host}"),
+            ));
+            if entries.iter().all(|d| d.contains("mode=developer")) {
+                checks.push(Check::new(
+                    Status::Warning,
+                    "Associated domain needs developer mode",
+                    format!(
+                        "\"{}\" only applies while developer mode is on (sudo swcutil \
+                         developer-mode -e true). Remove \"?mode=developer\" from the profile.",
+                        entries
+                            .iter()
+                            .map(|d| d.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                ));
+            }
+            esso.sign_in_check(&host, checks);
         }
     }
 
@@ -367,6 +418,41 @@ impl MacOs {
 }
 
 impl Esso {
+    fn sign_in_check(&self, host: &str, checks: &mut Vec<Check>) {
+        let last = self
+            .sign_ins
+            .iter()
+            .rfind(|s| s.handled || s.host.as_deref() == Some(host));
+        match last {
+            None => {}
+            Some(SignIn {
+                time,
+                handled: true,
+                ..
+            }) => checks.push(Check::new(
+                Status::Ok,
+                "macOS hands sign-ins to the extension",
+                format!("Last at {time}."),
+            )),
+            Some(SignIn {
+                time,
+                handled: false,
+                ..
+            }) => checks.push(
+                Check::new(
+                    Status::Error,
+                    "macOS hasn't applied the associated domain",
+                    format!(
+                        "At {time} a sign-in to {host} didn't reach the extension, because macOS hasn't approved the domain for authentik \
+                         Agent. This happens when the associated domains profile arrives after \
+                         the app is installed. Re-register the app, then sign in again."
+                    ),
+                )
+                .with_action("reregister"),
+            ),
+        }
+    }
+
     /// `None` when no extensible SSO payload for our extension is installed.
     async fn read() -> Option<Self> {
         let esso = managed_pref("com.apple.extensiblesso").await?;
@@ -399,7 +485,64 @@ impl Esso {
             managed_url: managed_pref("io.goauthentik.platform")
                 .await
                 .and_then(|v| v.get("URL").and_then(Value::as_str).map(str::to_owned)),
+            sign_ins: run(
+                "/usr/bin/log",
+                &[
+                    "show",
+                    "--last",
+                    "1h",
+                    "--style",
+                    "compact",
+                    "--predicate",
+                    r#"subsystem == "com.apple.AppSSO" AND (eventMessage BEGINSWITH "beginAuthorizationWithRequestParameters" OR eventMessage BEGINSWITH "-[SOAuthorization _finishAuthorizationWithCredential")"#,
+                ],
+            )
+            .await
+            .map_or_else(|_| Vec::new(), |out| SignIn::parse(&out)),
         })
+    }
+}
+
+impl SignIn {
+    /// Attempts in `log show --style compact` output. Browsers only ask `AppSSO` for URLs the
+    /// profile covers, so `not AppSSO URL` means macOS didn't approve the associated domain.
+    /// Other refusals, such as the extension's own requests, are left out.
+    fn parse(out: &str) -> Vec<Self> {
+        let lines: Vec<_> = out.lines().collect();
+        lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.contains("beginAuthorizationWithRequestParameters"))
+            .filter_map(|(i, line)| {
+                let time = line.get(..19).unwrap_or_default().to_owned();
+                if EXTENSION_IDS
+                    .iter()
+                    .any(|id| line.contains(&format!("extensionBundleId = {id},")))
+                {
+                    return Some(Self {
+                        time,
+                        handled: true,
+                        host: None,
+                    });
+                }
+                if !line.contains("not AppSSO URL") {
+                    return None;
+                }
+                // The refusal's URL follows in its `_finishAuthorization` entry.
+                let host = lines
+                    .iter()
+                    .skip(i + 1)
+                    .take(30)
+                    .find_map(|l| l.trim().strip_prefix("URL = \""))
+                    .and_then(|u| Url::parse(u.trim_end_matches(['"', ';'])).ok())
+                    .and_then(|u| u.host_str().map(str::to_owned));
+                Some(Self {
+                    time,
+                    handled: false,
+                    host,
+                })
+            })
+            .collect()
     }
 }
 
@@ -533,6 +676,33 @@ fn str_value<'a>(map: &'a Map<String, Value>, key: &str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_sign_ins() {
+        let out = r#"2026-12-18 13:54:16.545 Df PSSO[1:2] [com.apple.AppSSO:SOAuthorization] beginAuthorizationWithRequestParameters: identifier = R, extensionBundleId = (null), endpoint = (null), error = Error Domain=com.apple.AppSSO.AuthorizationError Code=-5 "breaking calling recursion for caller with bundleIdentifier: io.goauthentik.platform.psso"
+2026-12-18 14:01:57.125 Df Safari[1:2] [com.apple.AppSSO:SOAuthorization] beginAuthorizationWithRequestParameters: identifier = A, extensionBundleId = (null), endpoint = (null), error = Error Domain=com.apple.AppSSO.AuthorizationError Code=-9 "not AppSSO URL"
+2026-12-18 14:01:57.125 Df Safari[1:2] [com.apple.AppSSO:SOAuthorization] -[SOAuthorization _finishAuthorizationWithCredential:error:] credentialCore = (null), error = Error Domain=com.apple.AppSSO.AuthorizationError Code=-9 "not AppSSO URL", requestParametersCore = {
+    ResponseCode = 0;
+    URL = "https://id.beryju.io/application/o/authorize/?client_id=x";
+}
+2026-12-18 14:08:44.994 Df Safari[1:2] [com.apple.AppSSO:SOAuthorization] beginAuthorizationWithRequestParameters: identifier = B, extensionBundleId = io.goauthentik.platform.psso, endpoint = <NSXPCListenerEndpoint: 0x1>, error = (null)
+"#;
+        assert_eq!(
+            SignIn::parse(out),
+            vec![
+                SignIn {
+                    time: "2026-12-18 14:01:57".to_owned(),
+                    handled: false,
+                    host: Some("id.beryju.io".to_owned()),
+                },
+                SignIn {
+                    time: "2026-12-18 14:08:44".to_owned(),
+                    handled: true,
+                    host: None,
+                },
+            ]
+        );
+    }
 
     const STATUS: &str = r#"Time: 2026-12-18 03:28:14 +0000
 

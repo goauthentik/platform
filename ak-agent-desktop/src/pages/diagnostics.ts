@@ -1,5 +1,12 @@
 import "../elements/code-copy.js";
-import { CheckStatus, diagnosticLogs, diagnostics, Diagnostics } from "../bridge.js";
+import {
+    Check,
+    CheckStatus,
+    diagnosticLogs,
+    diagnostics,
+    Diagnostics,
+    reregisterApp,
+} from "../bridge.js";
 import { chevron, pageHeader, pageStyles } from "../elements/page.js";
 
 import { css, html, LitElement, nothing, TemplateResult } from "lit";
@@ -192,6 +199,37 @@ export class DiagnosticsPage extends LitElement {
         }
     }
 
+    /** Outcome of the last check action, shown next to its button. */
+    @state()
+    private actionResult?: string;
+
+    @state()
+    private acting = false;
+
+    private async _reregister() {
+        this.acting = true;
+
+        try {
+            await reregisterApp();
+            this.actionResult = "Done. Sign in again in the browser, then run the checks again.";
+        } catch (exc) {
+            this.actionResult = `Failed: ${exc}`;
+        } finally {
+            this.acting = false;
+        }
+    }
+
+    private _action(c: Check) {
+        if (c.action !== "reregister") return nothing;
+
+        return html`<div class="actions">
+            <button @click=${this._reregister} ?disabled=${this.acting}>
+                ${this.acting ? "Re-registering..." : "Re-register app"}
+            </button>
+            ${this.actionResult ?? nothing}
+        </div>`;
+    }
+
     private _checks(r: Diagnostics) {
         const failing = r.checks.filter((c) => c.status !== "ok").length;
 
@@ -207,7 +245,9 @@ export class DiagnosticsPage extends LitElement {
 
                 return html`<div class="check">
                     <span class="badge ${cls}">${label}</span>
-                    <span>${c.title} <span class="detail">${c.detail}</span></span>
+                    <span
+                        >${c.title} <span class="detail">${c.detail}</span>${this._action(c)}</span
+                    >
                 </div>`;
             })}
         </section>`;

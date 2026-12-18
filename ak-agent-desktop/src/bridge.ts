@@ -292,6 +292,8 @@ export interface Check {
     status: CheckStatus;
     title: string;
     detail: string;
+    /** A fix the page offers, see `runCheckAction`. */
+    action?: "reregister";
 }
 
 export interface DiagnosticsDomain extends Domain {
@@ -388,4 +390,12 @@ export async function diagnostics(): Promise<Diagnostics> {
 /** The last 15 minutes of authentik's log lines, plus the OS's related ones with `system`. */
 export async function diagnosticLogs(system: boolean): Promise<string> {
     return await invoke<string>("diagnostic_logs", { system });
+}
+
+/**
+ * macOS only: registers the app with LaunchServices again, so a late associated domains profile
+ * applies.
+ */
+export async function reregisterApp(): Promise<void> {
+    await invoke("reregister_app");
 }
