@@ -12,6 +12,7 @@ import SwiftUI
                     Section {
                         LabeledContent("Version", value: Telemetry.version)
                     }
+                    HealthChecks(instances: enrollment.instances)
                     #if DEBUG
                         ManualEnrollment(enrollment: enrollment)
                         Section("Debug") {
@@ -55,6 +56,106 @@ import SwiftUI
                 .refreshable { log = Log.all() }
                 .onAppear { log = Log.all() }
             }
+        }
+    }
+
+    /// Whether each enrolled instance answers and agrees with this device's clock, as the desktop
+    /// agent's Diagnostics page checks its domains.
+    private struct HealthChecks: View {
+        let instances: [Enrollment.Instance]
+        @State private var results: [String: HealthCheck] = [:]
+
+        var body: some View {
+            if !instances.isEmpty {
+                Section {
+                    ForEach(instances) { instance in
+                        if let check = results[instance.id] {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(check.title)
+                                    Text(check.detail).font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(
+                                    systemName: check.ok
+                                        ? "checkmark.circle.fill" : "xmark.octagon.fill"
+                                )
+                                .foregroundStyle(check.ok ? .green : .red)
+                            }
+                            .textSelection(.enabled)
+                        } else {
+                            LabeledContent(instance.host) { ProgressView() }
+                        }
+                    }
+                } header: {
+                    Text("Checks")
+                }
+                .task(id: instances) {
+                    results = [:]
+                    await withTaskGroup(of: (String, HealthCheck).self) { group in
+                        for instance in instances {
+                            let (id, url, host) = (instance.id, instance.url, instance.host)
+                            group.addTask { (id, await HealthCheck.run(url: url, host: host)) }
+                        }
+                        for await (id, check) in group { results[id] = check }
+                    }
+                }
+            }
+        }
+    }
+
+    struct HealthCheck: Sendable {
+        /// Tokens are checked against the local clock, so more drift than this breaks sign-in.
+        static let maxClockSkew: TimeInterval = 60
+
+        let ok: Bool
+        let title: String
+        let detail: String
+
+        static func run(url instanceURL: URL, host: String) async -> HealthCheck {
+            let url = instanceURL.appending(path: "-/health/live/")
+            do {
+                let (_, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse else {
+                    throw URLError(.badServerResponse)
+                }
+                guard (200..<300).contains(http.statusCode) else {
+                    let check = HealthCheck(
+                        ok: false, title: "\(host) is unhealthy",
+                        detail: "authentik answered with status \(http.statusCode).")
+                    Log.add("Health check of \(host): status \(http.statusCode)")
+                    return check
+                }
+                guard let date = http.value(forHTTPHeaderField: "Date").flatMap(parseHTTPDate)
+                else {
+                    return HealthCheck(
+                        ok: true, title: "\(host) is reachable", detail: "Clock skew unknown")
+                }
+                let skew = Int(Date().timeIntervalSince(date).rounded())
+                if abs(Double(skew)) > maxClockSkew {
+                    Log.add("Clock is \(skew)s off from \(host)")
+                    return HealthCheck(
+                        ok: false, title: "Clock is off from \(host)",
+                        detail:
+                            "This device's clock is \(skew)s off from authentik, more than \(Int(maxClockSkew))s, so sign-in fails. Turn on Set Automatically in Settings > General > Date & Time."
+                    )
+                }
+                return HealthCheck(
+                    ok: true, title: "\(host) is reachable", detail: "Clock skew \(skew)s")
+            } catch {
+                Log.add("Health check of \(host) failed: \(error)")
+                return HealthCheck(
+                    ok: false, title: "Can't reach \(host)", detail: error.localizedDescription)
+            }
+        }
+
+        /// The HTTP `Date` header, e.g. `Fri, 18 Dec 2026 14:19:27 GMT`.
+        private static func parseHTTPDate(_ value: String) -> Date? {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(identifier: "GMT")
+            formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+            return formatter.date(from: value)
         }
     }
 
