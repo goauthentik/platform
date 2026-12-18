@@ -40,19 +40,42 @@ ifdef SENTRY_AUTH_TOKEN
 	@$(call sentry_upload_symbols,"${TOP}/bin/${TARGET}")
 endif
 
-# Builds the iOS container app and its SSO extension, unsigned, to catch build breaks; the
-# device and TestFlight builds are signed in Xcode for now.
+IOS_ARCHIVE := ${TOP}/cache/${TARGET}/authentik.xcarchive
+IOS_IPA := ${TOP}/bin/${TARGET}-ios.ipa
+
+# Archives the iOS container app and its SSO extension into bin/psso-ios.ipa. Unsigned by
+# default, which catches build breaks but doesn't install. With IOS_EXPORT_METHOD (debugging,
+# release-testing, app-store-connect, enterprise) it's signed with the project's automatic
+# signing and exported as that kind of IPA.
 .PHONY: build-ios
 build-ios: sysd-core
-	mkdir -p ${TOP}/cache/${TARGET}
+	mkdir -p ${TOP}/cache/${TARGET} ${TOP}/bin
+	rm -rf "${IOS_ARCHIVE}" "${IOS_IPA}"
 	set -o pipefail && xcodebuild \
 		-scheme App \
 		-project authentikPlatform.xcodeproj \
 		-derivedDataPath "${TOP}/cache/${TARGET}" \
 		-configuration Release \
 		-destination 'generic/platform=iOS' \
-		CODE_SIGNING_ALLOWED=NO \
-		build | xcbeautify
+		-archivePath "${IOS_ARCHIVE}" \
+		$(if ${IOS_EXPORT_METHOD},-allowProvisioningUpdates,CODE_SIGNING_ALLOWED=NO) \
+		archive | xcbeautify
+ifdef IOS_EXPORT_METHOD
+	rm -rf "${TOP}/cache/${TARGET}/ios-export"
+	plutil -create xml1 "${TOP}/cache/${TARGET}/ios-export.plist"
+	plutil -insert method -string "${IOS_EXPORT_METHOD}" "${TOP}/cache/${TARGET}/ios-export.plist"
+	plutil -insert signingStyle -string automatic "${TOP}/cache/${TARGET}/ios-export.plist"
+	set -o pipefail && xcodebuild -exportArchive \
+		-archivePath "${IOS_ARCHIVE}" \
+		-exportPath "${TOP}/cache/${TARGET}/ios-export" \
+		-exportOptionsPlist "${TOP}/cache/${TARGET}/ios-export.plist" \
+		-allowProvisioningUpdates | xcbeautify
+	mv "${TOP}/cache/${TARGET}/ios-export/"*.ipa "${IOS_IPA}"
+else
+	rm -rf "${TOP}/cache/${TARGET}/ios-ipa" && mkdir -p "${TOP}/cache/${TARGET}/ios-ipa/Payload"
+	cp -R "${IOS_ARCHIVE}/Products/Applications/authentik.app" "${TOP}/cache/${TARGET}/ios-ipa/Payload/"
+	cd "${TOP}/cache/${TARGET}/ios-ipa" && zip -qry "${IOS_IPA}" Payload
+endif
 
 .PHONY: test
 test: sysd-core
