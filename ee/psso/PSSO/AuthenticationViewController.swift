@@ -40,6 +40,31 @@ class AuthenticationViewController: NSViewController, WKNavigationDelegate {
         Sentry.flush()
     }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // Ask the host for the XIB's design size; on macOS 26+ the host otherwise picks its own
+        // (smaller) size. The XIB's constraints still let the view shrink if the host ignores this.
+        self.preferredContentSize = self.view.frame.size
+    }
+
+    private var loggedSize: NSSize?
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        // Log the size the host gives us whenever it changes; the host decides it, not the XIB.
+        let size = self.view.frame.size
+        guard size != self.loggedSize else { return }
+        self.loggedSize = size
+        let fitting = self.view.fittingSize
+        let window = self.view.window?.frame.size ?? .zero
+        self.logger.debug(
+            """
+            Layout \(Int(size.width))x\(Int(size.height)), \
+            wants \(Int(fitting.width))x\(Int(fitting.height)), \
+            window \(Int(window.width))x\(Int(window.height))
+            """)
+    }
+
     override func viewDidAppear() {
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         let systemVersion = ProcessInfo.processInfo.operatingSystemVersionString

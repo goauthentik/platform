@@ -23,7 +23,7 @@
                     <rect key="frame" x="20" y="60" width="583" height="670"/>
                     <constraints>
                         <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="540" id="0eL-nF-AFn"/>
-                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="660" id="lGz-r6-Jzy"/>
+                        <constraint firstAttribute="height" relation="greaterThanOrEqual" priority="250" constant="660" id="lGz-r6-Jzy"/>
                     </constraints>
                     <wkWebViewConfiguration key="configuration">
                         <audiovisualMediaTypes key="mediaTypesRequiringUserActionForPlayback" none="YES"/>
@@ -33,7 +33,7 @@
                         <outlet property="navigationDelegate" destination="-2" id="FfB-db-mCO"/>
                     </connections>
                 </wkWebView>
-                <button verticalHuggingPriority="750" ambiguous="YES" translatesAutoresizingMaskIntoConstraints="NO" id="VNj-fQ-z4L">
+                <button verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="VNj-fQ-z4L">
                     <rect key="frame" x="13" y="13" width="76" height="32"/>
                     <buttonCell key="cell" type="push" title="Cancel" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="kPw-hj-xt2">
                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
@@ -53,6 +53,7 @@ Gw
                 <constraint firstItem="g0D-ah-5cf" firstAttribute="top" secondItem="Hz6-mo-xeY" secondAttribute="top" constant="20" id="YKK-at-gek"/>
                 <constraint firstAttribute="trailing" secondItem="g0D-ah-5cf" secondAttribute="trailing" constant="20" id="aiJ-0d-7TV"/>
                 <constraint firstItem="VNj-fQ-z4L" firstAttribute="leading" secondItem="Hz6-mo-xeY" secondAttribute="leading" constant="20" id="kAr-eU-gqk"/>
+                <constraint firstAttribute="bottom" secondItem="VNj-fQ-z4L" secondAttribute="bottom" constant="20" id="cBt-Bo-t20"/>
             </constraints>
             <point key="canvasLocation" x="101.5" y="283"/>
         </customView>
