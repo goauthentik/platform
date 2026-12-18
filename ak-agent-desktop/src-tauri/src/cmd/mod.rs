@@ -129,12 +129,12 @@ pub(crate) async fn get_versions(state: State<'_, Agent>) -> Result<Versions> {
 }
 
 #[tauri::command]
-pub(crate) async fn diagnostics(state: State<'_, Agent>) -> Result<crate::diagnostics::Report> {
-    Ok(crate::diagnostics::Report::gather(&state).await)
+pub(crate) async fn diagnostics(state: State<'_, Agent>) -> Result<ak_agent::diagnostics::Report> {
+    Ok(ak_agent::diagnostics::Report::gather(&state).await)
 }
 
 /// Recent log lines of authentik's components, plus the OS's related ones with `system`.
 #[tauri::command]
 pub(crate) async fn diagnostic_logs(system: bool) -> Result<String> {
-    crate::diagnostics::logs(system).await.map_err(err)
+    ak_agent::diagnostics::logs(system).await.map_err(err)
 }

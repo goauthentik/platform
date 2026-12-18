@@ -89,7 +89,7 @@ pub(crate) struct Windows {
 
 /// The `authentik` Event Log for the last 15 minutes, where sysd and the credential
 /// provider write. `system` has no extra source on Windows.
-pub(crate) async fn logs(_system: bool) -> Result<String> {
+pub async fn logs(_system: bool) -> Result<String> {
     Ok(tail(
         &run(
             "wevtutil",

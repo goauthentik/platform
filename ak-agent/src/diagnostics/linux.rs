@@ -62,7 +62,7 @@ pub(crate) struct Linux {
 /// sysd's and authentik Agent's journal for the last 15 minutes, plus PAM's and sshd's
 /// (the authpriv facility) with `system`. Users outside `systemd-journal` or `adm` see only
 /// their own processes.
-pub(crate) async fn logs(system: bool) -> Result<String> {
+pub async fn logs(system: bool) -> Result<String> {
     let mut args = vec![
         "--no-pager",
         "--output",

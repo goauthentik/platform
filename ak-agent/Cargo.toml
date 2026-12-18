@@ -38,7 +38,7 @@ sha2 = { workspace = true }
 signature = "2"
 ssh-agent-lib = { workspace = true }
 ssh-key = { workspace = true, features = ["ed25519", "getrandom", "std"] }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["process"] }
 tonic = { workspace = true }
 tonic-prost = { workspace = true }
 tracing = { workspace = true }
@@ -46,6 +46,9 @@ tracing-subscriber = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 waitgroup = "0.1.2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = { workspace = true }
 
 [build-dependencies]
 windows_exe_info = { workspace = true }

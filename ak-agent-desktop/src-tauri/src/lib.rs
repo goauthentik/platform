@@ -5,7 +5,6 @@ use sentry::ClientInitGuard;
 
 mod cmd;
 mod deep_link;
-mod diagnostics;
 mod setup;
 mod ui;
 

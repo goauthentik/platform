@@ -1,8 +1,8 @@
-//! Diagnostics page shown when debug is on: health checks and the state behind them.
+//! Health checks and the state behind them, for the desktop app's Diagnostics page.
 
 use std::{path::Path, time::Duration};
 
-use ak_agent::{Agent, version::ComponentVersion};
+use crate::{Agent, version::ComponentVersion};
 use ak_platform::{
     client::{
         domain::{self, Domain},
@@ -32,11 +32,11 @@ mod macos;
 mod windows;
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::logs;
+pub use linux::logs;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::logs;
+pub use macos::logs;
 #[cfg(target_os = "windows")]
-pub(crate) use windows::logs;
+pub use windows::logs;
 
 /// Tokens are checked against the local clock, so more drift than this breaks authentication.
 const MAX_CLOCK_SKEW_SECS: i64 = 60;
@@ -104,7 +104,7 @@ pub(crate) struct PathInfo {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Report {
+pub struct Report {
     checks: Vec<Check>,
     app: AppInfo,
     sysd: SysdInfo,
@@ -121,11 +121,11 @@ pub(crate) struct Report {
 }
 
 impl Report {
-    pub(crate) async fn gather(agent: &Agent) -> Self {
+    pub async fn gather(agent: &Agent) -> Self {
         let mut checks = Vec::new();
 
         let sysd = SysdInfo {
-            version: ak_agent::version::versions(agent).await.sysd,
+            version: crate::version::versions(agent).await.sysd,
             capabilities: capabilities().await,
         };
         checks.push(match &sysd.version.error {

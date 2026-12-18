@@ -75,7 +75,7 @@ pub(crate) struct MacOs {
 
 /// Recent log lines from authentik's processes and the PSSO extension, plus Apple's SSO
 /// framework with `system`.
-pub(crate) async fn logs(system: bool) -> Result<String> {
+pub async fn logs(system: bool) -> Result<String> {
     let mut predicate =
         r#"process BEGINSWITH "ak-" OR subsystem BEGINSWITH "io.goauthentik""#.to_owned();
     if system {
