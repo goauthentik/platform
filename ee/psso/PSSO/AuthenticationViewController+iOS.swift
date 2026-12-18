@@ -12,7 +12,9 @@
     {
         private let logger = Logger(
             subsystem: Bundle.main.bundleIdentifier!, category: "AuthenticationViewController")
-        private let webView = WKWebView()
+        /// Made in `loadView`: AppSSO creates this controller on an XPC queue, and WebKit traps
+        /// when it's first initialized off the main thread.
+        private var webView: WKWebView!
         private var session: EndpointFlowSession?
 
         override init(nibName: String?, bundle: Bundle?) {
@@ -30,6 +32,7 @@
         }
 
         override func loadView() {
+            self.webView = WKWebView()
             self.webView.navigationDelegate = self
             // authentik orange, as in the app's AccentColor.
             let brand = UIColor(red: 0.992, green: 0.294, blue: 0.176, alpha: 1)
@@ -81,6 +84,9 @@
 
         private func begin(_ request: ASAuthorizationProviderExtensionAuthorizationRequest) async {
             self.logger.info("request for \(request.url.absoluteString, privacy: .public)")
+            // Host and path only: queries can carry codes and tokens.
+            let target = "\(request.url.host() ?? "?")\(request.url.path())"
+            Log.add("SSO extension: request for \(target) from \(request.callerBundleIdentifier)")
             guard let sysd = Sysd.shared else {
                 self.logger.error("failed to start sysd")
                 Log.add("SSO extension: failed to start sysd")
@@ -90,6 +96,9 @@
             do {
                 guard try await sysd.isEndpointFlow(url: request.url.absoluteString) else {
                     self.logger.info("not an endpoint flow, passing through")
+                    Log.add(
+                        "SSO extension: \(target) isn't a flow with an endpoint stage, passing through"
+                    )
                     request.doNotHandle()
                     return
                 }
@@ -114,6 +123,7 @@
                         session.cancel()
                         return
                     }
+                    self.loadViewIfNeeded()
                     await session.start(in: self.webView)
                 }
             }

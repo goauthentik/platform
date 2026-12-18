@@ -33,8 +33,23 @@
                 return
             }
             await self.reload()
-            // Trailing slashes don't make another instance, as in sysd.
+            self.loaded = true
+            await self.applyManagedConfiguration()
+            self.checking = false
+            sysd.start()
+        }
+
+        /// Enrolls with instances the managed app configuration adds and drops those it removes.
+        /// Runs at launch, and again when the configuration changes or the app comes back to the
+        /// foreground: MDMs often deliver it after the app first started.
+        func applyManagedConfiguration() async {
+            // Before the enrollments are read every managed instance would look new.
+            guard Sysd.shared != nil, self.loaded, !self.applying else { return }
+            self.applying = true
+            defer { self.applying = false }
             let managed = Self.managedInstances()
+            self.logManagedConfiguration(managed)
+            // Trailing slashes don't make another instance, as in sysd.
             let enrolled = Set(self.instances.map { $0.id.trimmingCharacters(in: ["/"]) })
             for (url, token) in managed where !enrolled.contains(url.trimmingCharacters(in: ["/"]))
             {
@@ -50,8 +65,30 @@
                     await self.remove(instance)
                 }
             }
-            self.checking = false
-            sysd.start()
+        }
+
+        private var loaded = false
+        private var applying = false
+        private var lastConfigurationSummary: String?
+
+        /// Notes in the diagnostics log what the managed configuration holds, without tokens,
+        /// whenever that changes.
+        private func logManagedConfiguration(_ managed: [(url: String, token: String)]) {
+            let raw = UserDefaults.standard.dictionary(forKey: Self.managedConfigurationKey)
+            let summary: String
+            if let raw {
+                let hosts = managed.map { URL(string: $0.url)?.host() ?? $0.url }
+                summary =
+                    hosts.isEmpty
+                    ? "Managed configuration has no usable instance (keys: \(raw.keys.sorted().joined(separator: ", ")))"
+                    : "Managed configuration lists \(hosts.joined(separator: ", "))"
+            } else {
+                summary = "No managed configuration from the MDM"
+            }
+            if summary != self.lastConfigurationSummary {
+                Log.add(summary)
+                self.lastConfigurationSummary = summary
+            }
         }
 
         /// Enrolls with `url`, replacing an existing enrollment with that instance.
@@ -116,10 +153,11 @@
             self.error = message
         }
 
+        private static let managedConfigurationKey = "com.apple.configuration.managed"
+
         /// The `(URL, RegistrationToken)` pairs from the managed app configuration.
         private static func managedInstances() -> [(url: String, token: String)] {
-            let managed = UserDefaults.standard.dictionary(
-                forKey: "com.apple.configuration.managed")
+            let managed = UserDefaults.standard.dictionary(forKey: Self.managedConfigurationKey)
             let entries = (managed?["Instances"] as? [[String: Any]] ?? []) + [managed ?? [:]]
             return entries.compactMap { entry in
                 guard let url = entry["URL"] as? String,

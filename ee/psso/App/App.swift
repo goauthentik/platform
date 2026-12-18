@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Container for the SSO extensions: embeds PSSO.appex on macOS (enrolled through ak-sysd) and
@@ -6,6 +7,7 @@ import SwiftUI
 struct AKApp: App {
     #if os(iOS)
         @State private var enrollment = Enrollment()
+        @Environment(\.scenePhase) private var scenePhase
     #endif
 
     init() {
@@ -28,6 +30,18 @@ struct AKApp: App {
                     }
                 }
                 .task { await enrollment.run() }
+                // The MDM can deliver or change the managed app configuration at any time.
+                .onReceive(
+                    NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+                        .filter { ($0.object as? UserDefaults) === UserDefaults.standard }
+                ) { _ in
+                    Task { await enrollment.applyManagedConfiguration() }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        Task { await enrollment.applyManagedConfiguration() }
+                    }
+                }
             #else
                 MacView()
             #endif

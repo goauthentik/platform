@@ -66,39 +66,51 @@ import SwiftUI
         @State private var results: [String: HealthCheck] = [:]
 
         var body: some View {
-            if !instances.isEmpty {
-                Section {
-                    ForEach(instances) { instance in
-                        if let check = results[instance.id] {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(check.title)
-                                    Text(check.detail).font(.caption).foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                Image(
-                                    systemName: check.ok
-                                        ? "checkmark.circle.fill" : "xmark.octagon.fill"
-                                )
-                                .foregroundStyle(check.ok ? .green : .red)
-                            }
-                            .textSelection(.enabled)
-                        } else {
-                            LabeledContent(instance.host) { ProgressView() }
+            Section {
+                if instances.isEmpty {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Not enrolled")
+                            Text(
+                                "No authentik instance yet. The app enrolls once the MDM delivers its managed app configuration; see the log below."
+                            )
+                            .font(.caption).foregroundStyle(.secondary)
                         }
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
                     }
-                } header: {
-                    Text("Checks")
                 }
-                .task(id: instances) {
-                    results = [:]
-                    await withTaskGroup(of: (String, HealthCheck).self) { group in
-                        for instance in instances {
-                            let (id, url, host) = (instance.id, instance.url, instance.host)
-                            group.addTask { (id, await HealthCheck.run(url: url, host: host)) }
+                ForEach(instances) { instance in
+                    if let check = results[instance.id] {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(check.title)
+                                Text(check.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(
+                                systemName: check.ok
+                                    ? "checkmark.circle.fill" : "xmark.octagon.fill"
+                            )
+                            .foregroundStyle(check.ok ? .green : .red)
                         }
-                        for await (id, check) in group { results[id] = check }
+                        .textSelection(.enabled)
+                    } else {
+                        LabeledContent(instance.host) { ProgressView() }
                     }
+                }
+            } header: {
+                Text("Checks")
+            }
+            .task(id: instances) {
+                results = [:]
+                await withTaskGroup(of: (String, HealthCheck).self) { group in
+                    for instance in instances {
+                        let (id, url, host) = (instance.id, instance.url, instance.host)
+                        group.addTask { (id, await HealthCheck.run(url: url, host: host)) }
+                    }
+                    for await (id, check) in group { results[id] = check }
                 }
             }
         }

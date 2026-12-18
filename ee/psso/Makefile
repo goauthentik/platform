@@ -42,6 +42,10 @@ endif
 
 IOS_ARCHIVE := ${TOP}/cache/${TARGET}/authentik.xcarchive
 IOS_IPA := ${TOP}/bin/${TARGET}-ios.ipa
+# CFBundleVersion of iOS builds: MDMs and iOS skip installing a build with the version that's
+# already installed, so each build gets a new one (UTC yyDDDHHMM). Override for reproducible
+# builds.
+IOS_BUILD_NUMBER ?= $(shell date -u +%y%j%H%M)
 
 # Archives the iOS container app and its SSO extension into bin/psso-ios.ipa. Unsigned by
 # default, which catches build breaks but doesn't install. With IOS_EXPORT_METHOD (debugging,
@@ -58,6 +62,7 @@ build-ios: sysd-core
 		-configuration Release \
 		-destination 'generic/platform=iOS' \
 		-archivePath "${IOS_ARCHIVE}" \
+		CURRENT_PROJECT_VERSION=${IOS_BUILD_NUMBER} \
 		$(if ${IOS_EXPORT_METHOD},-allowProvisioningUpdates,CODE_SIGNING_ALLOWED=NO) \
 		archive | xcbeautify
 ifdef IOS_EXPORT_METHOD
