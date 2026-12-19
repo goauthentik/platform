@@ -14,12 +14,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+      # Separate keys for build and test: they build different products into
+      # the same path and used to overwrite each other's cache. Saved on main
+      # only, so PRs don't spend the repo's 10 GiB cache budget.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
         with:
           path: cache/
-          key: target-cache-psso-xcode-27-${{ hashFiles('ee/psso/**') }}
+          key: psso-build-xcode-27-${{ hashFiles('ee/psso/**') }}
           restore-keys: |
-            target-cache-psso-xcode-27-
+            psso-build-xcode-27-
       # macOS Specific
       - id: check
         env:
@@ -46,6 +49,11 @@ jobs:
           make ee/psso/build XCB_EXTRA_ARGS=${XCB_EXTRA_ARGS}
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        with:
+          path: cache/
+          key: psso-build-xcode-27-${{ hashFiles('ee/psso/**') }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
         with:
           name: authentik_xcode-27_psso
