@@ -95,7 +95,7 @@ define cargo_test
 		cargo llvm-cov \
 			--no-report \
 			--ignore-filename-regex generated \
-			nextest -p $(1) \
+			nextest -p $(1) $(2) \
 				--no-tests pass \
 				--no-fail-fast
 	RUSTFLAGS="$(RUST_BUILD_FLAGS)" \

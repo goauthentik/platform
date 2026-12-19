@@ -1,4 +1,4 @@
-.PHONY: all clean gen help lint lint-fix lint-shellcheck test-integration test-e2e bump
+.PHONY: all clean gen help lint lint-fix lint-shellcheck test-integration test-e2e test-e2e-ci test-e2e-pkg-ci bump
 
 include common.mk
 
@@ -131,8 +131,13 @@ test-integration:  ## Run integration tests
 test-e2e: containers/e2e/local-build  ## Build the e2e container and run the e2e tests
 	$(call cargo_test,ak-platform-e2e)
 
+# CI runs the packaging tests (tests/pkg.rs) in their own per-arch job: they
+# need neither authentik nor the e2e test machine.
 test-e2e-ci:
-	$(call cargo_test,ak-platform-e2e)
+	$(call cargo_test,ak-platform-e2e,-E 'not binary(pkg)')
+
+test-e2e-pkg-ci:
+	cargo nextest run -p ak-platform-e2e -E 'binary(pkg)' --no-fail-fast
 
 test-e2e-convert:
 	$(call rs_e2e_coverage_convert)
