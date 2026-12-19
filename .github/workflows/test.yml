@@ -242,7 +242,6 @@ jobs:
         authentik_version:
           - stable
           - beta
-          - oldstable
     runs-on: ubuntu-26.04
     env:
       UBUNTU_VERSION: ${{ matrix.ubuntu_version }}
