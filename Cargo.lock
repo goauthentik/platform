@@ -1181,7 +1181,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 [[package]]
 name = "authentik-client"
 version = "2027.2.0-rc1"
-source = "git+https://github.com/goauthentik/client-rust?rev=04b1eb0c203334c171e21e2bdc8ead9a9ab1888d#04b1eb0c203334c171e21e2bdc8ead9a9ab1888d"
+source = "git+https://github.com/goauthentik/client-rust?rev=79bf902ff2d87e0b9359869d112c344553c512fd#79bf902ff2d87e0b9359869d112c344553c512fd"
 dependencies = [
  "chrono",
  "reqwest",

@@ -175,7 +175,7 @@ ak-sysd-core = { path = "ak-sysd-core" }
 # Fork with a configurable keychain/Credential Manager service prefix
 # (upstream hardcodes com.godaddy).
 hardware-enclave = { git = "https://github.com/BeryJu/hardware-enclave", branch = "configurable-prefix", default-features = false, features = ["signing", "encryption", "linux-tpm"] }
-authentik-client = { git = "https://github.com/goauthentik/client-rust", rev = "04b1eb0c203334c171e21e2bdc8ead9a9ab1888d", version = "2027.2.0-rc1", default-features = false, features = [
+authentik-client = { git = "https://github.com/goauthentik/client-rust", rev = "79bf902ff2d87e0b9359869d112c344553c512fd", version = "2027.2.0-rc1", default-features = false, features = [
     "rustls",
 ] }
 base64 = "0.23.0"
