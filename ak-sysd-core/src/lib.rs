@@ -193,8 +193,9 @@ impl Sysd {
         let remote = endpoints_agents_connectors_agent_config_retrieve(&cfg)
             .await
             .map_err(|e| SysdError::Http(e.to_string()))?;
+        // Servers before 2027.2 don't send endpoint_flows: cache them as having none.
         *self.flows.lock().unwrap_or_else(|e| e.into_inner()) =
-            Some((remote.endpoint_flows, Instant::now()));
+            Some((remote.endpoint_flows.unwrap_or_default(), Instant::now()));
         let facts = tokio::task::spawn_blocking(ak_platform_facts::gather)
             .await
             .map_err(|e| SysdError::Invalid(e.to_string()))?;
@@ -246,9 +247,10 @@ impl Sysd {
             let remote = endpoints_agents_connectors_agent_config_retrieve(&device_api(&e)?)
                 .await
                 .map_err(|e| SysdError::Http(e.to_string()))?;
+            let flows = remote.endpoint_flows.unwrap_or_default();
             *self.flows.lock().unwrap_or_else(|e| e.into_inner()) =
-                Some((remote.endpoint_flows.clone(), Instant::now()));
-            remote.endpoint_flows
+                Some((flows.clone(), Instant::now()));
+            flows
         };
         Ok(is_endpoint_flow(&url, &e.authentik_url, &flows))
     }
