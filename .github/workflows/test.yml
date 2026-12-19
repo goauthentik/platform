@@ -192,17 +192,45 @@ jobs:
     with:
       rust_build_flags: "-C instrument-coverage -C codegen-units=1"
       artifact_suffix: "-e2e"
-      platforms: '["ubuntu-26.04"]'
+      platforms: '["ubuntu-26.04","ubuntu-26.04-arm"]'
     secrets: inherit
   package_linux_e2e:
     needs: build_rs_e2e
     uses: ./.github/workflows/_package-linux.yml
     with:
       artifact_suffix: "-e2e"
-      platforms: '["ubuntu-26.04"]'
+      platforms: '["ubuntu-26.04","ubuntu-26.04-arm"]'
     secrets: inherit
+  test_packaging:
+    name: Test (packaging ${{ matrix.arch }})
+    needs: [package_linux_e2e]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: ubuntu-26.04
+          - arch: arm64
+            platform: ubuntu-26.04-arm
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          rustflags: ""
+          build-warnings: warn
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
+        with:
+          name: authentik_package-linux-${{ matrix.platform }}-e2e
+          path: bin/
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        with:
+          tool: nextest
+      - run: make test-e2e-pkg-ci
   test_rs_e2e:
-    name: Test (e2e ${{ matrix.ubuntu_version }})
+    name: Test (e2e ${{ matrix.ubuntu_version }}, authentik ${{ matrix.authentik_version }})
     needs: [package_linux_e2e]
     strategy:
       fail-fast: false
@@ -211,6 +239,9 @@ jobs:
           - "24.04"
           - "25.10"
           - "26.04"
+        authentik_version:
+          - stable
+          - beta
     runs-on: ubuntu-26.04
     env:
       UBUNTU_VERSION: ${{ matrix.ubuntu_version }}
@@ -233,10 +264,10 @@ jobs:
       - run: chmod +x bin/agent/ak-agent bin/cli/ak bin/sysd/ak-sysd
       # authentik startup and the e2e image build are independent; overlap them.
       - parallel:
-          - uses: goauthentik/action-setup-authentik@5b35e5951a1ec761847711a5d8170dbd67675526 # v3.3
+          - uses: goauthentik/action-setup-authentik@8bd31774f3d09450ad07b6040c20b7c9352ef29c # v3.5
             id: setup
             with:
-              version: beta
+              version: ${{ matrix.authentik_version }}
               sentry_env: goauthentik-platform-ci
               blueprints_path: ./hack/authentik/blueprints
               wait: true
@@ -273,18 +304,18 @@ jobs:
         if: ${{ always() }}
         with:
           use_oidc: true
-          flags: rs-e2e-${{ matrix.ubuntu_version }}
+          flags: rs-e2e-${{ matrix.ubuntu_version }}-${{ matrix.authentik_version }}
           files: ${{ github.workspace }}/cache/llvm-cov-target.json
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
-          flags: rs-e2e-${{ matrix.ubuntu_version }}
+          flags: rs-e2e-${{ matrix.ubuntu_version }}-${{ matrix.authentik_version }}
           files: ${{ github.workspace }}/cache/llvm-cov-target.json
           report_type: test_results
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
-          flags: rs-e2e-${{ matrix.ubuntu_version }}
+          flags: rs-e2e-${{ matrix.ubuntu_version }}-${{ matrix.authentik_version }}
           files: ${{ github.workspace }}/cache/rs-e2e-coverage.lcov

@@ -314,7 +314,12 @@ impl SystemPlatform for DeviceComponent {
         let mut token = String::new();
         for d in self.ctx.domains.domains().await {
             let matched = d.remote.read().await.as_ref().is_some_and(|remote| {
-                is_endpoint_flow(&url, &d.cfg.authentik_url, &remote.endpoint_flows)
+                // Servers before 2027.2 don't send endpoint_flows.
+                is_endpoint_flow(
+                    &url,
+                    &d.cfg.authentik_url,
+                    remote.endpoint_flows.as_deref().unwrap_or_default(),
+                )
             });
             if matched {
                 let serial = ak_platform_facts::serial().map_err(to_status)?;
