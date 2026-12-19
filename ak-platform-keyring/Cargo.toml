@@ -14,8 +14,11 @@ serde = { workspace = true }
 chrono = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
-hardware-enclave = { workspace = true }
 p256 = { workspace = true, features = ["ecdsa", "pkcs8"] }
+
+# Secure Enclave / TPM 2.0 keys; elsewhere `signing::hardware` reports `NotAvailable`.
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+hardware-enclave = { workspace = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = { workspace = true }
