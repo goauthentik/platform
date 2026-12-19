@@ -11,7 +11,10 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::{CLASS_E_CLASSNOTAVAILABLE, E_INVALIDARG, E_POINTER, HMODULE, S_FALSE, S_OK},
+        Foundation::{
+            CLASS_E_CLASSNOTAVAILABLE, E_INVALIDARG, E_POINTER, ERROR_INSTALL_FAILURE,
+            ERROR_SUCCESS, HMODULE, S_FALSE, S_OK,
+        },
         System::{
             Com::IClassFactory,
             LibraryLoader::{
@@ -91,27 +94,8 @@ fn module_file_name(module: HMODULE) -> std::path::PathBuf {
     std::path::PathBuf::from(String::from_utf16_lossy(name))
 }
 
-/// `LogonUI` locates this provider via the registry entries the MSI installer
-/// writes (`InprocServer32` etc.) — the DLL itself does not self-register.
-#[unsafe(no_mangle)]
-extern "system" fn DllGetClassObject(
-    rclsid: *const GUID,
-    riid: *const GUID,
-    ppv: *mut *mut c_void,
-) -> HRESULT {
+fn init_logging() {
     static LOG_INIT: std::sync::Once = std::sync::Once::new();
-
-    if ppv.is_null() {
-        return E_POINTER;
-    }
-    // SAFETY: COM hands us a writable out-pointer, checked non-null above.
-    unsafe {
-        *ppv = ptr::null_mut();
-    }
-    if rclsid.is_null() || riid.is_null() {
-        return E_INVALIDARG;
-    }
-
     LOG_INIT.call_once(|| {
         ak_platform::log::LogBuilder::new(ak_platform::string::PlatformString::new_with_default(
             "authentik Credential Provider",
@@ -124,6 +108,49 @@ extern "system" fn DllGetClassObject(
         .allow_stdout(cfg!(debug_assertions))
         .enable();
     });
+}
+
+/// Deferred MSI custom action that secures the `ak-wcp-browser` account.
+///
+/// Run as SYSTEM by `vpkg/windows/Package.wxs` right after the installer creates the
+/// account with the password from the source: rotates it and denies the account
+/// interactive/network logon at install time instead of at the first web sign-in.
+/// Takes the `MSIHANDLE`, returns a Win32 code.
+#[unsafe(no_mangle)]
+pub extern "system" fn SecureServiceAccount(_install: u32) -> u32 {
+    init_logging();
+    let result = syscalls::reset_service_account_password().and_then(|(sid, _)| {
+        syscalls::deny_interactive_and_network_logon(&sid).map_err(|e| eyre::eyre!("{e}"))
+    });
+    match result {
+        Ok(()) => ERROR_SUCCESS.0,
+        Err(e) => {
+            log::error!("could not secure the service account: {e}");
+            ERROR_INSTALL_FAILURE.0
+        }
+    }
+}
+
+/// `LogonUI` locates this provider via the registry entries the MSI installer
+/// writes (`InprocServer32` etc.) — the DLL itself does not self-register.
+#[unsafe(no_mangle)]
+extern "system" fn DllGetClassObject(
+    rclsid: *const GUID,
+    riid: *const GUID,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    // SAFETY: COM hands us a writable out-pointer, checked non-null above.
+    unsafe {
+        *ppv = ptr::null_mut();
+    }
+    if rclsid.is_null() || riid.is_null() {
+        return E_INVALIDARG;
+    }
+
+    init_logging();
 
     // SAFETY: non-null, and COM passes a GUID valid for this call.
     let rclsid = unsafe { *rclsid };

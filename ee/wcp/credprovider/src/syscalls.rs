@@ -854,11 +854,29 @@ pub(crate) fn service_account_password() -> eyre::Result<(Vec<u8>, String)> {
         }
     }
 
+    reset_and_store(sid, &sid_str, &store)
+}
+
+/// Replaces the service account's password unconditionally. The installer creates
+/// the account with a password that's in the source, so the MSI calls this right
+/// after; checking the stored one first can't be trusted there, as `validate`'s
+/// network logon is inconclusive once the account is denied network logon.
+pub(crate) fn reset_service_account_password() -> eyre::Result<(Vec<u8>, String)> {
+    let sid = account_sid(SERVICE_ACCOUNT_NAME).map_err(|e| eyre::eyre!("{e}"))?;
+    let sid_str = sid_to_string(&sid).map_err(|e| eyre::eyre!("{e}"))?;
+    reset_and_store(sid, &sid_str, &KeyringPasswordStore::new())
+}
+
+fn reset_and_store(
+    sid: Vec<u8>,
+    sid_str: &str,
+    store: &KeyringPasswordStore,
+) -> eyre::Result<(Vec<u8>, String)> {
     let password = crate::helpers::generate_random_password().map_err(|e| eyre::eyre!("{e}"))?;
     RealSyscalls
         .reset(SERVICE_ACCOUNT_NAME, &password)
         .map_err(|e| eyre::eyre!("{e}"))?;
-    if let Err(e) = store.save(&sid_str, &password) {
+    if let Err(e) = store.save(sid_str, &password) {
         log::error!("could not store the service account's password: {e}");
     }
     Ok((sid, password))
