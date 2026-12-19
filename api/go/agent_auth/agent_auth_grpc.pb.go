@@ -23,6 +23,7 @@ const (
 	AgentAuth_GetCurrentToken_FullMethodName     = "/agent_auth.AgentAuth/GetCurrentToken"
 	AgentAuth_CachedTokenExchange_FullMethodName = "/agent_auth.AgentAuth/CachedTokenExchange"
 	AgentAuth_Authorize_FullMethodName           = "/agent_auth.AgentAuth/Authorize"
+	AgentAuth_SignDpopProof_FullMethodName       = "/agent_auth.AgentAuth/SignDpopProof"
 )
 
 // AgentAuthClient is the client API for AgentAuth service.
@@ -33,6 +34,7 @@ type AgentAuthClient interface {
 	GetCurrentToken(ctx context.Context, in *CurrentTokenRequest, opts ...grpc.CallOption) (*CurrentTokenResponse, error)
 	CachedTokenExchange(ctx context.Context, in *TokenExchangeRequest, opts ...grpc.CallOption) (*TokenExchangeResponse, error)
 	Authorize(ctx context.Context, in *AuthorizeRequest, opts ...grpc.CallOption) (*AuthorizeResponse, error)
+	SignDpopProof(ctx context.Context, in *SignDpopProofRequest, opts ...grpc.CallOption) (*SignDpopProofResponse, error)
 }
 
 type agentAuthClient struct {
@@ -83,6 +85,16 @@ func (c *agentAuthClient) Authorize(ctx context.Context, in *AuthorizeRequest, o
 	return out, nil
 }
 
+func (c *agentAuthClient) SignDpopProof(ctx context.Context, in *SignDpopProofRequest, opts ...grpc.CallOption) (*SignDpopProofResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignDpopProofResponse)
+	err := c.cc.Invoke(ctx, AgentAuth_SignDpopProof_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentAuthServer is the server API for AgentAuth service.
 // All implementations must embed UnimplementedAgentAuthServer
 // for forward compatibility.
@@ -91,6 +103,7 @@ type AgentAuthServer interface {
 	GetCurrentToken(context.Context, *CurrentTokenRequest) (*CurrentTokenResponse, error)
 	CachedTokenExchange(context.Context, *TokenExchangeRequest) (*TokenExchangeResponse, error)
 	Authorize(context.Context, *AuthorizeRequest) (*AuthorizeResponse, error)
+	SignDpopProof(context.Context, *SignDpopProofRequest) (*SignDpopProofResponse, error)
 	mustEmbedUnimplementedAgentAuthServer()
 }
 
@@ -112,6 +125,9 @@ func (UnimplementedAgentAuthServer) CachedTokenExchange(context.Context, *TokenE
 }
 func (UnimplementedAgentAuthServer) Authorize(context.Context, *AuthorizeRequest) (*AuthorizeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Authorize not implemented")
+}
+func (UnimplementedAgentAuthServer) SignDpopProof(context.Context, *SignDpopProofRequest) (*SignDpopProofResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignDpopProof not implemented")
 }
 func (UnimplementedAgentAuthServer) mustEmbedUnimplementedAgentAuthServer() {}
 func (UnimplementedAgentAuthServer) testEmbeddedByValue()                   {}
@@ -206,6 +222,24 @@ func _AgentAuth_Authorize_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentAuth_SignDpopProof_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignDpopProofRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentAuthServer).SignDpopProof(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentAuth_SignDpopProof_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentAuthServer).SignDpopProof(ctx, req.(*SignDpopProofRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentAuth_ServiceDesc is the grpc.ServiceDesc for AgentAuth service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,6 +262,10 @@ var AgentAuth_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Authorize",
 			Handler:    _AgentAuth_Authorize_Handler,
+		},
+		{
+			MethodName: "SignDpopProof",
+			Handler:    _AgentAuth_SignDpopProof_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

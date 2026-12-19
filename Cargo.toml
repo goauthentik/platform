@@ -172,6 +172,9 @@ ak-platform-facts = { path = "ak-platform-facts", default-features = false }
 ak-platform-keyring = { path = "ak-platform-keyring" }
 ak-platform-serde-policy = { path = "ak-platform-serde-policy" }
 ak-sysd-core = { path = "ak-sysd-core" }
+# Fork with a configurable keychain/Credential Manager service prefix
+# (upstream hardcodes com.godaddy).
+hardware-enclave = { git = "https://github.com/BeryJu/hardware-enclave", branch = "configurable-prefix", default-features = false, features = ["signing", "encryption", "linux-tpm"] }
 authentik-client = { git = "https://github.com/goauthentik/client-rust", rev = "04b1eb0c203334c171e21e2bdc8ead9a9ab1888d", version = "2027.2.0-rc1", default-features = false, features = [
     "rustls",
 ] }
@@ -200,6 +203,7 @@ objc2-foundation = { version = "0.3", default-features = false }
 pbjson = "0.9.0"
 pbjson-types = "0.9.0"
 proc-macro2 = "1"
+p256 = "0.13"
 prost = "0.14"
 psl = "2"
 quote = "1"

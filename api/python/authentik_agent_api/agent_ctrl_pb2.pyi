@@ -24,28 +24,50 @@ FAILED: ProfileStatus
 REAUTH_REQUIRED: ProfileStatus
 
 class SetupRequest(_message.Message):
-    __slots__ = ("header", "authentik_url", "app_slug", "client_id", "access_token", "refresh_token", "dpop_private_key")
+    __slots__ = ("header", "authentik_url", "app_slug", "client_id", "access_token", "refresh_token", "dpop_bound")
     HEADER_FIELD_NUMBER: _ClassVar[int]
     AUTHENTIK_URL_FIELD_NUMBER: _ClassVar[int]
     APP_SLUG_FIELD_NUMBER: _ClassVar[int]
     CLIENT_ID_FIELD_NUMBER: _ClassVar[int]
     ACCESS_TOKEN_FIELD_NUMBER: _ClassVar[int]
     REFRESH_TOKEN_FIELD_NUMBER: _ClassVar[int]
-    DPOP_PRIVATE_KEY_FIELD_NUMBER: _ClassVar[int]
+    DPOP_BOUND_FIELD_NUMBER: _ClassVar[int]
     header: _agent_pb2.RequestHeader
     authentik_url: str
     app_slug: str
     client_id: str
     access_token: str
     refresh_token: str
-    dpop_private_key: str
-    def __init__(self, header: _Optional[_Union[_agent_pb2.RequestHeader, _Mapping]] = ..., authentik_url: _Optional[str] = ..., app_slug: _Optional[str] = ..., client_id: _Optional[str] = ..., access_token: _Optional[str] = ..., refresh_token: _Optional[str] = ..., dpop_private_key: _Optional[str] = ...) -> None: ...
+    dpop_bound: bool
+    def __init__(self, header: _Optional[_Union[_agent_pb2.RequestHeader, _Mapping]] = ..., authentik_url: _Optional[str] = ..., app_slug: _Optional[str] = ..., client_id: _Optional[str] = ..., access_token: _Optional[str] = ..., refresh_token: _Optional[str] = ..., dpop_bound: _Optional[bool] = ...) -> None: ...
 
 class SetupResponse(_message.Message):
     __slots__ = ("header",)
     HEADER_FIELD_NUMBER: _ClassVar[int]
     header: _agent_pb2.ResponseHeader
     def __init__(self, header: _Optional[_Union[_agent_pb2.ResponseHeader, _Mapping]] = ...) -> None: ...
+
+class PrepareDpopKeyRequest(_message.Message):
+    __slots__ = ("header", "authentik_url", "app_slug", "client_id")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    AUTHENTIK_URL_FIELD_NUMBER: _ClassVar[int]
+    APP_SLUG_FIELD_NUMBER: _ClassVar[int]
+    CLIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    header: _agent_pb2.RequestHeader
+    authentik_url: str
+    app_slug: str
+    client_id: str
+    def __init__(self, header: _Optional[_Union[_agent_pb2.RequestHeader, _Mapping]] = ..., authentik_url: _Optional[str] = ..., app_slug: _Optional[str] = ..., client_id: _Optional[str] = ...) -> None: ...
+
+class PrepareDpopKeyResponse(_message.Message):
+    __slots__ = ("header", "dpop_jkt", "hardware_backed")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    DPOP_JKT_FIELD_NUMBER: _ClassVar[int]
+    HARDWARE_BACKED_FIELD_NUMBER: _ClassVar[int]
+    header: _agent_pb2.ResponseHeader
+    dpop_jkt: str
+    hardware_backed: bool
+    def __init__(self, header: _Optional[_Union[_agent_pb2.ResponseHeader, _Mapping]] = ..., dpop_jkt: _Optional[str] = ..., hardware_backed: _Optional[bool] = ...) -> None: ...
 
 class Profile(_message.Message):
     __slots__ = ("name", "username", "authentik_url", "last_renewed", "next_renew", "status", "dpop_bound")

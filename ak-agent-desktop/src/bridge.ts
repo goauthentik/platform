@@ -360,6 +360,18 @@ export interface Windows {
     nativeHosts: { browser: string; manifest?: string; exists: boolean }[];
 }
 
+/** A profile's DPoP key. Only public details: the thumbprint identifies the key tokens are bound to. */
+export interface DpopKey {
+    profile: string;
+    backend: "none" | "software" | "hardware";
+    /** Where the private key is kept, e.g. "Secure Enclave". */
+    storage?: string;
+    /** Whether hardware (Secure Enclave, TPM) protects the private key. */
+    hardwareProtected: boolean;
+    thumbprint?: string;
+    error?: string;
+}
+
 export interface Diagnostics {
     checks: Check[];
     app: { version: string; debugBuild: boolean; os: string; executable?: string };
@@ -367,6 +379,7 @@ export interface Diagnostics {
     domains: DiagnosticsDomain[];
     domainsError?: string;
     profiles: Omit<profile, "lastRenewed" | "nextRenew" | "avatar">[];
+    dpop: DpopKey[];
     paths: { label: string; path: string; exists: boolean }[];
     /** Only on macOS. */
     macos?: {

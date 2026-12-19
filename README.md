@@ -78,7 +78,7 @@ brew install gmake rustup cmake protobuf node pnpm go uv shellcheck cargo-nextes
 ### Linux Dependencies
 
 ```shell
-sudo apt-get install build-essential cmake pkg-config libpam0g-dev libudev-dev \
+sudo apt-get install build-essential cmake pkg-config libpam0g-dev libudev-dev libdbus-1-dev libtss2-dev \
     libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf shellcheck
 ```
 

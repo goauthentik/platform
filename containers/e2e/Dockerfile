@@ -5,11 +5,15 @@ ARG AK_PLATFORM_VER
 ARG AK_PLATFORM_ARCH
 
 RUN --mount=type=bind,target=/build/bin,src=./bin \
-    dpkg -i /build/bin/sysd/authentik-sysd_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb && \
-    dpkg -i /build/bin/cli/authentik-cli_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb && \
-    dpkg -i /build/bin/agent/authentik-agent_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb && \
-    dpkg -i /build/bin/nss/libnss-authentik_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb && \
-    dpkg -i /build/bin/pam/libpam-authentik_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb && \
+    # apt, unlike dpkg -i, also installs the packages' dependencies (e.g. libtss2).
+    apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        /build/bin/sysd/authentik-sysd_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb \
+        /build/bin/cli/authentik-cli_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb \
+        /build/bin/agent/authentik-agent_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb \
+        /build/bin/nss/libnss-authentik_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb \
+        /build/bin/pam/libpam-authentik_${AK_PLATFORM_VER}_${AK_PLATFORM_ARCH}.deb && \
+    rm -rf /var/lib/apt/lists/* && \
     mkdir -p /etc/systemd/system/ak-sysd.service.d && \
     mkdir -p /etc/systemd/system/ak-agent.service.d && \
     mkdir -p /tmp/ak-coverage/rs && \

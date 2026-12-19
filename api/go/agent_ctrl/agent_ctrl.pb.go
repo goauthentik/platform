@@ -85,10 +85,11 @@ type SetupRequest struct {
 	ClientId     string                 `protobuf:"bytes,4,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	AccessToken  string                 `protobuf:"bytes,5,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
 	RefreshToken string                 `protobuf:"bytes,6,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
-	// PKCS#8 PEM DPoP private key; empty if this profile is not key-bound.
-	DpopPrivateKey string `protobuf:"bytes,7,opt,name=dpop_private_key,json=dpopPrivateKey,proto3" json:"dpop_private_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Whether the server bound the tokens to the key from PrepareDpopKey. When
+	// false, the prepared key is discarded and the profile is not key-bound.
+	DpopBound     bool `protobuf:"varint,8,opt,name=dpop_bound,json=dpopBound,proto3" json:"dpop_bound,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SetupRequest) Reset() {
@@ -163,11 +164,11 @@ func (x *SetupRequest) GetRefreshToken() string {
 	return ""
 }
 
-func (x *SetupRequest) GetDpopPrivateKey() string {
+func (x *SetupRequest) GetDpopBound() bool {
 	if x != nil {
-		return x.DpopPrivateKey
+		return x.DpopBound
 	}
-	return ""
+	return false
 }
 
 type SetupResponse struct {
@@ -214,6 +215,140 @@ func (x *SetupResponse) GetHeader() *agent.ResponseHeader {
 	return nil
 }
 
+// Establishes (generating if needed) the DPoP key for a profile before the
+// device flow starts, since the resulting thumbprint must ride the initial
+// device-authorization request. header.profile names the profile being
+// enrolled; it need not exist yet — this call creates it.
+type PrepareDpopKeyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Header        *agent.RequestHeader   `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	AuthentikUrl  string                 `protobuf:"bytes,2,opt,name=authentik_url,json=authentikUrl,proto3" json:"authentik_url,omitempty"`
+	AppSlug       string                 `protobuf:"bytes,3,opt,name=app_slug,json=appSlug,proto3" json:"app_slug,omitempty"`
+	ClientId      string                 `protobuf:"bytes,4,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PrepareDpopKeyRequest) Reset() {
+	*x = PrepareDpopKeyRequest{}
+	mi := &file_agent_ctrl_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PrepareDpopKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PrepareDpopKeyRequest) ProtoMessage() {}
+
+func (x *PrepareDpopKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_ctrl_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PrepareDpopKeyRequest.ProtoReflect.Descriptor instead.
+func (*PrepareDpopKeyRequest) Descriptor() ([]byte, []int) {
+	return file_agent_ctrl_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PrepareDpopKeyRequest) GetHeader() *agent.RequestHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+func (x *PrepareDpopKeyRequest) GetAuthentikUrl() string {
+	if x != nil {
+		return x.AuthentikUrl
+	}
+	return ""
+}
+
+func (x *PrepareDpopKeyRequest) GetAppSlug() string {
+	if x != nil {
+		return x.AppSlug
+	}
+	return ""
+}
+
+func (x *PrepareDpopKeyRequest) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+type PrepareDpopKeyResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Header  *agent.ResponseHeader  `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	DpopJkt string                 `protobuf:"bytes,2,opt,name=dpop_jkt,json=dpopJkt,proto3" json:"dpop_jkt,omitempty"`
+	// True if backed by the platform Secure Enclave/TPM; false if this device
+	// had no usable hardware backend and a software key was used instead.
+	HardwareBacked bool `protobuf:"varint,3,opt,name=hardware_backed,json=hardwareBacked,proto3" json:"hardware_backed,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PrepareDpopKeyResponse) Reset() {
+	*x = PrepareDpopKeyResponse{}
+	mi := &file_agent_ctrl_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PrepareDpopKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PrepareDpopKeyResponse) ProtoMessage() {}
+
+func (x *PrepareDpopKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_ctrl_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PrepareDpopKeyResponse.ProtoReflect.Descriptor instead.
+func (*PrepareDpopKeyResponse) Descriptor() ([]byte, []int) {
+	return file_agent_ctrl_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PrepareDpopKeyResponse) GetHeader() *agent.ResponseHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+func (x *PrepareDpopKeyResponse) GetDpopJkt() string {
+	if x != nil {
+		return x.DpopJkt
+	}
+	return ""
+}
+
+func (x *PrepareDpopKeyResponse) GetHardwareBacked() bool {
+	if x != nil {
+		return x.HardwareBacked
+	}
+	return false
+}
+
 type Profile struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -229,7 +364,7 @@ type Profile struct {
 
 func (x *Profile) Reset() {
 	*x = Profile{}
-	mi := &file_agent_ctrl_proto_msgTypes[2]
+	mi := &file_agent_ctrl_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -241,7 +376,7 @@ func (x *Profile) String() string {
 func (*Profile) ProtoMessage() {}
 
 func (x *Profile) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_ctrl_proto_msgTypes[2]
+	mi := &file_agent_ctrl_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -254,7 +389,7 @@ func (x *Profile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Profile.ProtoReflect.Descriptor instead.
 func (*Profile) Descriptor() ([]byte, []int) {
-	return file_agent_ctrl_proto_rawDescGZIP(), []int{2}
+	return file_agent_ctrl_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Profile) GetName() string {
@@ -316,7 +451,7 @@ type ListProfilesResponse struct {
 
 func (x *ListProfilesResponse) Reset() {
 	*x = ListProfilesResponse{}
-	mi := &file_agent_ctrl_proto_msgTypes[3]
+	mi := &file_agent_ctrl_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -328,7 +463,7 @@ func (x *ListProfilesResponse) String() string {
 func (*ListProfilesResponse) ProtoMessage() {}
 
 func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_ctrl_proto_msgTypes[3]
+	mi := &file_agent_ctrl_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -341,7 +476,7 @@ func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProfilesResponse.ProtoReflect.Descriptor instead.
 func (*ListProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_agent_ctrl_proto_rawDescGZIP(), []int{3}
+	return file_agent_ctrl_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListProfilesResponse) GetHeader() *agent.ResponseHeader {
@@ -368,7 +503,7 @@ type CurrentProfileResponse struct {
 
 func (x *CurrentProfileResponse) Reset() {
 	*x = CurrentProfileResponse{}
-	mi := &file_agent_ctrl_proto_msgTypes[4]
+	mi := &file_agent_ctrl_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -380,7 +515,7 @@ func (x *CurrentProfileResponse) String() string {
 func (*CurrentProfileResponse) ProtoMessage() {}
 
 func (x *CurrentProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_ctrl_proto_msgTypes[4]
+	mi := &file_agent_ctrl_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -393,7 +528,7 @@ func (x *CurrentProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrentProfileResponse.ProtoReflect.Descriptor instead.
 func (*CurrentProfileResponse) Descriptor() ([]byte, []int) {
-	return file_agent_ctrl_proto_rawDescGZIP(), []int{4}
+	return file_agent_ctrl_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CurrentProfileResponse) GetHeader() *agent.ResponseHeader {
@@ -415,17 +550,27 @@ var File_agent_ctrl_proto protoreflect.FileDescriptor
 const file_agent_ctrl_proto_rawDesc = "" +
 	"\n" +
 	"\x10agent_ctrl.proto\x12\n" +
-	"agent_ctrl\x1a\vagent.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8b\x02\n" +
+	"agent_ctrl\x1a\vagent.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x86\x02\n" +
 	"\fSetupRequest\x12,\n" +
 	"\x06header\x18\x01 \x01(\v2\x14.agent.RequestHeaderR\x06header\x12#\n" +
 	"\rauthentik_url\x18\x02 \x01(\tR\fauthentikUrl\x12\x19\n" +
 	"\bapp_slug\x18\x03 \x01(\tR\aappSlug\x12\x1b\n" +
 	"\tclient_id\x18\x04 \x01(\tR\bclientId\x12!\n" +
 	"\faccess_token\x18\x05 \x01(\tR\vaccessToken\x12#\n" +
-	"\rrefresh_token\x18\x06 \x01(\tR\frefreshToken\x12(\n" +
-	"\x10dpop_private_key\x18\a \x01(\tR\x0edpopPrivateKey\">\n" +
+	"\rrefresh_token\x18\x06 \x01(\tR\frefreshToken\x12\x1d\n" +
+	"\n" +
+	"dpop_bound\x18\b \x01(\bR\tdpopBoundJ\x04\b\a\x10\b\">\n" +
 	"\rSetupResponse\x12-\n" +
-	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\"\xaa\x02\n" +
+	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\"\xa2\x01\n" +
+	"\x15PrepareDpopKeyRequest\x12,\n" +
+	"\x06header\x18\x01 \x01(\v2\x14.agent.RequestHeaderR\x06header\x12#\n" +
+	"\rauthentik_url\x18\x02 \x01(\tR\fauthentikUrl\x12\x19\n" +
+	"\bapp_slug\x18\x03 \x01(\tR\aappSlug\x12\x1b\n" +
+	"\tclient_id\x18\x04 \x01(\tR\bclientId\"\x8b\x01\n" +
+	"\x16PrepareDpopKeyResponse\x12-\n" +
+	"\x06header\x18\x01 \x01(\v2\x15.agent.ResponseHeaderR\x06header\x12\x19\n" +
+	"\bdpop_jkt\x18\x02 \x01(\tR\adpopJkt\x12'\n" +
+	"\x0fhardware_backed\x18\x03 \x01(\bR\x0ehardwareBacked\"\xaa\x02\n" +
 	"\aProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12#\n" +
@@ -448,10 +593,11 @@ const file_agent_ctrl_proto_rawDesc = "" +
 	"\x06ACTIVE\x10\x01\x12\n" +
 	"\n" +
 	"\x06FAILED\x10\x02\x12\x13\n" +
-	"\x0fREAUTH_REQUIRED\x10\x032\xdd\x02\n" +
+	"\x0fREAUTH_REQUIRED\x10\x032\xb6\x03\n" +
 	"\tAgentCtrl\x12H\n" +
 	"\fListProfiles\x12\x16.google.protobuf.Empty\x1a .agent_ctrl.ListProfilesResponse\x12<\n" +
-	"\x05Setup\x12\x18.agent_ctrl.SetupRequest\x1a\x19.agent_ctrl.SetupResponse\x12<\n" +
+	"\x05Setup\x12\x18.agent_ctrl.SetupRequest\x1a\x19.agent_ctrl.SetupResponse\x12W\n" +
+	"\x0ePrepareDpopKey\x12!.agent_ctrl.PrepareDpopKeyRequest\x1a\".agent_ctrl.PrepareDpopKeyResponse\x12<\n" +
 	"\rSwitchProfile\x12\x14.agent.RequestHeader\x1a\x15.agent.ResponseHeader\x12L\n" +
 	"\x0eCurrentProfile\x12\x16.google.protobuf.Empty\x1a\".agent_ctrl.CurrentProfileResponse\x12<\n" +
 	"\rDeleteProfile\x12\x14.agent.RequestHeader\x1a\x15.agent.ResponseHeaderB\x03\xba\x02\x00b\x06proto3"
@@ -469,43 +615,49 @@ func file_agent_ctrl_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_ctrl_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agent_ctrl_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_agent_ctrl_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_agent_ctrl_proto_goTypes = []any{
 	(ProfileStatus)(0),             // 0: agent_ctrl.ProfileStatus
 	(*SetupRequest)(nil),           // 1: agent_ctrl.SetupRequest
 	(*SetupResponse)(nil),          // 2: agent_ctrl.SetupResponse
-	(*Profile)(nil),                // 3: agent_ctrl.Profile
-	(*ListProfilesResponse)(nil),   // 4: agent_ctrl.ListProfilesResponse
-	(*CurrentProfileResponse)(nil), // 5: agent_ctrl.CurrentProfileResponse
-	(*agent.RequestHeader)(nil),    // 6: agent.RequestHeader
-	(*agent.ResponseHeader)(nil),   // 7: agent.ResponseHeader
-	(*timestamppb.Timestamp)(nil),  // 8: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),          // 9: google.protobuf.Empty
+	(*PrepareDpopKeyRequest)(nil),  // 3: agent_ctrl.PrepareDpopKeyRequest
+	(*PrepareDpopKeyResponse)(nil), // 4: agent_ctrl.PrepareDpopKeyResponse
+	(*Profile)(nil),                // 5: agent_ctrl.Profile
+	(*ListProfilesResponse)(nil),   // 6: agent_ctrl.ListProfilesResponse
+	(*CurrentProfileResponse)(nil), // 7: agent_ctrl.CurrentProfileResponse
+	(*agent.RequestHeader)(nil),    // 8: agent.RequestHeader
+	(*agent.ResponseHeader)(nil),   // 9: agent.ResponseHeader
+	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),          // 11: google.protobuf.Empty
 }
 var file_agent_ctrl_proto_depIdxs = []int32{
-	6,  // 0: agent_ctrl.SetupRequest.header:type_name -> agent.RequestHeader
-	7,  // 1: agent_ctrl.SetupResponse.header:type_name -> agent.ResponseHeader
-	8,  // 2: agent_ctrl.Profile.last_renewed:type_name -> google.protobuf.Timestamp
-	8,  // 3: agent_ctrl.Profile.next_renew:type_name -> google.protobuf.Timestamp
-	0,  // 4: agent_ctrl.Profile.status:type_name -> agent_ctrl.ProfileStatus
-	7,  // 5: agent_ctrl.ListProfilesResponse.header:type_name -> agent.ResponseHeader
-	3,  // 6: agent_ctrl.ListProfilesResponse.profiles:type_name -> agent_ctrl.Profile
-	7,  // 7: agent_ctrl.CurrentProfileResponse.header:type_name -> agent.ResponseHeader
-	9,  // 8: agent_ctrl.AgentCtrl.ListProfiles:input_type -> google.protobuf.Empty
-	1,  // 9: agent_ctrl.AgentCtrl.Setup:input_type -> agent_ctrl.SetupRequest
-	6,  // 10: agent_ctrl.AgentCtrl.SwitchProfile:input_type -> agent.RequestHeader
-	9,  // 11: agent_ctrl.AgentCtrl.CurrentProfile:input_type -> google.protobuf.Empty
-	6,  // 12: agent_ctrl.AgentCtrl.DeleteProfile:input_type -> agent.RequestHeader
-	4,  // 13: agent_ctrl.AgentCtrl.ListProfiles:output_type -> agent_ctrl.ListProfilesResponse
-	2,  // 14: agent_ctrl.AgentCtrl.Setup:output_type -> agent_ctrl.SetupResponse
-	7,  // 15: agent_ctrl.AgentCtrl.SwitchProfile:output_type -> agent.ResponseHeader
-	5,  // 16: agent_ctrl.AgentCtrl.CurrentProfile:output_type -> agent_ctrl.CurrentProfileResponse
-	7,  // 17: agent_ctrl.AgentCtrl.DeleteProfile:output_type -> agent.ResponseHeader
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	8,  // 0: agent_ctrl.SetupRequest.header:type_name -> agent.RequestHeader
+	9,  // 1: agent_ctrl.SetupResponse.header:type_name -> agent.ResponseHeader
+	8,  // 2: agent_ctrl.PrepareDpopKeyRequest.header:type_name -> agent.RequestHeader
+	9,  // 3: agent_ctrl.PrepareDpopKeyResponse.header:type_name -> agent.ResponseHeader
+	10, // 4: agent_ctrl.Profile.last_renewed:type_name -> google.protobuf.Timestamp
+	10, // 5: agent_ctrl.Profile.next_renew:type_name -> google.protobuf.Timestamp
+	0,  // 6: agent_ctrl.Profile.status:type_name -> agent_ctrl.ProfileStatus
+	9,  // 7: agent_ctrl.ListProfilesResponse.header:type_name -> agent.ResponseHeader
+	5,  // 8: agent_ctrl.ListProfilesResponse.profiles:type_name -> agent_ctrl.Profile
+	9,  // 9: agent_ctrl.CurrentProfileResponse.header:type_name -> agent.ResponseHeader
+	11, // 10: agent_ctrl.AgentCtrl.ListProfiles:input_type -> google.protobuf.Empty
+	1,  // 11: agent_ctrl.AgentCtrl.Setup:input_type -> agent_ctrl.SetupRequest
+	3,  // 12: agent_ctrl.AgentCtrl.PrepareDpopKey:input_type -> agent_ctrl.PrepareDpopKeyRequest
+	8,  // 13: agent_ctrl.AgentCtrl.SwitchProfile:input_type -> agent.RequestHeader
+	11, // 14: agent_ctrl.AgentCtrl.CurrentProfile:input_type -> google.protobuf.Empty
+	8,  // 15: agent_ctrl.AgentCtrl.DeleteProfile:input_type -> agent.RequestHeader
+	6,  // 16: agent_ctrl.AgentCtrl.ListProfiles:output_type -> agent_ctrl.ListProfilesResponse
+	2,  // 17: agent_ctrl.AgentCtrl.Setup:output_type -> agent_ctrl.SetupResponse
+	4,  // 18: agent_ctrl.AgentCtrl.PrepareDpopKey:output_type -> agent_ctrl.PrepareDpopKeyResponse
+	9,  // 19: agent_ctrl.AgentCtrl.SwitchProfile:output_type -> agent.ResponseHeader
+	7,  // 20: agent_ctrl.AgentCtrl.CurrentProfile:output_type -> agent_ctrl.CurrentProfileResponse
+	9,  // 21: agent_ctrl.AgentCtrl.DeleteProfile:output_type -> agent.ResponseHeader
+	16, // [16:22] is the sub-list for method output_type
+	10, // [10:16] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_agent_ctrl_proto_init() }
@@ -519,7 +671,7 @@ func file_agent_ctrl_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_ctrl_proto_rawDesc), len(file_agent_ctrl_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

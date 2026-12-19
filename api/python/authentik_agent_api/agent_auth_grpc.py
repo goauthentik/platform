@@ -31,6 +31,10 @@ class AgentAuthBase(abc.ABC):
     async def Authorize(self, stream: 'grpclib.server.Stream[agent_auth_pb2.AuthorizeRequest, agent_auth_pb2.AuthorizeResponse]') -> None:
         pass
 
+    @abc.abstractmethod
+    async def SignDpopProof(self, stream: 'grpclib.server.Stream[agent_auth_pb2.SignDpopProofRequest, agent_auth_pb2.SignDpopProofResponse]') -> None:
+        pass
+
     def __mapping__(self) -> typing.Dict[str, grpclib.const.Handler]:
         return {
             '/agent_auth.AgentAuth/WhoAmI': grpclib.const.Handler(
@@ -56,6 +60,12 @@ class AgentAuthBase(abc.ABC):
                 grpclib.const.Cardinality.UNARY_UNARY,
                 agent_auth_pb2.AuthorizeRequest,
                 agent_auth_pb2.AuthorizeResponse,
+            ),
+            '/agent_auth.AgentAuth/SignDpopProof': grpclib.const.Handler(
+                self.SignDpopProof,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                agent_auth_pb2.SignDpopProofRequest,
+                agent_auth_pb2.SignDpopProofResponse,
             ),
         }
 
@@ -86,4 +96,10 @@ class AgentAuthStub:
             '/agent_auth.AgentAuth/Authorize',
             agent_auth_pb2.AuthorizeRequest,
             agent_auth_pb2.AuthorizeResponse,
+        )
+        self.SignDpopProof = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/agent_auth.AgentAuth/SignDpopProof',
+            agent_auth_pb2.SignDpopProofRequest,
+            agent_auth_pb2.SignDpopProofResponse,
         )

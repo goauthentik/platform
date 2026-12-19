@@ -14,6 +14,11 @@ serde = { workspace = true }
 chrono = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
+p256 = { workspace = true, features = ["ecdsa", "pkcs8"] }
+
+# Secure Enclave / TPM 2.0 keys; elsewhere `signing::hardware` reports `NotAvailable`.
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+hardware-enclave = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = { workspace = true }
@@ -34,6 +39,11 @@ secret-service = { version = "5.1.0", features = ["rt-tokio-crypto-rust"] }
 tokio = { workspace = true, features = ["sync"] }
 zbus = { workspace = true }
 zbus_names = "4.3.4"
+
+[features]
+# Hardware-backed signing keys (`signing::hardware`). Off by default: on Linux it
+# links libtss2, which only binaries that use these keys should need.
+hardware = ["dep:hardware-enclave"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "io-util"] }

@@ -41,5 +41,6 @@ yaml_serde = { workspace = true }
 sha2.workspace = true
 tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
+tonic = { workspace = true }
 url = { workspace = true }
 uuid.workspace = true

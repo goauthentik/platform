@@ -31,11 +31,18 @@ overrides:
       - "libwebkit2gtk-4.1-0"
       - "libgtk-3-0"
       - "libappindicator3-1"
+      # TPM 2.0 libraries for hardware-backed DPoP keys (`t64` names from Debian 13 / Ubuntu 24.04)
+      - "libtss2-esys-3.0.2-0t64 | libtss2-esys-3.0.2-0"
+      - "libtss2-tctildr0t64 | libtss2-tctildr0"
+      - "libtss2-mu-4.0.1-0t64 | libtss2-mu0"
+      - "libtss2-sys1t64 | libtss2-sys1"
   rpm:
     depends:
       - "webkit2gtk4.1"
       - "gtk3"
       - "libappindicator-gtk3"
+      # TPM 2.0 libraries for hardware-backed DPoP keys
+      - "tpm2-tss"
       # semodule, to load the policy module on SELinux systems
       - "(policycoreutils if selinux-policy-targeted)"
     scripts:
@@ -46,3 +53,5 @@ overrides:
       - "webkit2gtk-4.1"
       - "gtk3"
       - "libappindicator"
+      # TPM 2.0 libraries for hardware-backed DPoP keys
+      - "tpm2-tss"

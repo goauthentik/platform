@@ -71,6 +71,7 @@ ignore = [
 
 [sources]
 allow-git = [
+  "https://github.com/BeryJu/hardware-enclave",
   "https://github.com/BeryJu/osquery-rs",
   "https://github.com/goauthentik/client-rust",
 ]

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use url::Url;
 
 use crate::{
-    dpop::{DpopKeyPair, build_proof},
+    dpop::DpopProver,
     http::{client_builder, error_message},
 };
 
@@ -143,13 +143,13 @@ struct TokenErrorResponse {
 /// Poll the token endpoint until the user completes authorization (RFC 8628
 /// section 3.4/3.5), or bail out on denial/expiry.
 ///
-/// `dpop_keypair`, when set, attaches a fresh `DPoP` proof header (with
+/// `dpop_prover`, when set, attaches a fresh `DPoP` proof header (with
 /// `c_s256` bound to `auth.device_code`) to every poll attempt.
 pub async fn poll_for_device_token(
     token_url: &Url,
     client_id: &str,
     auth: &DeviceAuthorization,
-    dpop_keypair: Option<&DpopKeyPair>,
+    dpop_prover: Option<&dyn DpopProver>,
     user_agent: &str,
 ) -> Result<DeviceTokenResult> {
     let mut interval = auth.interval;
@@ -175,8 +175,10 @@ pub async fn poll_for_device_token(
             )
             .header(reqwest::header::USER_AGENT, user_agent);
 
-        if let Some(kp) = dpop_keypair {
-            let proof = build_proof(kp, "POST", token_url.as_str(), Some(&auth.device_code))?;
+        if let Some(prover) = dpop_prover {
+            let proof = prover
+                .prove("POST", token_url.as_str(), Some(&auth.device_code))
+                .await?;
             req = req.header("DPoP", proof);
         }
 
@@ -218,6 +220,8 @@ pub async fn poll_for_device_token(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use serde_json::json;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
@@ -225,6 +229,27 @@ mod tests {
     };
 
     use super::*;
+
+    /// Records what it was asked to prove and returns a fixed proof.
+    #[derive(Default)]
+    struct FakeProver(Mutex<Vec<(String, String, Option<String>)>>);
+
+    #[tonic::async_trait]
+    impl DpopProver for FakeProver {
+        async fn prove(
+            &self,
+            htm: &str,
+            htu: &str,
+            code_for_c_s256: Option<&str>,
+        ) -> Result<String> {
+            self.0.lock().map_err(|_| eyre!("poisoned"))?.push((
+                htm.to_owned(),
+                htu.to_owned(),
+                code_for_c_s256.map(str::to_owned),
+            ));
+            Ok("fake.dpop.proof".to_owned())
+        }
+    }
 
     fn test_auth(interval: Duration) -> Result<DeviceAuthorization> {
         Ok(DeviceAuthorization {
@@ -385,9 +410,9 @@ mod tests {
 
         let url = Url::parse(&format!("{}/token/", server.uri()))?;
         let auth = test_auth(Duration::from_millis(10))?;
-        let keypair = DpopKeyPair::generate();
+        let prover = FakeProver::default();
         let result =
-            poll_for_device_token(&url, "client-id", &auth, Some(&keypair), "test-agent").await?;
+            poll_for_device_token(&url, "client-id", &auth, Some(&prover), "test-agent").await?;
 
         assert_eq!(result.access_token, "at123");
 
@@ -403,8 +428,16 @@ mod tests {
             .get("dpop")
             .ok_or_else(|| eyre!("missing DPoP header"))?
             .to_str()?;
-        let parts: Vec<&str> = dpop_header.split('.').collect();
-        assert_eq!(parts.len(), 3);
+        assert_eq!(dpop_header, "fake.dpop.proof");
+        let calls = prover.0.lock().map_err(|_| eyre!("poisoned"))?;
+        assert_eq!(
+            calls.first(),
+            Some(&(
+                "POST".to_owned(),
+                url.to_string(),
+                Some(auth.device_code.clone())
+            ))
+        );
         Ok(())
     }
 }

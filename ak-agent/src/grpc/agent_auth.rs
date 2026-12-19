@@ -6,8 +6,9 @@ use ak_platform::{
         agent::{ResponseHeader, Token},
         agent_auth::{
             AuthorizeRequest, AuthorizeResponse, CurrentTokenRequest, CurrentTokenResponse,
-            TokenExchangeRequest, TokenExchangeResponse, WhoAmIRequest, WhoAmIResponse,
-            agent_auth_server::AgentAuth, current_token_request::Type,
+            SignDpopProofRequest, SignDpopProofResponse, TokenExchangeRequest,
+            TokenExchangeResponse, WhoAmIRequest, WhoAmIResponse, agent_auth_server::AgentAuth,
+            current_token_request::Type,
         },
     },
     grpc::ssh::SSH_AUTHORIZE_SIG_NAMESPACE,
@@ -28,6 +29,8 @@ use sha2::{Digest as _, Sha256};
 use ssh_key::{HashAlg, LineEnding};
 use tonic::{Request, Response, Status};
 use url::form_urlencoded;
+
+use crate::dpop::build_proof;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct CachedExchangeToken {
@@ -343,6 +346,67 @@ impl AgentAuth for AgentGRPCServer {
             header: Some(ResponseHeader { successful: true }),
             access_token,
             expires_in,
+        }))
+    }
+
+    async fn sign_dpop_proof(
+        &self,
+        request: Request<SignDpopProofRequest>,
+    ) -> Result<Response<SignDpopProofResponse>, Status> {
+        let inner = request.get_ref();
+        let profile_name = inner
+            .header
+            .as_ref()
+            .ok_or_else(|| Status::invalid_argument("missing header"))?
+            .profile
+            .clone();
+        // During a login (`ak config setup`), the key it prepared; otherwise the
+        // profile's own.
+        let (signer, app_slug) =
+            if let Some(pending) = self.agent.pending_dpop_signer(&profile_name).await {
+                pending.map_err(|e| Status::from_error(e.into()))?
+            } else {
+                let profile = self.profile_for_request(inner.header.clone()).await?;
+                let signer = profile
+                    .dpop_signer(&profile_name)
+                    .map_err(|e| Status::from_error(e.into()))?
+                    .ok_or_else(|| Status::failed_precondition("profile has no DPoP key"))?;
+                (signer, profile.app_slug)
+            };
+
+        let settings = self.agent.settings().await;
+        let account = self.prompt_account(inner.header.as_ref()).await;
+        // A proof for a key-bound profile is as good as its tokens, so it is
+        // authorized like handing out the access token.
+        request
+            .auth_peer(Operation::CurrentToken)
+            .with_message(|c| {
+                let cmd = c
+                    .parent_cmdline()
+                    .ok_or_eyre("caller has no parent process")?;
+                Ok(PlatformString::new()
+                    .with_darwin(format!("authorize signing in to your account in '{cmd}'"))
+                    .with_windows(format!("'{cmd}' is attempting to sign in to your account"))
+                    .with_linux(format!("'{cmd}' is attempting to sign in to your account")))
+            })
+            .with_target("DPoP proof", app_slug)
+            .with_timeouts(settings.authorization.remember(Operation::CurrentToken))
+            .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
+            .with_account(account)
+            .finish()
+            .await?;
+
+        let proof = build_proof(
+            signer.as_ref(),
+            &inner.htm,
+            &inner.htu,
+            inner.code_for_c_s256.as_deref(),
+        )
+        .map_err(|e| Status::from_error(e.into()))?;
+
+        Ok(Response::new(SignDpopProofResponse {
+            header: Some(ResponseHeader { successful: true }),
+            proof,
         }))
     }
 

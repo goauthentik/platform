@@ -22,7 +22,7 @@ use eyre::{OptionExt as _, Result, bail};
 use serde::Serialize;
 use tokio::process::Command;
 
-use crate::{Agent, version::ComponentVersion};
+use crate::{Agent, config::DpopKeyBackend, dpop::thumbprint, version::ComponentVersion};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -105,6 +105,85 @@ pub(crate) struct DomainInfo {
     reach_error: Option<String>,
 }
 
+/// A profile's `DPoP` key. Only public details: the thumbprint identifies the
+/// key the server bound the profile's tokens to.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DpopInfo {
+    profile: String,
+    backend: DpopKeyBackend,
+    /// Where the private key is kept, e.g. `"Secure Enclave"`.
+    storage: Option<String>,
+    /// Whether hardware (Secure Enclave, TPM) protects the private key.
+    hardware_protected: bool,
+    thumbprint: Option<String>,
+    error: Option<String>,
+}
+
+impl DpopInfo {
+    async fn gather(agent: &Agent) -> Vec<Self> {
+        let cfg = agent.cfg.read().await;
+        let mut keys: Vec<_> = cfg
+            .profiles
+            .iter()
+            .map(|(name, profile)| {
+                let mut info = Self {
+                    profile: name.clone(),
+                    backend: profile.dpop_key_backend,
+                    storage: None,
+                    hardware_protected: false,
+                    thumbprint: None,
+                    error: None,
+                };
+                let key = profile.dpop_signer(name).and_then(|s| {
+                    s.map(|s| Ok((s.storage(), s.hardware_protected(), thumbprint(s.as_ref())?)))
+                        .transpose()
+                });
+                match key {
+                    Ok(Some((storage, hardware_protected, thumbprint))) => {
+                        info.storage = Some(storage);
+                        info.hardware_protected = hardware_protected;
+                        info.thumbprint = Some(thumbprint);
+                    }
+                    Ok(None) => {}
+                    Err(e) => info.error = Some(format!("{e:#}")),
+                }
+                info
+            })
+            .collect();
+        keys.sort_by(|a, b| a.profile.cmp(&b.profile));
+        keys
+    }
+
+    fn check(&self) -> Option<Check> {
+        let name = &self.profile;
+        if let Some(e) = &self.error {
+            return Some(Check::new(
+                Status::Error,
+                format!("Profile \"{name}\" can't use its DPoP key"),
+                format!("Its tokens are bound to the key, so they can't be renewed: {e}"),
+            ));
+        }
+        match self.backend {
+            DpopKeyBackend::Software => Some(Check::new(
+                Status::Warning,
+                format!("Profile \"{name}\" has a software DPoP key"),
+                "The key is stored with the agent's config. Sign in again to move it into \
+                 hardware where the device supports it.",
+            )),
+            DpopKeyBackend::Hardware if !self.hardware_protected => Some(Check::new(
+                Status::Warning,
+                format!("Profile \"{name}\"'s DPoP key isn't hardware-protected"),
+                format!(
+                    "No Secure Enclave or TPM is usable, so it's kept in the {}.",
+                    self.storage.as_deref().unwrap_or("OS keyring")
+                ),
+            )),
+            DpopKeyBackend::None | DpopKeyBackend::Hardware => None,
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub(crate) struct PathInfo {
     label: &'static str,
@@ -121,6 +200,7 @@ pub struct Report {
     domains: Vec<DomainInfo>,
     domains_error: Option<String>,
     profiles: Vec<Profile>,
+    dpop: Vec<DpopInfo>,
     paths: Vec<PathInfo>,
     #[cfg(target_os = "macos")]
     macos: macos::MacOs,
@@ -179,6 +259,9 @@ impl Report {
             }
         }
 
+        let dpop = DpopInfo::gather(agent).await;
+        checks.extend(dpop.iter().filter_map(DpopInfo::check));
+
         #[cfg(target_os = "macos")]
         let macos = {
             let active = domains.iter().find(|d| d.domain.active);
@@ -203,6 +286,7 @@ impl Report {
             domains,
             domains_error,
             profiles,
+            dpop,
             paths: paths(),
             #[cfg(target_os = "macos")]
             macos,
