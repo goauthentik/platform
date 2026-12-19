@@ -60,13 +60,7 @@
 
     <!-- The Evergreen bootstrapper is a ~2MB stub that pulls the runtime
          matching the machine's architecture from Microsoft; the Makefile
-         fetches it at build time so it rides inside the signed MSI. Deferred
-         and non-impersonated so it runs elevated, which is what makes the
-         install per-machine rather than per-user. Return="check" fails the
-         install if it cannot be installed: an offline machine ends up with no
-         agent rather than an agent whose windows never open, and a
-         credential provider registered on the logon screen that cannot
-         render is the worse of the two outcomes. -->
+         fetches it at build time so it rides inside the signed MSI. -->
     <Binary Id="webview2_bootstrapper" SourceFile="$(env.WEBVIEW2_BOOTSTRAPPER)" />
     <CustomAction Id="install_webview2"
                   BinaryRef="webview2_bootstrapper"
@@ -74,7 +68,16 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
+    <CustomAction Id="secure_wcp_service_account"
+                  FileRef="wcp_ak_cred_provider_dll"
+                  DllEntry="SecureServiceAccount"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
     <InstallExecuteSequence>
+      <Custom Action="secure_wcp_service_account"
+              After="InstallFiles"
+              Condition="$credential_provider = 3" />
       <Custom Action="install_webview2"
               Before="InstallFinalize"
               Condition="NOT REMOVE AND (NOT WEBVIEW2_VERSION OR WEBVIEW2_VERSION = &quot;0.0.0.0&quot;)" />
@@ -191,14 +194,15 @@
              into the same NERR_PasswordTooShort a real length failure
              would give, and "$" is the WiX preprocessor's substitution
              leader ("$(var.X)"), live before the XML is parsed. Keep
-             "Name" in step with credprovider::syscalls::SERVICE_ACCOUNT_NAME. -->
+             "Name" in step with credprovider::syscalls::SERVICE_ACCOUNT_NAME.
+             No UpdateIfExists: on an existing account it sets this password
+             again, undoing secure_wcp_service_account's rotation. -->
         <util:User Id="wcp_service_account"
                     Name="ak-wcp-browser"
                     Password="qX9m!K2pR7z#VtL4"
                     PasswordNeverExpires="yes"
                     CanNotChangePassword="yes"
                     LogonAsService="yes"
-                    UpdateIfExists="yes"
                     RemoveOnUninstall="yes" />
 
         <CreateFolder Directory="ak_ProgramDataRoot" Subdirectory="wcp-cache">
