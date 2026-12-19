@@ -96,6 +96,11 @@
 
     <DirectoryRef Id="INSTALLFOLDER">
       <Component Id="sysd" Guid="bf7159f6-802c-42ed-8cc7-1866bf844e29" Bitness="always64" Directory="sysd">
+        <!-- Protected DACL (no inheritance from ProgramData):
+             only SYSTEM and Administrators; subfolders inherit it. -->
+        <CreateFolder Directory="ak_ProgramDataRoot">
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
         <CreateFolder Directory="ak_ProgramDataRoot" Subdirectory="domains" />
         <CreateFolder Directory="ak_ProgramDataRoot" Subdirectory="runtime" />
         <File Id="ak_sysd"
