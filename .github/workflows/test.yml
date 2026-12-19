@@ -242,6 +242,7 @@ jobs:
         authentik_version:
           - stable
           - beta
+          - oldstable
     runs-on: ubuntu-26.04
     env:
       UBUNTU_VERSION: ${{ matrix.ubuntu_version }}
@@ -264,7 +265,7 @@ jobs:
       - run: chmod +x bin/agent/ak-agent bin/cli/ak bin/sysd/ak-sysd
       # authentik startup and the e2e image build are independent; overlap them.
       - parallel:
-          - uses: goauthentik/action-setup-authentik@5b35e5951a1ec761847711a5d8170dbd67675526 # v3.3
+          - uses: goauthentik/action-setup-authentik@8bd31774f3d09450ad07b6040c20b7c9352ef29c # v3.5
             id: setup
             with:
               version: ${{ matrix.authentik_version }}
