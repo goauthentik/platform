@@ -519,6 +519,7 @@ fn run_browser_host(
             &HostCommand::StartSignIn {
                 url: start.url,
                 header_token: start.header_token,
+                header_token_v2: start.header_token_v2,
             },
         );
         host
@@ -537,7 +538,7 @@ fn run_browser_host(
             browser_exe,
             &pipes,
             cpus,
-            Some((&start.url, &start.header_token)),
+            Some((&start.url, &start.header_token, &start.header_token_v2)),
         );
         // The spawn duplicated them into the child's handle table, or
         // failed, in which case there is no child to hold them.
@@ -821,14 +822,15 @@ fn spawn_browser_host(
     browser_exe: &Path,
     pipes: &StdPipes,
     cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
-    sign_in: Option<(&str, &str)>,
+    sign_in: Option<(&str, &str, &str)>,
 ) -> windows::core::Result<PROCESS_INFORMATION> {
     let cmdline = match sign_in {
-        Some((url, header_token)) => format!(
-            "\"{}\" --sign-in-url {} --header-token {}",
+        Some((url, header_token, header_token_v2)) => format!(
+            "\"{}\" --sign-in-url {} --header-token {} --header-token-v2 {}",
             browser_exe.display(),
             quote_arg(url),
             quote_arg(header_token),
+            quote_arg(header_token_v2),
         ),
         None => format!("\"{}\"", browser_exe.display()),
     };

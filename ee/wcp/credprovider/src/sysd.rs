@@ -52,6 +52,7 @@ pub(crate) fn sys_caps() -> Result<Capabilities> {
 pub(crate) struct AuthStartAsync {
     pub(crate) url: String,
     pub(crate) header_token: String,
+    pub(crate) header_token_v2: String,
 }
 
 /// Starts an interactive sign-in: `url` is what `ak_browser.exe` opens, and
@@ -73,6 +74,7 @@ pub(crate) fn sys_auth_start_async(login_hint: Option<&str>) -> Result<AuthStart
     Ok(AuthStartAsync {
         url: response.url,
         header_token: response.header_token,
+        header_token_v2: response.header_token_v2,
     })
 }
 
