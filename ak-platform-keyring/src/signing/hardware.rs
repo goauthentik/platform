@@ -2,7 +2,8 @@
 //! (Windows, Linux), or the OS keyring where neither exists, via the
 //! `hardware-enclave` crate.
 //!
-//! On other platforms (iOS, Android) every operation fails with [`SigningKeyError::NotAvailable`],
+//! Without the `hardware` feature, and on other platforms (iOS, Android), every
+//! operation fails with [`SigningKeyError::NotAvailable`],
 //! so callers fall back to software keys.
 
 use std::path::PathBuf;
@@ -25,7 +26,10 @@ pub enum KeyPolicy {
 /// `<SERVICE_PREFIX>.<name>`, the same namespace as [`crate::service`]. Key
 /// metadata goes into `keys_dir`.
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows", target_os = "linux")),
+    not(all(
+        feature = "hardware",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    )),
     expect(dead_code, reason = "no hardware backend on this platform")
 )]
 pub struct HardwareKeyStore {
@@ -63,7 +67,10 @@ impl SigningKeyStore for HardwareKeyStore {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+#[cfg(not(all(
+    feature = "hardware",
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
+)))]
 mod imp {
     use super::{HardwareKeyStore, SigningKey, SigningKeyError};
 
@@ -86,7 +93,10 @@ mod imp {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg(all(
+    feature = "hardware",
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
+))]
 mod imp {
     use std::sync::Once;
 

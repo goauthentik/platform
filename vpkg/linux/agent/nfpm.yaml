@@ -25,15 +25,26 @@ contents:
     packager: rpm
 overrides:
   deb:
+    depends:
+      # TPM 2.0 libraries for hardware-backed DPoP keys (`t64` names from Debian 13 / Ubuntu 24.04)
+      - "libtss2-esys-3.0.2-0t64 | libtss2-esys-3.0.2-0"
+      - "libtss2-tctildr0t64 | libtss2-tctildr0"
+      - "libtss2-mu-4.0.1-0t64 | libtss2-mu0"
+      - "libtss2-sys1t64 | libtss2-sys1"
     scripts:
       postinstall: ./agent/_deb/postinst.sh
   rpm:
     depends:
+      # TPM 2.0 libraries for hardware-backed DPoP keys
+      - "tpm2-tss"
       # semodule, to load the policy module on SELinux systems
       - "(policycoreutils if selinux-policy-targeted)"
     scripts:
       postinstall: ./agent/_rpm/post.sh
       postremove: ./agent/_rpm/postrm.sh
   archlinux:
+    depends:
+      # TPM 2.0 libraries for hardware-backed DPoP keys
+      - "tpm2-tss"
     scripts:
       postinstall: ./agent/_arch/postinstall.sh

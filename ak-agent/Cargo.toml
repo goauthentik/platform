@@ -16,7 +16,7 @@ path = "src/main.rs"
 ak-meta = { workspace = true }
 ak-platform = { workspace = true }
 ak-platform-authz = { workspace = true }
-ak-platform-keyring = { workspace = true }
+ak-platform-keyring = { workspace = true, features = ["hardware"] }
 ak-platform-serde-policy = { workspace = true }
 authentik-client = { workspace = true }
 base64 = { workspace = true }
