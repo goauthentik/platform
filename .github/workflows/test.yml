@@ -33,6 +33,11 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
+          # .cargo/config.toml moves the target dir; rust-cache defaults to
+          # ./target and would cache nothing but the registry.
+          cache-workspaces: ". -> cache/_local"
+          # PR caches only count against the 10 GiB budget and evict main's.
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: make ci-install-deps
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -66,15 +71,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+      # Separate keys for build and test: they build different products into
+      # the same path and used to overwrite each other's cache. Saved on main
+      # only, so PRs don't spend the repo's 10 GiB cache budget.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
         with:
           path: cache/
-          key: target-cache-psso-xcode-27-${{ hashFiles('ee/psso/**') }}
+          key: psso-test-xcode-27-${{ hashFiles('ee/psso/**') }}
           restore-keys: |
-            target-cache-psso-xcode-27-
+            psso-test-xcode-27-
       - run: |
           brew install xcresultparser xcbeautify
           make ${{ matrix.target }}/test XCB_EXTRA_ARGS='CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        with:
+          path: cache/
+          key: psso-test-xcode-27-${{ hashFiles('ee/psso/**') }}
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
         with:
@@ -126,6 +139,11 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
+          # .cargo/config.toml moves the target dir; rust-cache defaults to
+          # ./target and would cache nothing but the registry.
+          cache-workspaces: ". -> cache/_local"
+          # PR caches only count against the 10 GiB budget and evict main's.
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           toolchain: nightly
@@ -133,6 +151,8 @@ jobs:
           rustflags: ""
           build-warnings: warn
           override: false
+          # only here for rustfmt; the stable step above already caches
+          cache: false
       - run: make ci-install-deps
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -253,6 +273,11 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
+          # .cargo/config.toml moves the target dir; rust-cache defaults to
+          # ./target and would cache nothing but the registry.
+          cache-workspaces: ". -> cache/_local"
+          # PR caches only count against the 10 GiB budget and evict main's.
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
         with:
           pattern: authentik_{package-linux-ubuntu-26.04,ubuntu-26.04_ak-agent,ubuntu-26.04_ak-cli,ubuntu-26.04_ak-nss,ubuntu-26.04_ak-pam}-e2e

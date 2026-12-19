@@ -63,16 +63,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+      # One compile cache per platform and build flavour (artifact_suffix: the
+      # e2e build adds -C instrument-coverage, so its artifacts are useless to
+      # the release build and vice versa). Every target restores it; only
+      # ak-cli -- the slowest target, so the one that bounds the run -- saves
+      # it, and only on main: the repo has a 10 GiB cache budget, and a cache
+      # per target per branch blew through it, evicting everything within
+      # minutes so every build started cold.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            cache/
-          key: target-cache-${{ matrix.platform }}-${{ hashFiles('**/Cargo.lock') }}-${{ matrix.target }}
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            cache/shared
+          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
-            target-cache-${{ matrix.platform }}-${{ hashFiles('**/Cargo.lock') }}-
-            target-cache-${{ matrix.platform }}-
+            rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-
       - name: Build builder image
         if: startsWith(matrix.platform, 'ubuntu')
         run: make containers/builder/build
@@ -88,14 +95,7 @@ jobs:
           cache-dependency-path: "pnpm-lock.yaml"
       # ubuntu builds run inside the builder container image, which already
       # bakes in the pinned toolchain - only macos/windows need it installed
-      # (and cached) on the runner itself.
-      - if: ${{ !startsWith(matrix.platform, 'ubuntu') }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
-        with:
-          path: |
-            ~/.rustup/toolchains
-            ~/.rustup/update-hashes
-          key: rustup-toolchain-${{ matrix.platform }}-${{ hashFiles('rust-toolchain.toml') }}
+      # on the runner itself.
       - if: ${{ !startsWith(matrix.platform, 'ubuntu') }}
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
@@ -105,13 +105,6 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - if: ${{ !startsWith(matrix.platform, 'ubuntu') }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
-        with:
-          path: |
-            ~/.rustup/toolchains
-            ~/.rustup/update-hashes
-          key: rustup-toolchain-${{ matrix.platform }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: |
           make ${{ matrix.target }}/build
         env:
@@ -133,11 +126,26 @@ jobs:
         with:
           name: authentik_${{ matrix.platform }}_${{ steps.slug.outputs.target }}${{ inputs.artifact_suffix }}
           path: bin/
+      # Workspace crates rebuild every run anyway (checkout resets mtimes), and
+      # the final binaries are already uploaded above: only third-party
+      # dependencies are worth their share of the cache budget.
+      - name: Prune compile cache
+        id: prune
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.target == 'ak-cli' }}
+        shell: bash
+        run: |
+          # ubuntu builds run as root inside the builder container
+          SUDO=""
+          if [[ "$RUNNER_OS" == "Linux" ]]; then SUDO=sudo; fi
+          cd cache/shared/release
+          $SUDO find . -mindepth 1 -maxdepth 1 ! -name build ! -name deps ! -name .fingerprint -exec rm -rf {} +
+          $SUDO rm -rf build/ak-* build/ak_* deps/ak-* deps/ak_* deps/libak_* .fingerprint/ak-* .fingerprint/ak_*
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
-        if: always()
+        if: ${{ !cancelled() && steps.prune.outcome == 'success' }}
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            cache/
-          key: target-cache-${{ matrix.platform }}-${{ hashFiles('**/Cargo.lock') }}-${{ matrix.target }}
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            cache/shared
+          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}

@@ -61,10 +61,21 @@ RUSTFLAGS="$(RUST_BUILD_FLAGS)" \
 endef
 
 ifeq ($(PLATFORM),gnu/linux)
+# In CI, share the runner's cargo registry with the builder container so the
+# registry restored by actions/cache is used (and refilled) instead of the
+# image's empty CARGO_HOME. Not locally: the container runs as root and would
+# leave root-owned files in the developer's ~/.cargo.
+ifeq ($(CI),true)
+CARGO_BUILD_CI_VOLUMES := \
+		--volume "$(HOME)/.cargo/registry:/usr/local/cargo/registry" \
+		--volume "$(HOME)/.cargo/git:/usr/local/cargo/git"
+endif
 define cargo_build
+	mkdir -p "$(HOME)/.cargo/registry" "$(HOME)/.cargo/git"
 	docker run --rm \
 		-i \
 		--volume "$(CONTAINER_TOP):/workspace" \
+		$(CARGO_BUILD_CI_VOLUMES) \
 		--workdir "/workspace/$(CARGO_CRATE_DIR)" \
 		--env RUSTFLAGS="$(RUST_BUILD_FLAGS)" \
 		--env AK_VERSION="${VERSION}" \
