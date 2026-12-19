@@ -4,7 +4,7 @@ use eyre::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    paths::{SysdSocketID, sysd_socket_path},
+    paths::{SysdSocketID, sysd_config_file, sysd_socket_path},
     string::PlatformString,
 };
 
@@ -33,7 +33,7 @@ impl Config {
     }
 
     pub fn from_default() -> Result<Self> {
-        Self::from_file("/etc/authentik/config.json")
+        Self::from_file(&sysd_config_file().for_current())
     }
 
     pub fn from_file(path: &str) -> Result<Self> {
