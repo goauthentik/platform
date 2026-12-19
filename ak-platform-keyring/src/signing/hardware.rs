@@ -91,7 +91,8 @@ mod imp {
     use std::sync::Once;
 
     use hardware_enclave::{
-        AccessPolicy, EnclaveConfig, Error, SignerHandle, create_signer, set_service_prefix,
+        AccessPolicy, BackendKind, EnclaveConfig, Error, SignerHandle, create_signer,
+        set_service_prefix,
     };
     use p256::ecdsa::Signature;
 
@@ -162,6 +163,21 @@ mod imp {
     impl SigningKey for HardwareSigningKey {
         fn backend(&self) -> KeyBackend {
             KeyBackend::Hardware
+        }
+
+        fn storage(&self) -> String {
+            match self.signer.backend_kind() {
+                // Linux without a usable TPM (or without the crate's `linux-tpm` feature).
+                BackendKind::Keyring => "OS keyring".to_owned(),
+                kind => kind.to_string(),
+            }
+        }
+
+        fn hardware_protected(&self) -> bool {
+            matches!(
+                self.signer.backend_kind(),
+                BackendKind::SecureEnclave | BackendKind::Tpm | BackendKind::TpmBridge
+            )
         }
 
         fn public_key(&self) -> Result<PublicKey, SigningKeyError> {

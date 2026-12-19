@@ -305,6 +305,50 @@ export class DiagnosticsPage extends LitElement {
         </table>`;
     }
 
+    private _dpop(r: Diagnostics) {
+        if (!r.dpop.length) return html`<p class="muted">No profiles.</p>`;
+
+        return html`<table>
+            <tr>
+                <th>Profile</th>
+                <th>Key</th>
+                <th>Storage</th>
+                <th>Thumbprint</th>
+            </tr>
+            ${r.dpop.map(
+                (k) =>
+                    html`<tr>
+                        <td>${k.profile}</td>
+                        <td>
+                            ${
+                                k.backend === "none"
+                                    ? html`<span class="muted">Not bound</span>`
+                                    : k.backend === "hardware"
+                                      ? "Hardware"
+                                      : "Software"
+                            }
+                        </td>
+                        <td>
+                            ${
+                                k.error
+                                    ? html`<span class="error">${k.error}</span>`
+                                    : k.storage
+                                      ? html`${k.storage}
+                                            <span
+                                                class="badge ${k.hardwareProtected ? "success" : "warning"}"
+                                                >${k.hardwareProtected ? "Hardware-protected" : "Not hardware-protected"}</span
+                                            >`
+                                      : html`<span class="muted">-</span>`
+                            }
+                        </td>
+                        <td>
+                            ${k.thumbprint ? html`<code>${k.thumbprint}</code>` : html`<span class="muted">-</span>`}
+                        </td>
+                    </tr>`,
+            )}
+        </table>`;
+    }
+
     private _platformSso(r: Diagnostics) {
         const mac = r.macos;
 
@@ -561,7 +605,8 @@ export class DiagnosticsPage extends LitElement {
                                   ],
                               ]),
                           )}
-                          ${this._card("Domains", this._domains(r), true)} ${this._platformSso(r)}
+                          ${this._card("Domains", this._domains(r), true)}
+                          ${this._card("DPoP keys", this._dpop(r), true)} ${this._platformSso(r)}
                           ${this._esso(r)} ${this._linux(r)} ${this._windows(r)}
                           ${this._card(
                               "Files and sockets",

@@ -39,6 +39,14 @@ impl SigningKey for SoftwareSigningKey {
         KeyBackend::Software
     }
 
+    fn storage(&self) -> String {
+        "Software".to_owned()
+    }
+
+    fn hardware_protected(&self) -> bool {
+        false
+    }
+
     fn public_key(&self) -> Result<PublicKey, SigningKeyError> {
         Ok(self.0.public_key())
     }

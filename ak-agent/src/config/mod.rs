@@ -37,6 +37,23 @@ pub fn dpop_key_store() -> Result<HardwareKeyStore> {
     ))
 }
 
+/// The signer for a `DPoP` key: `private_key` is the PKCS#8 PEM of a software
+/// key, `label` the hardware store's label (the profile name).
+pub fn dpop_signer_for(
+    backend: DpopKeyBackend,
+    private_key: &str,
+    label: &str,
+) -> Result<Option<DpopSigner>> {
+    match backend {
+        DpopKeyBackend::None => Ok(None),
+        DpopKeyBackend::Software => Ok(Some(Box::new(SoftwareSigningKey::from_pkcs8_pem(
+            private_key,
+        )?))),
+        // Never generate here: a new key wouldn't match the bound thumbprint.
+        DpopKeyBackend::Hardware => Ok(Some(dpop_key_store()?.open(label)?)),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DpopKeyBackend {
@@ -129,10 +146,9 @@ impl Debug for ConfigV1Profile {
 }
 
 impl ConfigV1Profile {
-    /// Builds a fresh, non-`DPoP` profile. Profiles that use a `DPoP` key are
-    /// created ahead of time by the `PrepareDpopKey` RPC (see
-    /// `grpc/agent_ctrl.rs::prepare_dpop_key`); `Setup` only fills in tokens
-    /// onto that existing entry, preserving its `dpop_key_backend`.
+    /// Builds a fresh, non-`DPoP` profile. A key prepared by
+    /// `Agent::prepare_dpop_key` is added when the profile is saved with
+    /// `Agent::setup_profile`.
     pub fn from_tokens(
         authentik_url: String,
         app_slug: String,
@@ -204,14 +220,7 @@ impl ConfigV1Profile {
     /// the enclave key label, so it must be the exact same name used when the
     /// key was created via `PrepareDpopKey`.
     pub fn dpop_signer(&self, profile_name: &str) -> Result<Option<DpopSigner>> {
-        match self.dpop_key_backend {
-            DpopKeyBackend::None => Ok(None),
-            DpopKeyBackend::Software => Ok(Some(Box::new(SoftwareSigningKey::from_pkcs8_pem(
-                &self.dpop_private_key,
-            )?))),
-            // Never generate here: a new key wouldn't match the bound thumbprint.
-            DpopKeyBackend::Hardware => Ok(Some(dpop_key_store()?.open(profile_name)?)),
-        }
+        dpop_signer_for(self.dpop_key_backend, &self.dpop_private_key, profile_name)
     }
 
     pub fn http_client(mut self) -> Result<Client> {
@@ -378,6 +387,27 @@ impl Config for ConfigV1 {
                 }
                 Err(e) => return Err(e.into()),
             }
+            if val.dpop_private_key.is_empty() {
+                // No software key (none, or moved to hardware): remove any left
+                // from before, rather than keeping a key nothing uses.
+                val.fallback_dpop_private_key.clear();
+                match ak_platform_keyring::store()
+                    .delete(
+                        &ak_platform_keyring::service("dpop_private_key"),
+                        key,
+                        ak_platform_keyring::Accessibility::User,
+                    )
+                    .await
+                {
+                    Ok(())
+                    | Err(
+                        ak_platform_keyring::KeyringError::NotFound()
+                        | ak_platform_keyring::KeyringError::NotAvailable(),
+                    ) => {}
+                    Err(e) => return Err(e.into()),
+                }
+                continue;
+            }
             match ak_platform_keyring::store()
                 .set(
                     &ak_platform_keyring::service("dpop_private_key"),
@@ -395,6 +425,94 @@ impl Config for ConfigV1 {
                 Err(e) => return Err(e.into()),
             }
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ak_platform_keyring::signing::SigningKey as _;
+    use eyre::OptionExt as _;
+
+    use super::*;
+    use crate::dpop::{build_proof, thumbprint};
+
+    /// A profile saved before `dpop_key_backend` existed: the software key in
+    /// the plaintext fallback, and no backend field.
+    #[tokio::test]
+    async fn software_dpop_profile_from_before_backends_still_signs() -> Result<()> {
+        let key = SoftwareSigningKey::generate();
+        let mut cfg: ConfigV1 = serde_json::from_value(serde_json::json!({
+            "profiles": {
+                "dpop-before-backends": {
+                    "authentik_url": "https://authentik.example",
+                    "app_slug": "app",
+                    "client_id": "client",
+                    "access_token": "",
+                    "refresh_token": "",
+                    "dpop_private_key": key.to_pkcs8_pem()?,
+                }
+            }
+        }))?;
+        cfg.post_load().await?;
+
+        let p = cfg
+            .profiles
+            .get("dpop-before-backends")
+            .ok_or_eyre("profile missing")?;
+        assert_eq!(p.dpop_key_backend, DpopKeyBackend::Software);
+        let signer = p
+            .dpop_signer("dpop-before-backends")?
+            .ok_or_eyre("profile has no DPoP key")?;
+        assert_eq!(signer.backend(), key.backend());
+        assert_eq!(thumbprint(signer.as_ref())?, thumbprint(&key)?);
+        build_proof(
+            signer.as_ref(),
+            "POST",
+            "https://authentik.example/t/",
+            None,
+        )?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn moving_to_hardware_deletes_software_key() -> Result<()> {
+        const NAME: &str = "dpop-moved-to-hardware";
+        let service = ak_platform_keyring::service("dpop_private_key");
+        let stored = async || {
+            ak_platform_keyring::store()
+                .get(&service, NAME, ak_platform_keyring::Accessibility::User)
+                .await
+        };
+
+        let mut p = ConfigV1Profile::from_tokens(
+            "https://authentik.example".to_owned(),
+            "app".to_owned(),
+            "client".to_owned(),
+            String::new(),
+            String::new(),
+        );
+        p.dpop_key_backend = DpopKeyBackend::Software;
+        p.set_dpop_private_key(&SoftwareSigningKey::generate().to_pkcs8_pem()?);
+        // As if the keyring had been unavailable when it was first saved.
+        p.fallback_dpop_private_key = p.dpop_private_key();
+        let mut cfg = ConfigV1::default();
+        cfg.profiles.insert(NAME.to_owned(), p);
+        cfg.pre_save().await?;
+        assert!(stored().await.is_ok());
+
+        // What `Agent::setup_profile` does for a login with a hardware key.
+        let p = cfg.profiles.get_mut(NAME).ok_or_eyre("profile missing")?;
+        p.dpop_key_backend = DpopKeyBackend::Hardware;
+        p.set_dpop_private_key("");
+        cfg.pre_save().await?;
+
+        assert!(matches!(
+            stored().await,
+            Err(ak_platform_keyring::KeyringError::NotFound())
+        ));
+        let p = cfg.profiles.get(NAME).ok_or_eyre("profile missing")?;
+        assert!(p.fallback_dpop_private_key.is_empty());
         Ok(())
     }
 }

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use ak_platform::{
     events::EventBus,
@@ -21,7 +21,10 @@ use url::Url;
 use waitgroup::WaitGroup;
 
 use crate::{
-    config::{ConfigV1, ConfigV1Profile, DpopKeyBackend, Settings, SettingsView, dpop_key_store},
+    config::{
+        ConfigV1, ConfigV1Profile, DpopKeyBackend, Settings, SettingsView, dpop_key_store,
+        dpop_signer_for,
+    },
     dpop::{DpopSigner, LocalDpopProver, thumbprint},
     grpc::AgentGRPCServer,
     ssh::AgentSSHServer,
@@ -41,6 +44,36 @@ pub struct Agent {
     pub cfg: Arc<ConfigManager<ConfigV1>>,
     pub gtm: Arc<GlobalTokenManager>,
     pub bus: EventBus,
+    /// `DPoP` keys of logins in progress, by profile name.
+    pub pending_dpop: PendingDpopKeys,
+}
+
+/// `DPoP` keys of logins in progress. Kept out of the config until the login
+/// is saved, so a profile keeps its current key (and the tokens bound to it)
+/// if the login fails or is cancelled.
+pub type PendingDpopKeys = Arc<tokio::sync::Mutex<HashMap<String, PendingDpopKey>>>;
+
+/// Gives `profile` the key its login prepared, if the server bound the tokens
+/// to it. An unbound login drops the key; the profile then has none.
+fn apply_pending_dpop(
+    profile: &mut ConfigV1Profile,
+    pending: Option<PendingDpopKey>,
+    dpop_bound: bool,
+    name: &str,
+) -> Result<()> {
+    if dpop_bound {
+        let pending = pending.ok_or_else(|| eyre!("no DPoP key prepared for profile '{name}'"))?;
+        profile.dpop_key_backend = pending.backend;
+        profile.set_dpop_private_key(&pending.private_key);
+    }
+    Ok(())
+}
+
+pub struct PendingDpopKey {
+    backend: DpopKeyBackend,
+    /// PKCS#8 PEM of a software key; empty for hardware keys, which the store holds.
+    private_key: String,
+    app_slug: String,
 }
 
 impl Agent {
@@ -52,6 +85,7 @@ impl Agent {
             gtm: Arc::new(GlobalTokenManager::new(Arc::clone(&cfg), bus.clone()).await?),
             cfg,
             bus,
+            pending_dpop: PendingDpopKeys::default(),
         })
     }
 
@@ -109,12 +143,7 @@ impl Agent {
         let rules = self.settings().await.profile_management;
         rules.check_url(&authentik_url)?;
         let (signer, _) = self
-            .prepare_dpop_key(
-                name,
-                authentik_url.clone(),
-                app_slug.clone(),
-                client_id.clone(),
-            )
+            .prepare_dpop_key(name, authentik_url.clone(), app_slug.clone())
             .await
             .wrap_err("failed to prepare DPoP key")?;
         let prof = setup::setup(
@@ -197,16 +226,16 @@ impl Agent {
         })
     }
 
-    /// Establish (generating if needed) the `DPoP` key for a profile before the
-    /// device flow starts, since its thumbprint must ride the initial
-    /// device-authorization request. Creates the profile if it doesn't exist
-    /// yet. Returns the signer and whether it is hardware-backed.
+    /// Establish (generating if needed) the `DPoP` key for a login of profile
+    /// `name` before the device flow starts, since its thumbprint must ride the
+    /// initial device-authorization request. The key is only stored with the
+    /// profile by [`Self::setup_profile`]. Returns the signer and whether it is
+    /// hardware-backed.
     pub async fn prepare_dpop_key(
         &self,
         name: &str,
         authentik_url: String,
         app_slug: String,
-        client_id: String,
     ) -> Result<(DpopSigner, bool)> {
         let software = || -> Result<(DpopSigner, String)> {
             let key = SoftwareSigningKey::generate();
@@ -231,35 +260,25 @@ impl Agent {
                 software()?
             }
         };
-        let hardware_backed = signer.backend() == KeyBackend::Hardware;
-        let dpop_key_backend = if hardware_backed {
+        let hardware_backed = signer.hardware_protected();
+        let dpop_key_backend = if signer.backend() == KeyBackend::Hardware {
             DpopKeyBackend::Hardware
         } else {
             DpopKeyBackend::Software
         };
 
-        {
-            let mut cfg = self.cfg.write().await;
-            cfg.settings
-                .effective()
-                .profile_management
-                .check_url(&authentik_url)?;
-            let profile = cfg.profiles.entry(name.to_owned()).or_insert_with(|| {
-                ConfigV1Profile::from_tokens(
-                    authentik_url.clone(),
-                    app_slug.clone(),
-                    client_id.clone(),
-                    String::new(),
-                    String::new(),
-                )
-            });
-            profile.authentik_url = authentik_url;
-            profile.app_slug = app_slug;
-            profile.client_id = client_id;
-            profile.dpop_key_backend = dpop_key_backend;
-            profile.set_dpop_private_key(&dpop_private_key);
-        }
-        self.cfg.save().await?;
+        self.settings()
+            .await
+            .profile_management
+            .check_url(&authentik_url)?;
+        self.pending_dpop.lock().await.insert(
+            name.to_owned(),
+            PendingDpopKey {
+                backend: dpop_key_backend,
+                private_key: dpop_private_key,
+                app_slug,
+            },
+        );
         tracing::info!(
             profile = name,
             hardware_backed,
@@ -277,17 +296,10 @@ impl Agent {
         mut profile: ConfigV1Profile,
         dpop_bound: bool,
     ) -> Result<()> {
+        let pending = self.pending_dpop.lock().await.remove(name);
+        apply_pending_dpop(&mut profile, pending, dpop_bound, name)?;
         {
             let mut cfg = self.cfg.write().await;
-            if dpop_bound {
-                let prepared = cfg
-                    .profiles
-                    .get(name)
-                    .filter(|p| p.dpop_enabled())
-                    .ok_or_else(|| eyre!("no DPoP key prepared for profile '{name}'"))?;
-                profile.dpop_key_backend = prepared.dpop_key_backend;
-                profile.set_dpop_private_key(&prepared.dpop_private_key());
-            }
             let rules = cfg.settings.effective().profile_management;
             rules.check_url(&profile.authentik_url)?;
             rules.check_dpop(profile.dpop_enabled())?;
@@ -300,6 +312,18 @@ impl Agent {
         self.gtm.wait_for_profile(name).await;
         tracing::info!(profile = name, "setup new profile");
         Ok(())
+    }
+
+    /// The signer and app of the key [`Self::prepare_dpop_key`] made for a login
+    /// of `name` that is still in progress, if any.
+    pub async fn pending_dpop_signer(&self, name: &str) -> Option<Result<(DpopSigner, String)>> {
+        let pending = self.pending_dpop.lock().await;
+        let key = pending.get(name)?;
+        Some(
+            dpop_signer_for(key.backend, &key.private_key, name)
+                .and_then(|s| s.ok_or_else(|| eyre!("pending DPoP key has no backend")))
+                .map(|s| (s, key.app_slug.clone())),
+        )
     }
 
     /// Status of all profiles, renewing expired access tokens on the way.
@@ -426,6 +450,113 @@ impl Agent {
             tracing::info!("ssh-agent: disabled by settings");
         }
         wg.wait().await;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ak_platform::storage::cfgmgr::testutils::test_config_manager;
+
+    use super::*;
+    use crate::token::testutils::gtm_test_lock;
+
+    fn software_pending() -> Result<(SoftwareSigningKey, PendingDpopKey)> {
+        let key = SoftwareSigningKey::generate();
+        let pending = PendingDpopKey {
+            backend: DpopKeyBackend::Software,
+            private_key: key.to_pkcs8_pem()?,
+            app_slug: "app".to_owned(),
+        };
+        Ok((key, pending))
+    }
+
+    fn profile_with_key(key: &SoftwareSigningKey) -> Result<ConfigV1Profile> {
+        let mut p = ConfigV1Profile::from_tokens(
+            "https://authentik.example".to_owned(),
+            "app".to_owned(),
+            "client".to_owned(),
+            String::new(),
+            String::new(),
+        );
+        p.dpop_key_backend = DpopKeyBackend::Software;
+        p.set_dpop_private_key(&key.to_pkcs8_pem()?);
+        Ok(p)
+    }
+
+    fn profile_thumbprint(p: &ConfigV1Profile) -> Result<String> {
+        let signer = p.dpop_signer("p")?.ok_or_eyre("profile has no DPoP key")?;
+        thumbprint(signer.as_ref())
+    }
+
+    #[test]
+    fn bound_login_takes_prepared_key() -> Result<()> {
+        let (old, _) = software_pending()?;
+        let (new, pending) = software_pending()?;
+        let mut p = profile_with_key(&old)?;
+        apply_pending_dpop(&mut p, Some(pending), true, "p")?;
+        assert_eq!(profile_thumbprint(&p)?, thumbprint(&new)?);
+        Ok(())
+    }
+
+    #[test]
+    fn unbound_login_drops_prepared_key() -> Result<()> {
+        let (_, pending) = software_pending()?;
+        let mut p = ConfigV1Profile::from_tokens(
+            "https://authentik.example".to_owned(),
+            "app".to_owned(),
+            "client".to_owned(),
+            String::new(),
+            String::new(),
+        );
+        apply_pending_dpop(&mut p, Some(pending), false, "p")?;
+        assert!(!p.dpop_enabled());
+        Ok(())
+    }
+
+    #[test]
+    fn bound_login_without_prepared_key_fails() -> Result<()> {
+        let (old, _) = software_pending()?;
+        let mut p = profile_with_key(&old)?;
+        assert!(apply_pending_dpop(&mut p, None, true, "p").is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn pending_key_signs_without_touching_profile() -> Result<()> {
+        let _guard = gtm_test_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let (old, _) = software_pending()?;
+        let (new, pending) = software_pending()?;
+
+        let cfg = test_config_manager::<ConfigV1>();
+        cfg.write()
+            .await
+            .profiles
+            .insert("p".to_owned(), profile_with_key(&old)?);
+        let agent = Agent {
+            gtm: Arc::new(GlobalTokenManager::new(Arc::clone(&cfg), EventBus::new()).await?),
+            cfg: Arc::clone(&cfg),
+            bus: EventBus::new(),
+            pending_dpop: PendingDpopKeys::default(),
+        };
+        assert!(agent.pending_dpop_signer("p").await.is_none());
+
+        agent
+            .pending_dpop
+            .lock()
+            .await
+            .insert("p".to_owned(), pending);
+        let (signer, app_slug) = agent
+            .pending_dpop_signer("p")
+            .await
+            .ok_or_eyre("no pending key")??;
+        assert_eq!(thumbprint(signer.as_ref())?, thumbprint(&new)?);
+        assert_eq!(app_slug, "app");
+
+        // Until the login is saved, the profile keeps signing with its own key.
+        let cfg = cfg.read().await;
+        let p = cfg.profiles.get("p").ok_or_eyre("profile gone")?;
+        assert_eq!(profile_thumbprint(p)?, thumbprint(&old)?);
         Ok(())
     }
 }

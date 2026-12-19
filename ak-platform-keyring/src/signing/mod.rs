@@ -19,12 +19,14 @@ pub use p256::PublicKey;
 pub mod hardware;
 pub mod software;
 
-/// Where a [`SigningKey`]'s private material lives.
+/// Who keeps a [`SigningKey`]'s private material.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyBackend {
-    /// In process memory; the caller is responsible for storing it.
+    /// The caller: it's in process memory, and the caller stores it.
     Software,
-    /// In a hardware security module (or OS keyring fallback); non-exportable.
+    /// A [`hardware::HardwareKeyStore`], by label; non-exportable. That's a
+    /// Secure Enclave or TPM, or the OS keyring where neither is usable, see
+    /// [`SigningKey::hardware_protected`].
     Hardware,
 }
 
@@ -53,6 +55,13 @@ impl Error for SigningKeyError {}
 /// A P-256 key that signs with ES256 (ECDSA over SHA-256).
 pub trait SigningKey: Send + Sync {
     fn backend(&self) -> KeyBackend;
+
+    /// Where the private key is kept, for display, e.g. `"Secure Enclave"`.
+    fn storage(&self) -> String;
+
+    /// Whether hardware (Secure Enclave, TPM) protects the private key, rather
+    /// than only the OS.
+    fn hardware_protected(&self) -> bool;
 
     fn public_key(&self) -> Result<PublicKey, SigningKeyError>;
 

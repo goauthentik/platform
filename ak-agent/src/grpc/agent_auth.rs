@@ -360,7 +360,19 @@ impl AgentAuth for AgentGRPCServer {
             .ok_or_else(|| Status::invalid_argument("missing header"))?
             .profile
             .clone();
-        let profile = self.profile_for_request(inner.header.clone()).await?;
+        // During a login (`ak config setup`), the key it prepared; otherwise the
+        // profile's own.
+        let (signer, app_slug) =
+            if let Some(pending) = self.agent.pending_dpop_signer(&profile_name).await {
+                pending.map_err(|e| Status::from_error(e.into()))?
+            } else {
+                let profile = self.profile_for_request(inner.header.clone()).await?;
+                let signer = profile
+                    .dpop_signer(&profile_name)
+                    .map_err(|e| Status::from_error(e.into()))?
+                    .ok_or_else(|| Status::failed_precondition("profile has no DPoP key"))?;
+                (signer, profile.app_slug)
+            };
 
         let settings = self.agent.settings().await;
         let account = self.prompt_account(inner.header.as_ref()).await;
@@ -377,17 +389,12 @@ impl AgentAuth for AgentGRPCServer {
                     .with_windows(format!("'{cmd}' is attempting to sign in to your account"))
                     .with_linux(format!("'{cmd}' is attempting to sign in to your account")))
             })
-            .with_target("DPoP proof", profile.app_slug.clone())
+            .with_target("DPoP proof", app_slug)
             .with_timeouts(settings.authorization.remember(Operation::CurrentToken))
             .with_custom_prompt(settings.experimental.custom_prompt.unwrap_or(false))
             .with_account(account)
             .finish()
             .await?;
-
-        let signer = profile
-            .dpop_signer(&profile_name)
-            .map_err(|e| Status::from_error(e.into()))?
-            .ok_or_else(|| Status::failed_precondition("profile has no DPoP key"))?;
 
         let proof = build_proof(
             signer.as_ref(),

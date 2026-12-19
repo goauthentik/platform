@@ -158,6 +158,7 @@ mod tests {
             cfg,
             gtm: Arc::new(gtm),
             bus: EventBus::new(),
+            pending_dpop: crate::agent::PendingDpopKeys::default(),
         }));
 
         let exp = Utc::now() + TimeDelta::hours(1);

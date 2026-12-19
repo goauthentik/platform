@@ -64,12 +64,7 @@ impl AgentCtrl for AgentGRPCServer {
             .profile;
         let (signer, hardware_backed) = self
             .agent
-            .prepare_dpop_key(
-                &profile_name,
-                req.authentik_url,
-                req.app_slug,
-                req.client_id,
-            )
+            .prepare_dpop_key(&profile_name, req.authentik_url, req.app_slug)
             .await
             .map_err(|e| Status::from_error(e.into()))?;
         let dpop_jkt =
@@ -202,6 +197,7 @@ mod tests {
             cfg,
             gtm: Arc::new(gtm),
             bus: EventBus::new(),
+            pending_dpop: crate::agent::PendingDpopKeys::default(),
         });
         let server = AgentGRPCServer::new(agent);
 
@@ -254,6 +250,7 @@ mod tests {
             cfg: Arc::clone(&cfg),
             gtm: Arc::new(gtm),
             bus: EventBus::new(),
+            pending_dpop: crate::agent::PendingDpopKeys::default(),
         }));
 
         let header = |p: &str| {
