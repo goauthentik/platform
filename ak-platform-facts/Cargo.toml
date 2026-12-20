@@ -23,7 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 sysinfo = { workspace = true, features = ["system", "disk", "network"] }
-osquery = { git = "https://github.com/BeryJu/osquery-rs", version = "=0.2.7", optional = true }
+osquery = { git = "https://github.com/BeryJu/osquery-rs", version = "=0.3.0", optional = true }
 
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 libc = { workspace = true }

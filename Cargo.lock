@@ -6307,8 +6307,8 @@ dependencies = [
 
 [[package]]
 name = "osquery"
-version = "0.2.7"
-source = "git+https://github.com/BeryJu/osquery-rs#631ac21f9388c75d89734d58612bf2603ee1bf20"
+version = "0.3.0"
+source = "git+https://github.com/BeryJu/osquery-rs#e9c2d2b6350ca1f6c0b78fa10bcd487fd4e7560a"
 dependencies = [
  "log",
  "osquery-sys",
@@ -6319,8 +6319,8 @@ dependencies = [
 
 [[package]]
 name = "osquery-sys"
-version = "0.2.7"
-source = "git+https://github.com/BeryJu/osquery-rs#631ac21f9388c75d89734d58612bf2603ee1bf20"
+version = "0.3.0"
+source = "git+https://github.com/BeryJu/osquery-rs#e9c2d2b6350ca1f6c0b78fa10bcd487fd4e7560a"
 dependencies = [
  "cc",
  "sha2 0.11.3",
