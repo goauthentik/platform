@@ -88,6 +88,7 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
             cmd::get_user_info,
             cmd::list_profiles,
             cmd::active_profile,
+            cmd::switch_profile,
             cmd::setup_profile,
             cmd::reauth_profile,
             cmd::delete_profile,

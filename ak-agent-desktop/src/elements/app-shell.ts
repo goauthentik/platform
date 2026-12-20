@@ -308,6 +308,7 @@ export class AppShell extends LitElement {
                 class="body"
                 @ak-profile-added=${() => this._refresh()}
                 @ak-profile-deleted=${() => this._refresh()}
+                @ak-profile-switched=${() => this._refresh()}
                 @ak-settings-changed=${this._refreshDebug}
             >
                 <nav>

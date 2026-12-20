@@ -66,6 +66,11 @@ pub(crate) async fn active_profile(state: State<'_, Agent>) -> Result<String> {
 }
 
 #[tauri::command]
+pub(crate) async fn switch_profile(state: State<'_, Agent>, name: String) -> Result<()> {
+    state.switch_profile(&name).await.map_err(err)
+}
+
+#[tauri::command]
 pub(crate) async fn setup_profile(
     app: AppHandle,
     state: State<'_, Agent>,

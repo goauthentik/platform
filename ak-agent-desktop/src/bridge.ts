@@ -39,13 +39,15 @@ export async function listProfiles(): Promise<profile[]> {
     }
 
     return await invoke<r_profile[]>("list_profiles").then((p) => {
-        return p.map((prof) => {
-            return {
-                ...prof,
-                lastRenewed: prof.lastRenewed ? new Date(prof.lastRenewed) : undefined,
-                nextRenew: prof.nextRenew ? new Date(prof.nextRenew) : undefined,
-            } as profile;
-        });
+        return p
+            .map((prof) => {
+                return {
+                    ...prof,
+                    lastRenewed: prof.lastRenewed ? new Date(prof.lastRenewed) : undefined,
+                    nextRenew: prof.nextRenew ? new Date(prof.nextRenew) : undefined,
+                } as profile;
+            })
+            .sort((a, b) => a.name.localeCompare(b.name));
     });
 }
 
@@ -108,6 +110,10 @@ export async function setupProfile(opts: SetupProfileOptions): Promise<void> {
 }
 
 /** Sign in again with an existing profile's settings. */
+export async function switchProfile(name: string): Promise<void> {
+    return await invoke("switch_profile", { name });
+}
+
 export async function reauthProfile(name: string): Promise<void> {
     return await invoke("reauth_profile", { name });
 }

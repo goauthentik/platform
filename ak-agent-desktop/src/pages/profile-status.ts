@@ -1,12 +1,15 @@
 import "../elements/profile-setup.js";
-import { deleteProfile, type profile } from "../bridge.js";
+import { deleteProfile, type profile, switchProfile } from "../bridge.js";
 import { emptyState, pageHeader, pageStyles } from "../elements/page.js";
+import type { ProfileSetup } from "../elements/profile-setup.js";
 
+import overflowIcon from "@carbon/icons/svg/32/overflow-menu--vertical.svg?raw";
 import userIcon from "@carbon/icons/svg/32/user--avatar.svg?raw";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { unsafeHTML } from "lit/directives/unsafe-html.js";
 
 export function hostOf(url: string): string {
     try {
@@ -87,11 +90,42 @@ export class ProfileStatus extends LitElement {
                 margin-top: var(--ak-global--spacer--xs);
             }
             .profile-actions {
+                position: relative;
                 display: flex;
                 align-items: center;
                 gap: var(--ak-global--spacer--sm);
             }
-            button.danger {
+            .menu-toggle {
+                display: flex;
+                padding: var(--ak-global--spacer--xs);
+            }
+            .menu-toggle svg {
+                width: 16px;
+                height: 16px;
+                fill: currentColor;
+            }
+            .menu {
+                position: absolute;
+                top: calc(100% + var(--ak-global--spacer--xs));
+                right: 0;
+                z-index: 10;
+                display: flex;
+                flex-direction: column;
+                min-width: 12rem;
+                padding: var(--ak-global--spacer--xs) 0;
+                border: var(--ak-global--border-width--sm) solid var(--ak-global--color--border);
+                border-radius: var(--ak-global--radius--sm);
+                background: var(--ak-global--color--surface);
+                box-shadow: 0 4px 12px var(--ak-global--color--scrim--light);
+            }
+            .menu button {
+                border: none;
+                border-radius: 0;
+                padding: var(--ak-global--spacer--xs) var(--ak-global--spacer--md);
+                text-align: start;
+                white-space: nowrap;
+            }
+            .menu button.danger {
                 color: var(--ak-global--color--danger);
             }
             dl {
@@ -125,7 +159,78 @@ export class ProfileStatus extends LitElement {
     /** Name of the profile whose delete button was clicked once and awaits confirmation. */
     @state() private confirmDelete?: string;
 
-    @state() private deleteError?: string;
+    @state() private actionError?: string;
+
+    /** Name of the profile whose actions menu is open. */
+    @state() private menuFor?: string;
+
+    connectedCallback() {
+        super.connectedCallback();
+        document.addEventListener("click", this._onDocumentClick);
+        document.addEventListener("keydown", this._onKeydown);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener("click", this._onDocumentClick);
+        document.removeEventListener("keydown", this._onKeydown);
+    }
+
+    private _onDocumentClick = (ev: MouseEvent) => {
+        if (!this.menuFor) return;
+
+        const inside = ev
+            .composedPath()
+            .some((el) => el instanceof HTMLElement && el.classList.contains("profile-actions"));
+
+        if (!inside) this._closeMenu();
+    };
+
+    private _onKeydown = (ev: KeyboardEvent) => {
+        if (ev.key === "Escape") this._closeMenu();
+    };
+
+    private _closeMenu() {
+        this.menuFor = undefined;
+        this.confirmDelete = undefined;
+    }
+
+    private _toggleMenu(name: string) {
+        if (this.menuFor === name) {
+            this._closeMenu();
+
+            return;
+        }
+
+        this.confirmDelete = undefined;
+        this.menuFor = name;
+    }
+
+    private async _activate(name: string): Promise<void> {
+        this.actionError = undefined;
+
+        try {
+            await switchProfile(name);
+        } catch (exc) {
+            console.warn("Failed to switch profile", exc);
+
+            this.actionError = String(exc);
+
+            return;
+        }
+
+        this.dispatchEvent(
+            new CustomEvent("ak-profile-switched", { bubbles: true, composed: true }),
+        );
+    }
+
+    private _reauth(name: string) {
+        this._closeMenu();
+
+        this.renderRoot
+            .querySelector<ProfileSetup>(`ak-profile-setup[reauth="${CSS.escape(name)}"]`)
+            ?.open();
+    }
 
     private async _delete(name: string): Promise<void> {
         if (this.confirmDelete !== name) {
@@ -135,14 +240,15 @@ export class ProfileStatus extends LitElement {
         }
 
         this.confirmDelete = undefined;
-        this.deleteError = undefined;
+        this.menuFor = undefined;
+        this.actionError = undefined;
 
         try {
             await deleteProfile(name);
         } catch (exc) {
             console.warn("Failed to delete profile", exc);
 
-            this.deleteError = String(exc);
+            this.actionError = String(exc);
 
             return;
         }
@@ -172,7 +278,6 @@ export class ProfileStatus extends LitElement {
 
     private _profile(p: profile) {
         const active = p.name === this.activeProfile;
-        const failed = p.status === "REAUTH_REQUIRED" || p.status === "FAILED";
 
         return html`<section class="section" aria-label="Profile ${p.name}">
             <div class="profile">
@@ -201,15 +306,50 @@ export class ProfileStatus extends LitElement {
                     </div>
                 </div>
                 <div class="profile-actions">
-                    ${failed ? html`<ak-profile-setup reauth=${p.name}></ak-profile-setup>` : nothing}
-                    <button @click=${() => openUrl(p.authentikUrl)}>Open authentik</button>
+                    ${
+                        active
+                            ? nothing
+                            : html`<button @click=${() => this._activate(p.name)}>Activate</button>`
+                    }
                     <button
-                        class="danger"
-                        @click=${() => this._delete(p.name)}
-                        @blur=${() => (this.confirmDelete = undefined)}
+                        class="menu-toggle"
+                        aria-label="Actions for ${p.name}"
+                        aria-haspopup="menu"
+                        aria-expanded=${this.menuFor === p.name ? "true" : "false"}
+                        @click=${() => this._toggleMenu(p.name)}
                     >
-                        ${this.confirmDelete === p.name ? "Click again to delete" : "Delete"}
+                        ${unsafeHTML(overflowIcon)}
                     </button>
+                    ${
+                        this.menuFor === p.name
+                            ? html`<div class="menu" role="menu">
+                                  <button role="menuitem" @click=${() => this._reauth(p.name)}>
+                                      Sign in again
+                                  </button>
+                                  <button
+                                      role="menuitem"
+                                      @click=${() => {
+                                          this._closeMenu();
+                                          openUrl(p.authentikUrl);
+                                      }}
+                                  >
+                                      Open authentik
+                                  </button>
+                                  <button
+                                      role="menuitem"
+                                      class="danger"
+                                      @click=${() => this._delete(p.name)}
+                                  >
+                                      ${
+                                          this.confirmDelete === p.name
+                                              ? "Click again to delete"
+                                              : "Delete"
+                                      }
+                                  </button>
+                              </div>`
+                            : nothing
+                    }
+                    <ak-profile-setup reauth=${p.name} no-button></ak-profile-setup>
                 </div>
             </div>
             <dl>
@@ -240,7 +380,7 @@ export class ProfileStatus extends LitElement {
                 "Each profile connects this device to one authentik account. Apps use the active profile.",
                 html`<ak-profile-setup></ak-profile-setup>`,
             )}
-            ${this.deleteError ? html`<div class="error">${this.deleteError}</div>` : nothing}
+            ${this.actionError ? html`<div class="error">${this.actionError}</div>` : nothing}
             ${
                 this.profiles.length === 0
                     ? html`<div class="section">
