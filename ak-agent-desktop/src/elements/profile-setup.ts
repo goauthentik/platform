@@ -9,6 +9,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 /**
  * Button + modal to set up a new profile via the OAuth device flow.
  * With `reauth` set, signs in to that existing profile again instead.
+ * With `no-button` set, renders only the dialog: open it with `open()`.
  * Fires `ak-profile-added` once the profile is saved.
  */
 @customElement("ak-profile-setup")
@@ -106,6 +107,10 @@ export class ProfileSetup extends LitElement {
     @property()
     reauth?: string;
 
+    /** Leave out the button, for a caller that opens the dialog itself. */
+    @property({ type: Boolean, attribute: "no-button" })
+    noButton = false;
+
     @query("dialog")
     private dialog!: HTMLDialogElement;
 
@@ -121,7 +126,7 @@ export class ProfileSetup extends LitElement {
     @state()
     private error?: string;
 
-    private _open() {
+    open() {
         this.error = undefined;
         this.verificationUrl = undefined;
         this.dialog.showModal();
@@ -168,8 +173,8 @@ export class ProfileSetup extends LitElement {
     renderFields() {
         if (this.reauth) {
             return html`<p>
-                The session for profile <strong>${this.reauth}</strong> can't be renewed. Sign in
-                again in your browser to continue.
+                Sign in to profile <strong>${this.reauth}</strong> again in your browser to
+                continue.
             </p>`;
         }
 
@@ -204,7 +209,7 @@ export class ProfileSetup extends LitElement {
         const title = this.reauth ? "Sign in again" : "Add profile";
 
         return html`
-            <button @click=${this._open}>${title}</button>
+            ${this.noButton ? nothing : html`<button @click=${this.open}>${title}</button>`}
             <dialog @cancel=${(ev: Event) => this.busy && ev.preventDefault()}>
                 <h2>${title}</h2>
                 <form @submit=${this._submit}>

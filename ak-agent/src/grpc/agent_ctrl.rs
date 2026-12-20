@@ -80,16 +80,11 @@ impl AgentCtrl for AgentGRPCServer {
         &self,
         request: Request<RequestHeader>,
     ) -> Result<Response<ResponseHeader>, Status> {
-        let new_profile = request.into_inner().profile;
-        {
-            let mut cfg = self.agent.cfg.write().await;
-            cfg.active_profile.clone_from(&new_profile);
-        }
-        if let Err(e) = self.agent.cfg.save().await {
-            tracing::warn!("failed to save config: {e:?}");
+        let profile = request.into_inner().profile;
+        if let Err(e) = self.agent.switch_profile(&profile).await {
+            tracing::warn!("failed to switch profile: {e:?}");
             return Err(Status::from_error(e.into()));
         }
-        tracing::debug!(profile = new_profile, "Switched active profile");
         Ok(Response::new(ResponseHeader { successful: true }))
     }
 

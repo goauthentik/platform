@@ -388,6 +388,20 @@ impl Agent {
             .collect()
     }
 
+    /// Make an existing profile the active one.
+    pub async fn switch_profile(&self, name: &str) -> Result<()> {
+        {
+            let mut cfg = self.cfg.write().await;
+            if !cfg.profiles.contains_key(name) {
+                bail!("profile '{name}' not found");
+            }
+            name.clone_into(&mut cfg.active_profile);
+        }
+        self.cfg.save().await?;
+        tracing::info!(profile = name, "switched active profile");
+        Ok(())
+    }
+
     /// Remove a profile. If it was active, another remaining profile (if any) becomes active.
     pub async fn delete_profile(&self, name: &str) -> Result<()> {
         {
