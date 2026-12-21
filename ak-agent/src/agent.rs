@@ -304,7 +304,8 @@ impl Agent {
             rules.check_url(&profile.authentik_url)?;
             rules.check_dpop(profile.dpop_enabled())?;
             cfg.profiles.insert(name.to_owned(), profile);
-            if cfg.active_profile.is_empty() {
+            // A fresh config names a `default` profile that doesn't exist yet.
+            if !cfg.profiles.contains_key(&cfg.active_profile) {
                 name.clone_into(&mut cfg.active_profile);
             }
         }
