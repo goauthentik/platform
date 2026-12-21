@@ -126,7 +126,10 @@ mod windows {
     };
 
     use super::{Agent, Result};
-    use crate::components::agent_starter::GuiSessionStarted;
+    use crate::components::{
+        agent_starter::GuiSessionStarted,
+        session::wts::{WtsChange, WtsSessionChanged},
+    };
 
     /// Must match the service name registered by the installer
     /// (`vpkg/windows/Package.wxs` → `<ServiceInstall Name="ak_sysd" ...>`).
@@ -192,12 +195,24 @@ mod windows {
                     ServiceControlHandlerResult::NoError
                 }
                 ServiceControl::SessionChange(param) => {
-                    if param.reason == SessionChangeReason::SessionLogon
+                    let change = match param.reason {
+                        SessionChangeReason::SessionLogon => Some(WtsChange::Logon),
+                        SessionChangeReason::SessionUnlock => Some(WtsChange::Unlock),
+                        SessionChangeReason::SessionLogoff => Some(WtsChange::Logoff),
+                        _ => None,
+                    };
+                    if let Some(change) = change
                         && let Some(bus) = handler_events.get()
                     {
                         // Runs on the SCM thread; dispatch spawns onto the runtime.
                         let _guard = handler_rt.enter();
-                        bus.dispatch(GuiSessionStarted);
+                        bus.dispatch(WtsSessionChanged {
+                            session_id: param.notification.session_id,
+                            change,
+                        });
+                        if change == WtsChange::Logon {
+                            bus.dispatch(GuiSessionStarted);
+                        }
                     }
                     ServiceControlHandlerResult::NoError
                 }

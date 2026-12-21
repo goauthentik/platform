@@ -68,6 +68,8 @@ impl StateStore {
             ",
         )?;
         add_column_if_missing(&conn, "sessions", "ssh_public_key", "TEXT")?;
+        add_column_if_missing(&conn, "sessions", "wts_session_id", "INTEGER")?;
+        add_column_if_missing(&conn, "sessions", "pid_started_at", "INTEGER")?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -300,11 +302,21 @@ mod test {
             .await?
             .ok_or_else(|| eyre::eyre!("old session lost"))?;
         assert_eq!(old.ssh_public_key, None);
+        assert_eq!((old.wts_session_id, old.pid_started_at), (None, None));
 
         old.ssh_public_key = Some("ssh-ed25519 AAAA".into());
         sessions.update(&old).await?;
-        let reread = sessions.get("old").await?.map(|s| s.ssh_public_key);
-        assert_eq!(reread, Some(Some("ssh-ed25519 AAAA".into())));
+        old.wts_session_id = Some(2);
+        old.pid_started_at = Some(7);
+        sessions.update(&old).await?;
+        let reread = sessions
+            .get("old")
+            .await?
+            .map(|s| (s.ssh_public_key, s.wts_session_id, s.pid_started_at));
+        assert_eq!(
+            reread,
+            Some((Some("ssh-ed25519 AAAA".into()), Some(2), Some(7)))
+        );
         Ok(())
     }
 }

@@ -236,6 +236,16 @@ impl ProcCredentials {
         return self.uid == Some(0);
     }
 
+    /// The Windows Terminal Services session the peer runs in, from its token (so the
+    /// kernel's word, not the peer's). `None` elsewhere, before the connection was read
+    /// from, or if it couldn't be read.
+    pub fn wts_session_id(&self) -> Option<u32> {
+        #[cfg(windows)]
+        return self.token.get()?.session_id;
+        #[cfg(not(windows))]
+        return None;
+    }
+
     /// Whether the peer may administer the machine: root, SYSTEM, or an elevated
     /// administrator on Windows.
     pub fn is_admin(&self) -> bool {

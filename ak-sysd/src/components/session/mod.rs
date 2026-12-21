@@ -21,6 +21,12 @@ use crate::{
 };
 
 mod terminate;
+#[cfg(any(windows, test))]
+pub(crate) mod wts;
+
+/// How long a sign-in may stay unopened before it is dropped: an `ak-pam` auth without
+/// a session (a screen unlock, `sudo`), or a Windows sign-in whose logon never came.
+const UNOPENED_TTL_SECS: i64 = 60 * 60;
 
 /// A user session was opened (a login or an SSH session).
 #[derive(Clone, Debug)]
@@ -35,6 +41,20 @@ pub struct SessionComponent {
 
 impl SessionComponent {
     pub fn new(ctx: SysdContext) -> Self {
+        #[cfg(windows)]
+        {
+            let hctx = ctx.clone();
+            ctx.events.on(move |ev: wts::WtsSessionChanged| {
+                let ctx = hctx.clone();
+                async move {
+                    let store = ctx.state.sessions();
+                    let now = chrono::Utc::now().timestamp();
+                    if let Err(e) = wts::handle_change(&store, ev, &wts::sys::Windows, now).await {
+                        tracing::warn!(?ev, "failed to apply session change: {e:?}");
+                    }
+                }
+            });
+        }
         Self { ctx }
     }
 
@@ -48,6 +68,7 @@ impl SessionComponent {
         username: String,
         raw_token: String,
         expires_at: Option<i64>,
+        wts_session_id: Option<u32>,
     ) -> Result<SessionRecord> {
         let mut id_bytes = [0_u8; 48];
         rand::rng().fill_bytes(&mut id_bytes);
@@ -86,13 +107,35 @@ impl SessionComponent {
             local_socket: None,
             opened: false,
             ssh_public_key: None,
+            wts_session_id,
+            pid_started_at: None,
         };
         self.ctx.state.sessions().insert(&record).await?;
         Ok(record)
     }
 
+    /// Drops sign-ins that were never opened, so they don't pile up.
+    async fn prune_unopened(&self, now: i64) {
+        let sessions = match self.ctx.state.sessions().all().await {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!("failed to list sessions: {e:?}");
+                return;
+            }
+        };
+        for session in sessions {
+            if session.opened || session.created_at > now - UNOPENED_TTL_SECS {
+                continue;
+            }
+            if let Err(e) = self.ctx.state.sessions().delete(&session.id).await {
+                tracing::warn!(session = session.id, "failed to delete session: {e:?}");
+            }
+        }
+    }
+
     async fn check_expired_sessions(&self) {
         let now = chrono::Utc::now().timestamp();
+        self.prune_unopened(now).await;
         let sessions = match self.ctx.state.sessions().all_opened().await {
             Ok(s) => s,
             Err(e) => {
@@ -257,6 +300,7 @@ impl SessionManager for SessionComponent {
                 req.username.clone(),
                 token.clone(),
                 Some(validated_token.claims.exp.timestamp()),
+                None,
             )
             .await
             .map_err(|e| Status::from_error(e.into()))?;
@@ -313,7 +357,7 @@ mod test {
         let session = SessionComponent::new(test_context().await);
         for _ in 0..100 {
             let record = session
-                .new_session("akadmin".to_string(), "token".to_string(), None)
+                .new_session("akadmin".to_string(), "token".to_string(), None, None)
                 .await
                 .expect("create session");
             assert!(

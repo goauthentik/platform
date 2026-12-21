@@ -3,8 +3,9 @@ use eyre::Result;
 use crate::state::SessionRecord;
 
 /// Terminates the process associated with an expired session. Linux sends
-/// SIGTERM then SIGKILL (ported from `terminate_linux.go`); Windows calls
-/// `TerminateProcess` (Go has no implementation to port). Untested on Windows.
+/// SIGTERM then SIGKILL (ported from `terminate_linux.go`); Windows logs off the
+/// Terminal Services session a credential provider sign-in opened (see `wts`), or
+/// calls `TerminateProcess` on a recorded pid. Untested on Windows.
 #[cfg_attr(
     target_os = "linux",
     expect(unsafe_code, reason = "signals the session process via libc::kill")
@@ -40,7 +41,26 @@ pub(super) async fn terminate_session(session: &SessionRecord) -> Result<()> {
 
     #[cfg(target_os = "windows")]
     {
-        if let Some(pid) = session.pid {
+        if let Some(session_id) = session.wts_session_id {
+            use super::wts::{WtsQuery as _, may_log_off, sys};
+            // Windows reuses session IDs and pids: only log off while the session is
+            // still this user's, with the same winlogon.exe as at logon. `pid` is that
+            // winlogon.exe here, so it is never terminated itself.
+            let user = sys::Windows.session_user(session_id);
+            let process = session.pid.and_then(|pid| sys::Windows.process(pid));
+            if may_log_off(session, user.as_ref(), process) {
+                tracing::info!(session_id, user = session.username, "logging off session");
+                sys::log_off(session_id)?;
+            } else {
+                tracing::warn!(
+                    session_id,
+                    user = session.username,
+                    ?user,
+                    ?process,
+                    "expired session can't be confirmed as this sign-in's, not logging off"
+                );
+            }
+        } else if let Some(pid) = session.pid {
             terminate_pid(pid);
         }
     }
