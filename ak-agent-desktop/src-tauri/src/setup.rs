@@ -31,15 +31,13 @@ pub(crate) fn setup_deeplink(app: &App) -> Result<()> {
 
 pub(crate) fn setup_tray(app: &App) -> Result<()> {
     // GNOME and Unity draw tray icons on a dark panel as white symbolic icons;
-    // the coloured app icon stands out there.
+    // the colored app icon stands out there.
     #[cfg(target_os = "linux")]
     let icon = tauri::include_image!("icons/tray-linux.png");
     #[cfg(not(target_os = "linux"))]
-    let icon = eyre::ContextCompat::context(
-        app.default_window_icon(),
-        "failed to get window icon",
-    )?
-    .clone();
+    let icon =
+        eyre::ContextCompat::context(app.default_window_icon(), "failed to get window icon")?
+            .clone();
     let tray = TrayIconBuilder::new()
         .icon(icon)
         .icon_as_template(true)
