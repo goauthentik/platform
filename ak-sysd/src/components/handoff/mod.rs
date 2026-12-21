@@ -97,6 +97,7 @@ impl HandoffComponent {
     /// Keeps the token of a sign-in that created session record `record_id`, so the
     /// desktop agent of that session can claim it.
     pub async fn offer(&self, record_id: String, raw_token: String, domain: Arc<LoadedDomain>) {
+        tracing::debug!(session = record_id, "handoff: offering sign-in to the desktop agent");
         let now = tokio::time::Instant::now();
         {
             let mut store = self.store.lock().await;
@@ -125,11 +126,27 @@ impl HandoffComponent {
         #[cfg(target_os = "linux")]
         {
             let facts = binding::linux::facts(record, caller.pid).await;
-            binding::linux_may_claim(record, caller, &facts)
+            let allowed = binding::linux_may_claim(record, caller, &facts);
+            tracing::debug!(
+                session = record.id,
+                allowed,
+                ?caller,
+                ?facts,
+                "handoff: checked caller against sign-in"
+            );
+            allowed
         }
         #[cfg(windows)]
         {
-            binding::windows_may_claim(record, caller)
+            let allowed = binding::windows_may_claim(record, caller);
+            tracing::debug!(
+                session = record.id,
+                allowed,
+                ?caller,
+                record_wts_session = record.wts_session_id,
+                "handoff: checked caller against sign-in"
+            );
+            allowed
         }
         #[cfg(not(any(target_os = "linux", windows)))]
         {
@@ -325,10 +342,11 @@ impl LoginHandoff for HandoffComponent {
         let (tx, rx) = mpsc::channel(4);
         tokio::spawn(async move {
             loop {
-                if let Some((_, domain)) = this.candidate(&caller).await
-                    && tx.send(Ok(available(&domain))).await.is_err()
-                {
-                    return;
+                if let Some((record, domain)) = this.candidate(&caller).await {
+                    tracing::debug!(session = record.id, "handoff: telling agent of sign-in");
+                    if tx.send(Ok(available(&domain))).await.is_err() {
+                        return;
+                    }
                 }
                 tokio::select! {
                     r = wake.recv() => {

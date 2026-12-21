@@ -68,8 +68,10 @@ pub async fn run(agent: Arc<Agent>) {
 async fn watch(agent: &Agent) -> Result<()> {
     let mut client = client().await?;
     let mut stream = client.watch(()).await?.into_inner();
+    tracing::debug!("handoff: watching for sign-ins");
     while let Some(available) = stream.next().await {
         let available = available?;
+        tracing::debug!(domain = available.domain, "handoff: sign-in available, claiming");
         if let Err(e) = claim(agent, &mut client, &available).await {
             tracing::warn!(
                 domain = available.domain,

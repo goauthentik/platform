@@ -5,8 +5,8 @@
 //! - Linux: the sign-in's record holds the pid of the PAM process (`ak-pam` opened the session from
 //!   it), which `pam_systemd` put into the logind session. That session must be a local graphical
 //!   one (`Type` x11/wayland, `Remote` no, `Class` user), and the caller must run as its user,
-//!   either inside it or started by ak-sysd (`agent_starter` launches the desktop agent outside of
-//!   it).
+//!   either inside it, under that user's systemd manager (`agent_starter` and desktop autostart
+//!   run the agent as a `user@<uid>.service` unit), or started by ak-sysd.
 //! - Windows: the record holds the Terminal Services session the credential provider signed in
 //!   from, and was opened when that session logged on with the record's user. The caller must run
 //!   in that session, not as SYSTEM, as that same account.
@@ -77,6 +77,8 @@ pub(crate) struct LinuxFacts {
     pub(crate) record_session: Option<LogindSession>,
     /// The logind session the caller runs in, if any.
     pub(crate) caller_session: Option<String>,
+    /// The uid whose systemd user manager (`user@<uid>.service`) the caller runs under, if any.
+    pub(crate) caller_manager_uid: Option<u32>,
     /// Whether the caller descends from ak-sysd.
     pub(crate) caller_from_sysd: bool,
 }
@@ -98,7 +100,9 @@ pub(crate) fn linux_may_claim(record: &SessionRecord, caller: &Caller, facts: &L
         && matches!(session.kind.as_str(), "x11" | "wayland")
         && !session.remote
         && matches!(session.state.as_str(), "active" | "online")
-        && (facts.caller_session.as_deref() == Some(session.id.as_str()) || facts.caller_from_sysd)
+        && (facts.caller_session.as_deref() == Some(session.id.as_str())
+            || facts.caller_manager_uid == Some(session.uid)
+            || facts.caller_from_sysd)
 }
 
 #[cfg(any(windows, test))]
@@ -139,6 +143,24 @@ pub(crate) fn parse_cgroup_session(cgroup: &str) -> Option<String> {
     })
 }
 
+/// The uid of the systemd user manager in a `/proc/<pid>/cgroup`: the `user@<uid>.service` unit
+/// that units started with `systemctl --user` / `systemd-run --user` run under.
+#[cfg_attr(
+    not(any(target_os = "linux", test)),
+    expect(dead_code, reason = "only Linux reads /proc")
+)]
+pub(crate) fn parse_cgroup_manager_uid(cgroup: &str) -> Option<u32> {
+    cgroup.lines().find_map(|line| {
+        let path = line.splitn(3, ':').nth(2)?;
+        path.split('/').find_map(|unit| {
+            unit.strip_prefix("user@")?
+                .strip_suffix(".service")?
+                .parse()
+                .ok()
+        })
+    })
+}
+
 /// The parent pid in a `/proc/<pid>/stat`. The command name in parentheses may contain
 /// spaces and parentheses, so fields are counted from the last `)`.
 #[cfg_attr(
@@ -157,7 +179,9 @@ pub(crate) mod linux {
 
     use zbus::zvariant::OwnedObjectPath;
 
-    use super::{LinuxFacts, LogindSession, parse_cgroup_session, parse_stat_ppid};
+    use super::{
+        LinuxFacts, LogindSession, parse_cgroup_manager_uid, parse_cgroup_session, parse_stat_ppid,
+    };
     use crate::state::SessionRecord;
 
     /// How far up the process tree to look for ak-sysd. The desktop agent is
@@ -194,8 +218,12 @@ pub(crate) mod linux {
         fn state(&self) -> zbus::Result<String>;
     }
 
+    fn cgroup_of_pid(pid: u32) -> Option<String> {
+        std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()
+    }
+
     fn session_of_pid(pid: u32) -> Option<String> {
-        parse_cgroup_session(&std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?)
+        parse_cgroup_session(&cgroup_of_pid(pid)?)
     }
 
     fn descends_from(pid: u32, ancestor: u32) -> bool {
@@ -250,6 +278,10 @@ pub(crate) mod linux {
         LinuxFacts {
             record_session,
             caller_session: caller_pid.and_then(session_of_pid),
+            caller_manager_uid: caller_pid
+                .and_then(cgroup_of_pid)
+                .as_deref()
+                .and_then(parse_cgroup_manager_uid),
             caller_from_sysd: caller_pid.is_some_and(|pid| descends_from(pid, std::process::id())),
         }
     }
@@ -292,6 +324,7 @@ mod tests {
         LinuxFacts {
             record_session: Some(session()),
             caller_session: Some("3".to_owned()),
+            caller_manager_uid: None,
             caller_from_sysd: false,
         }
     }
@@ -313,6 +346,23 @@ mod tests {
             ..in_session()
         };
         assert!(linux_may_claim(&linux_record(), &linux_caller(), &facts));
+    }
+
+    #[test]
+    fn linux_under_user_manager() {
+        let facts = LinuxFacts {
+            caller_session: None,
+            caller_manager_uid: Some(1000),
+            ..in_session()
+        };
+        assert!(linux_may_claim(&linux_record(), &linux_caller(), &facts));
+        // Another user's manager, e.g. the greeter's agent.
+        let facts = LinuxFacts {
+            caller_session: None,
+            caller_manager_uid: Some(60582),
+            ..in_session()
+        };
+        assert!(!linux_may_claim(&linux_record(), &linux_caller(), &facts));
     }
 
     #[test]
@@ -474,6 +524,24 @@ mod tests {
             parse_cgroup_session(
                 "0::/user.slice/user-1000.slice/user@1000.service/app.slice/foo.scope"
             ),
+            None
+        );
+    }
+
+    #[test]
+    fn cgroup_manager_uid() {
+        assert_eq!(
+            parse_cgroup_manager_uid(
+                "0::/user.slice/user-2028.slice/user@2028.service/app.slice/ak-agent-desktop-32.service\n"
+            ),
+            Some(2028)
+        );
+        assert_eq!(
+            parse_cgroup_manager_uid("0::/user.slice/user-1000.slice/session-3.scope"),
+            None
+        );
+        assert_eq!(
+            parse_cgroup_manager_uid("0::/system.slice/ak-sysd.service"),
             None
         );
     }
