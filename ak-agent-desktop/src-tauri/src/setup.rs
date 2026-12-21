@@ -3,7 +3,7 @@ use ak_agent::{
     ssh::txn::SshAccessDenied,
     token::{global::ProfilesReconciled, profile::ProfileReauthRequired},
 };
-use eyre::{ContextCompat as _, Result};
+use eyre::Result;
 use tauri::{
     App, Emitter as _, Manager as _,
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
@@ -30,12 +30,16 @@ pub(crate) fn setup_deeplink(app: &App) -> Result<()> {
 }
 
 pub(crate) fn setup_tray(app: &App) -> Result<()> {
+    // GNOME and Unity draw tray icons on a dark panel as white symbolic icons;
+    // the colored app icon stands out there.
+    #[cfg(target_os = "linux")]
+    let icon = tauri::include_image!("icons/tray-linux.png");
+    #[cfg(not(target_os = "linux"))]
+    let icon =
+        eyre::ContextCompat::context(app.default_window_icon(), "failed to get window icon")?
+            .clone();
     let tray = TrayIconBuilder::new()
-        .icon(
-            app.default_window_icon()
-                .context("failed to get window icon")?
-                .clone(),
-        )
+        .icon(icon)
         .icon_as_template(true)
         .on_tray_icon_event(|tray, e| {
             if let TrayIconEvent::Click {
