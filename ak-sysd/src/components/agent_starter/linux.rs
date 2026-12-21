@@ -4,6 +4,7 @@ use ak_platform::events::EventBus;
 use eyre::{Result, bail};
 use tokio_stream::StreamExt as _;
 use tokio_util::sync::CancellationToken;
+use zbus::{proxy::CacheProperties, zvariant::ObjectPath};
 
 use self::logind::{LoginManagerProxy, LoginSessionProxy};
 use super::{GuiSessionStarted, command_stdout};
@@ -55,17 +56,34 @@ async fn watch(events: &EventBus) -> Result<()> {
         .await?;
     while let Some(sig) = new_sessions.next().await {
         let args = sig.args()?;
-        let session = LoginSessionProxy::builder(&conn)
-            .path(args.object_path.clone())?
-            .build()
-            .await?;
-        let (kind, class) = (session.kind().await?, session.class().await?);
+        // Short-lived sessions (ssh commands, cron) can be gone by the time we
+        // look them up.
+        let (kind, class) = match session_kind(&conn, &args.object_path).await {
+            Ok(k) => k,
+            Err(e) => {
+                tracing::debug!(
+                    id = args.session_id,
+                    "failed to read logind session, ignoring: {e:?}"
+                );
+                continue;
+            }
+        };
         tracing::debug!(id = args.session_id, kind, class, "logind session started");
         if is_gui_session(&kind, &class) {
             events.dispatch(GuiSessionStarted);
         }
     }
     Ok(())
+}
+
+/// `Type` and `Class` of the logind session at `path`.
+async fn session_kind(conn: &zbus::Connection, path: &ObjectPath<'_>) -> Result<(String, String)> {
+    let session = LoginSessionProxy::builder(conn)
+        .path(path.clone())?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await?;
+    Ok((session.kind().await?, session.class().await?))
 }
 
 /// Skips tty/ssh sessions and greeters (gdm, sddm, lightdm) via logind's
@@ -91,7 +109,7 @@ pub(super) fn logged_in_via_gui() -> Result<Option<String>> {
     if user.name == "gdm" || user.name == "root" {
         return Ok(None);
     }
-    match session_type(user.uid) {
+    match gui_session(user.uid).map(|(_, t)| t) {
         Ok(SessionType::Tty) => {
             tracing::debug!("user {} is logged in via TTY, not GUI", user.name);
             Ok(None)
@@ -107,22 +125,22 @@ pub(super) fn logged_in_via_gui() -> Result<Option<String>> {
     }
 }
 
-/// Spawns the agent via `sudo` as the login user with their display and
-/// session bus environment.
+/// Spawns the agent as the login user with their display and session bus
+/// environment, via their systemd user manager if there is one, else `sudo`.
 pub(super) fn run(path: &str, _user: &str, env: &[(&str, &str)]) -> Result<()> {
     let user = login_user()?;
-    let session_type = match session_type(user.uid) {
-        Ok(SessionType::Tty) => {
+    let (session_id, session_type) = match gui_session(user.uid) {
+        Ok((_, SessionType::Tty)) => {
             bail!(
                 "user {:?} ({}) is not running a GUI session",
                 user.name,
                 user.uid
             )
         }
-        Ok(t) => t,
+        Ok(s) => s,
         Err(e) => {
             tracing::warn!("assuming wayland session: {e:?}");
-            SessionType::Wayland
+            (None, SessionType::Wayland)
         }
     };
 
@@ -154,6 +172,10 @@ pub(super) fn run(path: &str, _user: &str, env: &[(&str, &str)]) -> Result<()> {
     vars.push(format!("LD_LIBRARY_PATH={dir}:{ld}"));
     vars.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
 
+    if has_systemd() {
+        return run_systemd(path, &user.name, session_id.as_deref(), &vars);
+    }
+
     let mut cmd = Command::new("sudo");
     cmd.args(["-n", "-i", "-u", &user.name, "-H", "env"])
         .args(vars)
@@ -161,6 +183,43 @@ pub(super) fn run(path: &str, _user: &str, env: &[(&str, &str)]) -> Result<()> {
     tracing::info!(?cmd, "running command");
     cmd.spawn()
         .map_err(|e| eyre::eyre!("open path {path:?}: {e}"))?;
+    Ok(())
+}
+
+/// Same check as `sd_booted(3)`: systemd is PID 1.
+fn has_systemd() -> bool {
+    std::path::Path::new("/run/systemd/system").is_dir()
+}
+
+/// Starts the agent as a transient unit in the user's service manager, one per
+/// logind GUI session.
+fn run_systemd(path: &str, user: &str, session_id: Option<&str>, vars: &[String]) -> Result<()> {
+    let unit = session_id.map_or_else(
+        || "ak-agent-desktop.service".to_owned(),
+        |id| format!("ak-agent-desktop-{id}.service"),
+    );
+    let machine = format!("--machine={user}@");
+    let active = Command::new("systemctl")
+        .args(["--user", &machine, "is-active", "--quiet", &unit])
+        .status()?;
+    if active.success() {
+        tracing::debug!(unit, "agent already running");
+        return Ok(());
+    }
+    // `exec` fails the start job if the binary cannot be executed.
+    let mut cmd = Command::new("systemd-run");
+    cmd.args(["--user", "--collect", "--quiet", "--service-type=exec"])
+        .arg(&machine)
+        .arg(format!("--unit={unit}"));
+    for var in vars {
+        cmd.arg(format!("--setenv={var}"));
+    }
+    cmd.arg(path);
+    tracing::info!(?cmd, "running command");
+    let status = cmd.status()?;
+    if !status.success() {
+        bail!("open path {path:?}: {status}");
+    }
     Ok(())
 }
 
@@ -177,8 +236,9 @@ fn login_user() -> Result<User> {
     Ok(User { name, uid })
 }
 
-/// A user without a `Display` session is treated as Wayland.
-fn session_type(uid: u32) -> Result<SessionType> {
+/// The user's logind `Display` session and its type. A user without one is
+/// treated as Wayland.
+fn gui_session(uid: u32) -> Result<(Option<String>, SessionType)> {
     let session = command_stdout(Command::new("loginctl").args([
         "show-user",
         &uid.to_string(),
@@ -188,7 +248,7 @@ fn session_type(uid: u32) -> Result<SessionType> {
     ]))?;
     let session = session.trim();
     if session.is_empty() {
-        return Ok(SessionType::Wayland);
+        return Ok((None, SessionType::Wayland));
     }
     let kind = command_stdout(Command::new("loginctl").args([
         "show-session",
@@ -197,13 +257,14 @@ fn session_type(uid: u32) -> Result<SessionType> {
         "Type",
         "--value",
     ]))?;
-    match kind.trim() {
-        "x11" => Ok(SessionType::X11),
-        "wayland" => Ok(SessionType::Wayland),
-        "tty" => Ok(SessionType::Tty),
+    let kind = match kind.trim() {
+        "x11" => SessionType::X11,
+        "wayland" => SessionType::Wayland,
+        "tty" => SessionType::Tty,
         "" => bail!("empty GUI session type"),
         other => bail!("unknown GUI session type: {other:?}"),
-    }
+    };
+    Ok((Some(session.to_owned()), kind))
 }
 
 fn wayland_display(uid: u32) -> Result<String> {
