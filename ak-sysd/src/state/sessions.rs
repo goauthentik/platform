@@ -3,9 +3,11 @@ use std::sync::{Arc, Mutex};
 use eyre::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
 
-/// Mirrors the generated `StateSession` proto message shape (field names
-/// match exactly): id, username, `token_hash`, `expires_at`, `created_at`, pid,
-/// ppid, `local_socket`, opened, `ssh_public_key`.
+/// Mirrors the generated `StateSession` proto message shape.
+///
+/// Field names match exactly: id, username, `token_hash`, `expires_at`, `created_at`,
+/// pid, ppid, `local_socket`, opened, `ssh_public_key`; plus the Windows-only
+/// `wts_session_id` and `pid_started_at`.
 #[derive(Debug, Clone, Default)]
 pub struct SessionRecord {
     pub id: String,
@@ -21,6 +23,13 @@ pub struct SessionRecord {
     /// OpenSSH public key of the certificate an SSH session logged in with. Approvals
     /// asked through that session's agent tunnel must be signed by it.
     pub ssh_public_key: Option<String>,
+    /// Windows: the Terminal Services session the login happened in, taken from the
+    /// credential provider's pipe token at sign-in. The record is only opened once that
+    /// same session reports a logon of the same user.
+    pub wts_session_id: Option<u32>,
+    /// Windows: when the process in `pid` started (a FILETIME), so a later process
+    /// reusing the pid isn't mistaken for it.
+    pub pid_started_at: Option<i64>,
 }
 
 fn row_to_record(row: &rusqlite::Row) -> rusqlite::Result<SessionRecord> {
@@ -35,11 +44,13 @@ fn row_to_record(row: &rusqlite::Row) -> rusqlite::Result<SessionRecord> {
         local_socket: row.get(7)?,
         opened: row.get::<_, i64>(8)? != 0,
         ssh_public_key: row.get(9)?,
+        wts_session_id: row.get(10)?,
+        pid_started_at: row.get(11)?,
     })
 }
 
 const SELECT_COLS: &str = "id, username, token_hash, expires_at, created_at, pid, ppid, \
-                           local_socket, opened, ssh_public_key";
+                           local_socket, opened, ssh_public_key, wts_session_id, pid_started_at";
 
 pub struct SessionStore {
     conn: Arc<Mutex<Connection>>,
@@ -57,8 +68,8 @@ impl SessionStore {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
                 "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, \
-                 ppid, local_socket, opened, ssh_public_key)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 ppid, local_socket, opened, ssh_public_key, wts_session_id, pid_started_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     s.id,
                     s.username,
@@ -70,6 +81,8 @@ impl SessionStore {
                     s.local_socket,
                     i64::from(s.opened),
                     s.ssh_public_key,
+                    s.wts_session_id.map(i64::from),
+                    s.pid_started_at,
                 ],
             )?;
             Ok(())
@@ -97,8 +110,8 @@ impl SessionStore {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
                 "INSERT INTO sessions (id, username, token_hash, expires_at, created_at, pid, \
-                 ppid, local_socket, opened, ssh_public_key)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ppid, local_socket, opened, ssh_public_key, wts_session_id, pid_started_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT(id) DO UPDATE SET
                     username = excluded.username,
                     token_hash = excluded.token_hash,
@@ -107,7 +120,9 @@ impl SessionStore {
                     ppid = excluded.ppid,
                     local_socket = excluded.local_socket,
                     opened = excluded.opened,
-                    ssh_public_key = excluded.ssh_public_key",
+                    ssh_public_key = excluded.ssh_public_key,
+                    wts_session_id = excluded.wts_session_id,
+                    pid_started_at = excluded.pid_started_at",
                 params![
                     s.id,
                     s.username,
@@ -119,6 +134,8 @@ impl SessionStore {
                     s.local_socket,
                     i64::from(s.opened),
                     s.ssh_public_key,
+                    s.wts_session_id.map(i64::from),
+                    s.pid_started_at,
                 ],
             )?;
             Ok(())
@@ -133,6 +150,19 @@ impl SessionStore {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])?;
             Ok(())
+        })
+        .await?
+    }
+
+    /// Every record, opened or not.
+    pub async fn all(&self) -> Result<Vec<SessionRecord>> {
+        let conn = Arc::clone(&self.conn);
+        tokio::task::spawn_blocking(move || -> Result<Vec<SessionRecord>> {
+            let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
+            let query = format!("SELECT {SELECT_COLS} FROM sessions");
+            let mut stmt = conn.prepare(&query)?;
+            let rows = stmt.query_map([], row_to_record)?;
+            Ok(rows.filter_map(|r| r.ok()).collect())
         })
         .await?
     }

@@ -163,6 +163,20 @@ impl SystemAuthToken for AuthComponent {
         &self,
         request: Request<TokenAuthRequest>,
     ) -> Result<Response<TokenAuthResponse>, Status> {
+        // The Terminal Services session this sign-in logs on to, read from the caller's
+        // pipe token: only the credential provider (SYSTEM, inside LogonUI) gets one.
+        // Internal calls (SSH certificates, interactive auth) carry no caller.
+        #[cfg(windows)]
+        let wts_session_id = {
+            use ak_platform::net::server::creds::ProcCredentials;
+            let caller = request.extensions().get::<ProcCredentials>();
+            crate::components::session::wts::bindable_session(
+                caller.is_some_and(ProcCredentials::is_privileged),
+                caller.and_then(ProcCredentials::wts_session_id),
+            )
+        };
+        #[cfg(target_os = "linux")]
+        let wts_session_id = None;
         let req = request.into_inner();
         let active = self.ctx.domains.active().await.map_err(to_status)?;
         let remote =
@@ -210,6 +224,7 @@ impl SystemAuthToken for AuthComponent {
                         token.claims.preferred_username.clone(),
                         req.token.clone(),
                         Some(token.claims.exp.timestamp()),
+                        wts_session_id,
                     )
                     .await
                 {

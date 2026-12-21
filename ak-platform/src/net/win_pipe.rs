@@ -16,8 +16,8 @@ use windows::{
         Foundation::{CloseHandle, ERROR_PIPE_BUSY, GENERIC_READ, GENERIC_WRITE, HANDLE},
         Security::{
             CheckTokenMembership, CreateWellKnownSid, GetTokenInformation, IsWellKnownSid, PSID,
-            RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser, WinBuiltinAdministratorsSid,
-            WinLocalSystemSid,
+            RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenSessionId, TokenUser,
+            WinBuiltinAdministratorsSid, WinLocalSystemSid,
         },
         Storage::FileSystem::{
             CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -78,6 +78,9 @@ pub(crate) struct PeerToken {
     pub(crate) system: bool,
     /// Has Administrators enabled, i.e. is elevated.
     pub(crate) admin: bool,
+    /// The Terminal Services session the client runs in, from its token. `None` if it
+    /// couldn't be read.
+    pub(crate) session_id: Option<u32>,
 }
 
 /// Who the client of a server pipe is. Windows only lets a server look at its client
@@ -123,9 +126,42 @@ pub(super) fn peer_token(pipe: BorrowedHandle<'_>) -> PeerToken {
             )
             .as_bool();
         let admin = token_is_admin(token);
+        let session_id = token_session_id(token);
         let _ = CloseHandle(token);
-        PeerToken { system, admin }
+        PeerToken {
+            system,
+            admin,
+            session_id,
+        }
     }
+}
+
+/// The Terminal Services session `token` belongs to.
+///
+/// # Safety
+/// `token` must be an open token with `TOKEN_QUERY` access.
+unsafe fn token_session_id(token: HANDLE) -> Option<u32> {
+    let mut session_id = 0_u32;
+    let mut len = 0_u32;
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "size of a u32 always fits u32"
+    )]
+    let size = size_of::<u32>() as u32;
+    // SAFETY: `session_id` is a live u32 of `size` bytes and `len` a live out-param;
+    // `token` is valid per the function's contract.
+    let ok = unsafe {
+        GetTokenInformation(
+            token,
+            TokenSessionId,
+            Some((&raw mut session_id).cast()),
+            size,
+            &raw mut len,
+        )
+    }
+    .is_ok();
+    ok.then_some(session_id)
 }
 
 /// Whether `token` has the Administrators group enabled. A UAC-filtered token only
