@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package sys_handoff;
+option swift_prefix = "";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+// Hands a sign-in to the OS with authentik (PAM on Linux, the credential provider on
+// Windows) over to the signed-in user's desktop agent, so it gets a profile without a
+// second sign-in. ak-sysd only answers callers running as the user of that OS session,
+// inside it (or started into it by ak-sysd); everyone else gets NOT_FOUND.
+service LoginHandoff {
+  // The sign-in waiting for the caller, if any, so it can build its DPoP proof for the
+  // right token endpoint before claiming.
+  rpc Pending(google.protobuf.Empty) returns (HandoffAvailable);
+  // Exchanges the caller's waiting sign-in for tokens of the CLI provider. A sign-in can
+  // only be claimed once.
+  rpc Claim(ClaimRequest) returns (ClaimResponse);
+  // Sends a message whenever a sign-in for the caller becomes claimable, for example
+  // after a screen unlock.
+  rpc Watch(google.protobuf.Empty) returns (stream HandoffAvailable);
+  // Extends the claimed OS session's expiry from a fresh access token of the CLI provider,
+  // when the domain ends sessions on expiry.
+  rpc RefreshSession(RefreshSessionRequest) returns (RefreshSessionResponse);
+}
+
+message HandoffAvailable {
+  string authentik_url = 1;
+  // Name of the ak-sysd domain the sign-in used.
+  string domain = 2;
+}
+
+message ClaimRequest {
+  // Client ID of the CLI provider, which must be federated with the domain's connector.
+  string client_id = 1;
+  // Space-separated scopes to request.
+  string scope = 2;
+  // DPoP proof for POST <authentik_url>/application/o/token/, signed with the key the
+  // tokens are bound to. Required when `scope` includes `bound_key`.
+  string dpop_proof = 3;
+}
+
+message ClaimResponse {
+  string authentik_url = 1;
+  string domain = 2;
+  string access_token = 3;
+  string refresh_token = 4;
+  // Scopes granted, so the caller can tell whether the tokens are key-bound.
+  string scope = 5;
+}
+
+message RefreshSessionRequest {
+  string access_token = 1;
+}
+
+message RefreshSessionResponse {
+  // The session's new expiry; unset when the domain doesn't end sessions on expiry.
+  google.protobuf.Timestamp expires_at = 1;
+}

@@ -106,6 +106,10 @@ pub struct ConfigV1Profile {
     // Plain, non-secret — stored directly in the config JSON, not the keyring.
     #[serde(default)]
     pub dpop_key_backend: DpopKeyBackend,
+    /// Set up from a sign-in to the OS with authentik (`handoff`), so renewing it also
+    /// extends that OS session in ak-sysd.
+    #[serde(default)]
+    pub os_login: bool,
 
     // Not saved to JSON, loaded from keychain
     #[serde(skip)]
@@ -137,6 +141,7 @@ impl Debug for ConfigV1Profile {
                 &self.fallback_dpop_private_key.len(),
             )
             .field("dpop_key_backend", &self.dpop_key_backend)
+            .field("os_login", &self.os_login)
             .field("access_token", &self.access_token.len())
             .field("refresh_token", &self.refresh_token.len())
             .field("dpop_private_key", &self.dpop_private_key.len())
@@ -166,6 +171,7 @@ impl ConfigV1Profile {
             fallback_refresh_token: String::new(),
             fallback_dpop_private_key: String::new(),
             dpop_key_backend: DpopKeyBackend::None,
+            os_login: false,
             access_token,
             refresh_token,
             dpop_private_key: String::new(),

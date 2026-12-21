@@ -445,6 +445,9 @@ impl Agent {
             }
             drop(w_grpc);
         });
+        // Not awaited: it runs for as long as the agent does, or stops at once where
+        // ak-sysd has no sign-in to hand over.
+        tokio::spawn(crate::handoff::run(Arc::clone(&shared)));
         if ssh_enabled {
             let w_ssh = wg.worker();
             tokio::spawn(async move {

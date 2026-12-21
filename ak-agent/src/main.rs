@@ -8,6 +8,7 @@ pub mod agent;
 pub mod config;
 pub mod dpop;
 pub mod grpc;
+pub mod handoff;
 pub mod ssh;
 pub mod token;
 

@@ -112,6 +112,13 @@ fn build_api_client(
     })
 }
 
+/// An API client for `authentik_url` that authenticates as a user's `access_token`
+/// rather than as this device.
+#[cfg(any(target_os = "linux", windows, test))]
+pub(crate) fn user_api_client(authentik_url: &str, access_token: &str) -> Result<Configuration> {
+    build_api_client(authentik_url, access_token, TokenFormat::Bearer)
+}
+
 /// Rejects domain names that would let a saved/deleted file escape
 /// `domain_dir` (e.g. via `..` or path separators) before it's ever joined
 /// into a path — ported from Go's `ensurePathWithinDir` guard.

@@ -28,6 +28,13 @@ pub(crate) mod wts;
 /// a session (a screen unlock, `sudo`), or a Windows sign-in whose logon never came.
 const UNOPENED_TTL_SECS: i64 = 60 * 60;
 
+/// A sign-in's session record was opened: by `ak-pam` on Linux, or when its Windows
+/// session logged on or unlocked. Unlike [`SessionOpened`], also fires on Windows.
+#[derive(Clone, Debug)]
+pub struct SessionRecordOpened {
+    pub record_id: String,
+}
+
 /// A user session was opened (a login or an SSH session).
 #[derive(Clone, Debug)]
 pub struct SessionOpened {
@@ -49,8 +56,12 @@ impl SessionComponent {
                 async move {
                     let store = ctx.state.sessions();
                     let now = chrono::Utc::now().timestamp();
-                    if let Err(e) = wts::handle_change(&store, ev, &wts::sys::Windows, now).await {
-                        tracing::warn!(?ev, "failed to apply session change: {e:?}");
+                    match wts::handle_change(&store, ev, &wts::sys::Windows, now).await {
+                        Ok(Some(record_id)) => {
+                            ctx.events.dispatch(SessionRecordOpened { record_id });
+                        }
+                        Ok(None) => {}
+                        Err(e) => tracing::warn!(?ev, "failed to apply session change: {e:?}"),
                     }
                 }
             });
@@ -249,6 +260,9 @@ impl SessionManager for SessionComponent {
         self.ctx.events.dispatch(SessionOpened {
             session_id: session.id.clone(),
             pid: req.pid,
+        });
+        self.ctx.events.dispatch(SessionRecordOpened {
+            record_id: session.id.clone(),
         });
 
         Ok(Response::new(CreateSessionResponse {
