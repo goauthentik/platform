@@ -6,7 +6,9 @@ use tokio_stream::StreamExt as _;
 use tokio_util::sync::CancellationToken;
 use zbus::{proxy::CacheProperties, zvariant::ObjectPath};
 
-use self::logind::{LoginManagerProxy, LoginSessionProxy};
+use self::logind::{
+    LoginManagerProxy, LoginManagerProxyBlocking, LoginSessionProxy, LoginSessionProxyBlocking,
+};
 use super::{GuiSessionStarted, command_stdout};
 
 mod logind {
@@ -14,13 +16,17 @@ mod logind {
 
     use zbus::zvariant::OwnedObjectPath;
 
+    /// `(id, uid, user, seat, path)` of a session, as `ListSessions` returns it.
+    pub(super) type SessionListEntry = (String, u32, String, String, OwnedObjectPath);
+
     #[zbus::proxy(
         interface = "org.freedesktop.login1.Manager",
         default_service = "org.freedesktop.login1",
-        default_path = "/org/freedesktop/login1",
-        gen_blocking = false
+        default_path = "/org/freedesktop/login1"
     )]
     pub(super) trait LoginManager {
+        fn list_sessions(&self) -> zbus::Result<Vec<SessionListEntry>>;
+
         #[zbus(signal)]
         fn session_new(&self, session_id: String, object_path: OwnedObjectPath)
         -> zbus::Result<()>;
@@ -28,14 +34,23 @@ mod logind {
 
     #[zbus::proxy(
         interface = "org.freedesktop.login1.Session",
-        default_service = "org.freedesktop.login1",
-        gen_blocking = false
+        default_service = "org.freedesktop.login1"
     )]
     pub(super) trait LoginSession {
+        #[zbus(property)]
+        fn id(&self) -> zbus::Result<String>;
+        #[zbus(property)]
+        fn name(&self) -> zbus::Result<String>;
+        #[zbus(property)]
+        fn user(&self) -> zbus::Result<(u32, OwnedObjectPath)>;
         #[zbus(property, name = "Type")]
         fn kind(&self) -> zbus::Result<String>;
         #[zbus(property)]
         fn class(&self) -> zbus::Result<String>;
+        #[zbus(property)]
+        fn remote(&self) -> zbus::Result<bool>;
+        #[zbus(property)]
+        fn state(&self) -> zbus::Result<String>;
     }
 }
 
@@ -92,70 +107,49 @@ fn is_gui_session(kind: &str, class: &str) -> bool {
     class == "user" && matches!(kind, "x11" | "wayland")
 }
 
-struct User {
-    name: String,
-    uid: u32,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 enum SessionType {
     X11,
     Wayland,
-    Tty,
+}
+
+/// A local graphical logind session of a real user.
+#[derive(Debug, PartialEq, Eq)]
+struct GuiSession {
+    id: String,
+    name: String,
+    uid: u32,
+    kind: SessionType,
+    active: bool,
+    /// Still `opening`: the user's desktop isn't up yet.
+    opening: bool,
 }
 
 pub(super) fn logged_in_via_gui() -> Result<Option<String>> {
-    let user = login_user()?;
-    if user.name == "gdm" || user.name == "root" {
-        return Ok(None);
-    }
-    match gui_session(user.uid).map(|(_, t)| t) {
-        Ok(SessionType::Tty) => {
-            tracing::debug!("user {} is logged in via TTY, not GUI", user.name);
-            Ok(None)
-        }
-        Ok(_) => Ok(Some(user.name)),
-        Err(e) => {
-            tracing::debug!(
-                "failed to get display session type for {}: {e:?}",
-                user.name
-            );
-            Ok(None)
-        }
-    }
+    Ok(gui_user_session()?.map(|s| s.name))
 }
 
-/// Spawns the agent as the login user with their display and session bus
-/// environment, via their systemd user manager if there is one, else `sudo`.
+/// Spawns the agent as the user of the graphical session with their display and session
+/// bus environment, via their systemd user manager if there is one, else `sudo`.
 pub(super) fn run(path: &str, _user: &str, env: &[(&str, &str)]) -> Result<()> {
-    let user = login_user()?;
-    let (session_id, session_type) = match gui_session(user.uid) {
-        Ok((_, SessionType::Tty)) => {
-            bail!(
-                "user {:?} ({}) is not running a GUI session",
-                user.name,
-                user.uid
-            )
-        }
-        Ok(s) => s,
-        Err(e) => {
-            tracing::warn!("assuming wayland session: {e:?}");
-            (None, SessionType::Wayland)
-        }
+    let Some(session) = gui_user_session()? else {
+        bail!("no graphical user session found");
     };
+    // Failing here retries the start; an agent started before the desktop is up can't
+    // connect to the display and exits.
+    if session.opening {
+        bail!("session {} is still opening", session.id);
+    }
 
     let mut vars = Vec::new();
-    if session_type == SessionType::X11 {
-        let display = x11_display(&user.name).unwrap_or_else(|e| {
+    if session.kind == SessionType::X11 {
+        let display = x11_display(&session.name).unwrap_or_else(|e| {
             tracing::warn!("failed to get X11 display, using default :0: {e:?}");
             ":0".to_owned()
         });
         vars.push(format!("DISPLAY={display}"));
     } else {
-        let display = wayland_display(user.uid).unwrap_or_else(|e| {
-            tracing::warn!("failed to get wayland display, using default wayland-0: {e:?}");
-            "wayland-0".to_owned()
-        });
+        let display = wayland_display(session.uid)?;
         // xdg-open on Wayland still needs DISPLAY.
         let x11 = display.strip_prefix("wayland-").unwrap_or(&display);
         vars.push(format!("WAYLAND_DISPLAY={display}"));
@@ -163,7 +157,7 @@ pub(super) fn run(path: &str, _user: &str, env: &[(&str, &str)]) -> Result<()> {
     }
     vars.push(format!(
         "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{}/bus",
-        user.uid
+        session.uid
     ));
     let dir = std::path::Path::new(path)
         .parent()
@@ -173,11 +167,11 @@ pub(super) fn run(path: &str, _user: &str, env: &[(&str, &str)]) -> Result<()> {
     vars.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
 
     if has_systemd() {
-        return run_systemd(path, &user.name, session_id.as_deref(), &vars);
+        return run_systemd(path, &session.name, &session.id, &vars);
     }
 
     let mut cmd = Command::new("sudo");
-    cmd.args(["-n", "-i", "-u", &user.name, "-H", "env"])
+    cmd.args(["-n", "-i", "-u", &session.name, "-H", "env"])
         .args(vars)
         .arg(path);
     tracing::info!(?cmd, "running command");
@@ -193,11 +187,8 @@ fn has_systemd() -> bool {
 
 /// Starts the agent as a transient unit in the user's service manager, one per
 /// logind GUI session.
-fn run_systemd(path: &str, user: &str, session_id: Option<&str>, vars: &[String]) -> Result<()> {
-    let unit = session_id.map_or_else(
-        || "ak-agent-desktop.service".to_owned(),
-        |id| format!("ak-agent-desktop-{id}.service"),
-    );
+fn run_systemd(path: &str, user: &str, session_id: &str, vars: &[String]) -> Result<()> {
+    let unit = format!("ak-agent-desktop-{session_id}.service");
     let machine = format!("--machine={user}@");
     let active = Command::new("systemctl")
         .args(["--user", &machine, "is-active", "--quiet", &unit])
@@ -223,48 +214,81 @@ fn run_systemd(path: &str, user: &str, session_id: Option<&str>, vars: &[String]
     Ok(())
 }
 
-/// First user reported by `users`.
-fn login_user() -> Result<User> {
-    let out = command_stdout(&mut Command::new("users"))?;
-    let name = out.trim().split(' ').next().unwrap_or_default().to_owned();
-    if name.is_empty() {
-        bail!("no user session found");
-    }
-    let uid = command_stdout(Command::new("id").args(["-u", &name]))?
-        .trim()
-        .parse()?;
-    Ok(User { name, uid })
+/// What the starter needs to know of a logind session.
+#[derive(Debug)]
+struct SessionProps {
+    id: String,
+    name: String,
+    uid: u32,
+    kind: String,
+    class: String,
+    remote: bool,
+    state: String,
 }
 
-/// The user's logind `Display` session and its type. A user without one is
-/// treated as Wayland.
-fn gui_session(uid: u32) -> Result<(Option<String>, SessionType)> {
-    let session = command_stdout(Command::new("loginctl").args([
-        "show-user",
-        &uid.to_string(),
-        "-p",
-        "Display",
-        "--value",
-    ]))?;
-    let session = session.trim();
-    if session.is_empty() {
-        return Ok((None, SessionType::Wayland));
+/// The session the agent belongs in: a local x11/wayland session of class `user` that is
+/// active, online or still opening, never a greeter's (`gdm-greeter` and the like log in as
+/// `greeter` sessions while the user's own session starts). The active one wins.
+fn gui_user_session() -> Result<Option<GuiSession>> {
+    let conn = zbus::blocking::Connection::system()?;
+    let mut sessions = Vec::new();
+    for (id, _, _, _, path) in LoginManagerProxyBlocking::new(&conn)?.list_sessions()? {
+        // Sessions can end between listing and reading them.
+        match session_props(&conn, &path) {
+            Ok(props) => sessions.extend(gui_session(props)),
+            Err(e) => tracing::debug!(id, "failed to read logind session, ignoring: {e:?}"),
+        }
     }
-    let kind = command_stdout(Command::new("loginctl").args([
-        "show-session",
-        session,
-        "-p",
-        "Type",
-        "--value",
-    ]))?;
-    let kind = match kind.trim() {
-        "x11" => SessionType::X11,
-        "wayland" => SessionType::Wayland,
-        "tty" => SessionType::Tty,
-        "" => bail!("empty GUI session type"),
-        other => bail!("unknown GUI session type: {other:?}"),
-    };
-    Ok((Some(session.to_owned()), kind))
+    Ok(pick_gui_session(sessions))
+}
+
+fn session_props(conn: &zbus::blocking::Connection, path: &ObjectPath<'_>) -> Result<SessionProps> {
+    let session = LoginSessionProxyBlocking::builder(conn)
+        .path(path.clone())?
+        .cache_properties(CacheProperties::No)
+        .build()?;
+    Ok(SessionProps {
+        id: session.id()?,
+        name: session.name()?,
+        uid: session.user()?.0,
+        kind: session.kind()?,
+        class: session.class()?,
+        remote: session.remote()?,
+        state: session.state()?,
+    })
+}
+
+/// A [`GuiSession`] from a logind session, if it is one.
+fn gui_session(props: SessionProps) -> Option<GuiSession> {
+    if !is_gui_session(&props.kind, &props.class) || props.remote || props.uid == 0 {
+        return None;
+    }
+    // A new session is still `opening` when logind announces it; it is picked so the
+    // start is retried until it is up.
+    if !matches!(props.state.as_str(), "active" | "online" | "opening") {
+        return None;
+    }
+    Some(GuiSession {
+        id: props.id,
+        name: props.name,
+        uid: props.uid,
+        kind: if props.kind == "x11" {
+            SessionType::X11
+        } else {
+            SessionType::Wayland
+        },
+        active: props.state == "active",
+        opening: props.state == "opening",
+    })
+}
+
+fn pick_gui_session(sessions: Vec<GuiSession>) -> Option<GuiSession> {
+    let mut sessions = sessions.into_iter();
+    let first = sessions.next()?;
+    if first.active {
+        return Some(first);
+    }
+    Some(sessions.find(|s| s.active).unwrap_or(first))
 }
 
 fn wayland_display(uid: u32) -> Result<String> {
@@ -307,12 +331,77 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gui_session() {
+    fn gui_session_kinds() {
         assert!(is_gui_session("wayland", "user"));
         assert!(is_gui_session("x11", "user"));
         assert!(!is_gui_session("wayland", "greeter"));
         assert!(!is_gui_session("tty", "user"));
         assert!(!is_gui_session("unspecified", "background"));
+    }
+
+    fn props(name: &str, class: &str, kind: &str, state: &str) -> SessionProps {
+        SessionProps {
+            id: "2".to_owned(),
+            name: name.to_owned(),
+            uid: 1000,
+            kind: kind.to_owned(),
+            class: class.to_owned(),
+            remote: false,
+            state: state.to_owned(),
+        }
+    }
+
+    #[test]
+    fn session_filter() {
+        assert_eq!(
+            gui_session(props("jens", "user", "wayland", "active")),
+            Some(GuiSession {
+                id: "2".to_owned(),
+                name: "jens".to_owned(),
+                uid: 1000,
+                kind: SessionType::Wayland,
+                active: true,
+                opening: false,
+            })
+        );
+        assert!(gui_session(props("gdm-greeter", "greeter", "wayland", "active")).is_none());
+        assert!(gui_session(props("jens", "user", "tty", "active")).is_none());
+        assert!(gui_session(props("jens", "user", "x11", "closing")).is_none());
+        assert!(
+            gui_session(props("jens", "user", "wayland", "opening"))
+                .is_some_and(|s| !s.active && s.opening)
+        );
+        assert!(
+            gui_session(props("jens", "user", "x11", "online"))
+                .is_some_and(|s| !s.active && s.kind == SessionType::X11)
+        );
+        let remote = SessionProps {
+            remote: true,
+            ..props("jens", "user", "x11", "active")
+        };
+        assert!(gui_session(remote).is_none());
+        let root = SessionProps {
+            uid: 0,
+            ..props("root", "user", "x11", "active")
+        };
+        assert!(gui_session(root).is_none());
+    }
+
+    #[test]
+    fn pick_prefers_active() {
+        let session = |name: &str, active| GuiSession {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            uid: 1000,
+            kind: SessionType::Wayland,
+            active,
+            opening: false,
+        };
+        let picked = pick_gui_session(vec![session("a", false), session("b", true)]);
+        assert_eq!(picked.map(|s| s.name).as_deref(), Some("b"));
+        let picked = pick_gui_session(vec![session("a", false), session("b", false)]);
+        assert_eq!(picked.map(|s| s.name).as_deref(), Some("a"));
+        assert!(pick_gui_session(Vec::new()).is_none());
     }
 
     #[test]
