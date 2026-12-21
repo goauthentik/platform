@@ -5,8 +5,8 @@
 //! - Linux: the sign-in's record holds the pid of the PAM process (`ak-pam` opened the session from
 //!   it), which `pam_systemd` put into the logind session. That session must be a local graphical
 //!   one (`Type` x11/wayland, `Remote` no, `Class` user), and the caller must run as its user,
-//!   either inside it, under that user's systemd manager (`agent_starter` and desktop autostart
-//!   run the agent as a `user@<uid>.service` unit), or started by ak-sysd.
+//!   either inside it, under that user's systemd manager (`agent_starter` and desktop autostart run
+//!   the agent as a `user@<uid>.service` unit), or started by ak-sysd.
 //! - Windows: the record holds the Terminal Services session the credential provider signed in
 //!   from, and was opened when that session logged on with the record's user. The caller must run
 //!   in that session, not as SYSTEM, as that same account.
@@ -532,7 +532,8 @@ mod tests {
     fn cgroup_manager_uid() {
         assert_eq!(
             parse_cgroup_manager_uid(
-                "0::/user.slice/user-2028.slice/user@2028.service/app.slice/ak-agent-desktop-32.service\n"
+                "0::/user.slice/user-2028.slice/user@2028.service/app.slice/ak-agent-desktop-32.\
+                 service\n"
             ),
             Some(2028)
         );

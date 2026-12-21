@@ -97,7 +97,10 @@ impl HandoffComponent {
     /// Keeps the token of a sign-in that created session record `record_id`, so the
     /// desktop agent of that session can claim it.
     pub async fn offer(&self, record_id: String, raw_token: String, domain: Arc<LoadedDomain>) {
-        tracing::debug!(session = record_id, "handoff: offering sign-in to the desktop agent");
+        tracing::debug!(
+            session = record_id,
+            "handoff: offering sign-in to the desktop agent"
+        );
         let now = tokio::time::Instant::now();
         {
             let mut store = self.store.lock().await;
