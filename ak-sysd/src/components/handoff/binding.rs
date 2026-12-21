@@ -2,11 +2,11 @@
 //!
 //! It must run as the user of the OS session the sign-in opened, inside that session.
 //!
-//! - Linux: the sign-in's record holds the pid of the PAM process (`ak-pam` opened the session
-//!   from it), which `pam_systemd` put into the logind session. That session must be a local
-//!   graphical one (`Type` x11/wayland, `Remote` no, `Class` user), and the caller must run as its
-//!   user, either inside it or started by ak-sysd (`agent_starter` launches the desktop agent
-//!   outside of it).
+//! - Linux: the sign-in's record holds the pid of the PAM process (`ak-pam` opened the session from
+//!   it), which `pam_systemd` put into the logind session. That session must be a local graphical
+//!   one (`Type` x11/wayland, `Remote` no, `Class` user), and the caller must run as its user,
+//!   either inside it or started by ak-sysd (`agent_starter` launches the desktop agent outside of
+//!   it).
 //! - Windows: the record holds the Terminal Services session the credential provider signed in
 //!   from, and was opened when that session logged on with the record's user. The caller must run
 //!   in that session, not as SYSTEM, as that same account.

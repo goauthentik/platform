@@ -243,6 +243,8 @@ impl Component for HandoffComponent {
 
 #[tonic::async_trait]
 impl LoginHandoff for HandoffComponent {
+    type WatchStream = ReceiverStream<Result<HandoffAvailable, Status>>;
+
     async fn pending(&self, request: Request<()>) -> Result<Response<HandoffAvailable>, Status> {
         let caller = caller(&request)?;
         let (_, domain) = self.candidate(&caller).await.ok_or_else(not_found)?;
@@ -315,8 +317,6 @@ impl LoginHandoff for HandoffComponent {
             scope: tokens.scope.unwrap_or_default(),
         }))
     }
-
-    type WatchStream = ReceiverStream<Result<HandoffAvailable, Status>>;
 
     async fn watch(&self, request: Request<()>) -> Result<Response<Self::WatchStream>, Status> {
         let caller = caller(&request)?;
