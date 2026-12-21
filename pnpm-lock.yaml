@@ -179,8 +179,8 @@ importers:
         specifier: ~11.93.0
         version: 11.93.0
       '@goauthentik/api':
-        specifier: ^2026.11.0
-        version: 2026.11.0
+        specifier: ^2026.11.1
+        version: 2026.11.1
       '@goauthentik/brand-assets':
         specifier: ^2.0.0
         version: 2.0.0
@@ -263,8 +263,8 @@ importers:
   browser-ext:
     devDependencies:
       '@goauthentik/api':
-        specifier: ^2026.11.0
-        version: 2026.11.0
+        specifier: ^2026.11.1
+        version: 2026.11.1
       '@goauthentik/oxfmt-config':
         specifier: ^9.1.0
         version: 9.1.0(oxfmt@0.82.0)(typescript@7.0.2)
@@ -748,8 +748,8 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@goauthentik/api@2026.11.0':
-    resolution: {integrity: sha512-qMPbyilaBFwYcMqxIbH6VbblbngzKh5wh0Hyv+CWqEqIx8hyV30FDiVSC0AfzPgvkXmKcWzwvTG8yuE6S2WrXA==}
+  '@goauthentik/api@2026.11.1':
+    resolution: {integrity: sha512-vIpjMoqTCSO0bE6dc8GL3aFS71ZIqm7eKsu0sh+xfbVXaMc054kaGv2zMgiSpoZnXQzNQ6t2r/lsVHErzX8mmg==}
     engines: {node: ^24.22.1 || >=26.12.1, pnpm: '>=12.4.0'}
 
   '@goauthentik/brand-assets@2.0.0':
@@ -2894,7 +2894,7 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@goauthentik/api@2026.11.0': {}
+  '@goauthentik/api@2026.11.1': {}
 
   '@goauthentik/brand-assets@2.0.0': {}
 
