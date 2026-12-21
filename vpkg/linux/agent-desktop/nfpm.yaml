@@ -18,8 +18,14 @@ contents:
     dst: /usr/share/polkit-1/actions/io.goauthentik.platform.policy
   - src: ./agent-desktop/usr/share/applications/authentik-agent-desktop.desktop
     dst: /usr/share/applications/authentik-agent-desktop.desktop
+  - src: ../../ak-agent-desktop/src-tauri/icons/32x32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/authentik-agent-desktop.png
   - src: ../../ak-agent-desktop/src-tauri/icons/128x128.png
     dst: /usr/share/icons/hicolor/128x128/apps/authentik-agent-desktop.png
+  - src: ../../ak-agent-desktop/src-tauri/icons/128x128@2x.png
+    dst: /usr/share/icons/hicolor/256x256/apps/authentik-agent-desktop.png
+  - src: ../../ak-agent-desktop/src-tauri/icons/icon.png
+    dst: /usr/share/icons/hicolor/512x512/apps/authentik-agent-desktop.png
   - src: ../../bin/selinux/authentik_agent.pp
     dst: /usr/share/selinux/packages/targeted/authentik_agent.pp
     file_info:

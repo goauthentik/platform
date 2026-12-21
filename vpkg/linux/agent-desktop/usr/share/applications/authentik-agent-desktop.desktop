@@ -8,4 +8,5 @@ Icon=authentik-agent-desktop
 Terminal=false
 Categories=Network;Security;
 StartupNotify=true
+StartupWMClass=ak-agent-desktop
 MimeType=x-scheme-handler/io.goauthentik.platform;
