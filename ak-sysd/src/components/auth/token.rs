@@ -228,7 +228,25 @@ impl SystemAuthToken for AuthComponent {
                     )
                     .await
                 {
-                    Ok(rec) => session_id = rec.id,
+                    Ok(rec) => {
+                        // Only interactive-auth tokens carry a jti (the server's record of the
+                        // sign-in), and only those can be handed over to the desktop agent.
+                        if token.claims.jti.as_deref().is_some_and(|j| !j.is_empty())
+                            && let Some(handoff) =
+                                self.ctx
+                                    .registry
+                                    .get::<crate::components::handoff::HandoffComponent>("handoff")
+                        {
+                            handoff
+                                .offer(
+                                    rec.id.clone(),
+                                    req.token.clone(),
+                                    std::sync::Arc::clone(&active),
+                                )
+                                .await;
+                        }
+                        session_id = rec.id;
+                    }
                     Err(e) => {
                         tracing::warn!("failed to create session: {e:?}");
                         return Err(Status::not_found("unable to create session"));

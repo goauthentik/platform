@@ -11,6 +11,8 @@ pub mod auth;
 pub mod ctrl;
 pub mod device;
 pub mod directory;
+#[cfg(any(target_os = "linux", windows, test))]
+pub mod handoff;
 pub mod ping;
 pub mod session;
 

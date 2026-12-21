@@ -43,7 +43,7 @@ pub(crate) enum WtsChange {
 
 /// Who Windows says is logged on to a session.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct WtsUser {
+pub(crate) struct WtsUser {
     pub name: String,
     pub domain: String,
 }
@@ -80,7 +80,7 @@ pub(crate) fn bindable_session(caller_is_system: bool, session_id: Option<u32>) 
 /// Whether `user` is the account `record_username` names. The credential provider
 /// logs on to the local account named like the authentik user, compared without case
 /// (`usernames_match` in `credprovider`); a qualified `DOMAIN\user` must match both.
-pub(super) fn user_matches(record_username: &str, user: &WtsUser) -> bool {
+pub(crate) fn user_matches(record_username: &str, user: &WtsUser) -> bool {
     if user.name.is_empty() {
         return false;
     }
@@ -135,16 +135,17 @@ pub(super) fn may_log_off(
             })
 }
 
-/// Applies a session change to the stored records.
+/// Applies a session change to the stored records. Returns the record a logon or unlock
+/// opened, if any.
 pub(super) async fn handle_change(
     store: &SessionStore,
     event: WtsSessionChanged,
     query: &(impl WtsQuery + Sync),
     now: i64,
-) -> Result<()> {
+) -> Result<Option<String>> {
     let WtsSessionChanged { session_id, change } = event;
     if session_id == 0 {
-        return Ok(());
+        return Ok(None);
     }
     let records = store.all().await?;
     let in_session = records
@@ -159,12 +160,12 @@ pub(super) async fn handle_change(
         WtsChange::Logon | WtsChange::Unlock => {
             let Some(user) = query.session_user(session_id) else {
                 tracing::debug!(session_id, "no user in session, nothing to open");
-                return Ok(());
+                return Ok(None);
             };
             let Some(record) = pick_for_logon(&records, session_id, &user, now) else {
                 // A password logon, or a sign-in for another user or session.
                 tracing::debug!(session_id, ?change, "no authentik sign-in for session");
-                return Ok(());
+                return Ok(None);
             };
             let mut opened = record.clone();
             opened.opened = true;
@@ -184,9 +185,10 @@ pub(super) async fn handle_change(
             for older in in_session.filter(|r| r.id != opened.id) {
                 store.delete(&older.id).await?;
             }
+            return Ok(Some(opened.id));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -351,7 +353,8 @@ mod tests {
             change: WtsChange::Unlock,
         };
         let query = fake(Some("jens"), Some(stamp(500, 2, STARTED)));
-        handle_change(&store, ev, &query, NOW).await?;
+        let opened_id = handle_change(&store, ev, &query, NOW).await?;
+        assert_eq!(opened_id.as_deref(), Some("unlock"));
 
         let unlock = store.get("unlock").await?.expect("unlock kept");
         assert!(unlock.opened);

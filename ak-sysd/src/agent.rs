@@ -18,7 +18,7 @@ use tonic::{service::RoutesBuilder, transport::Server};
 #[cfg(target_os = "linux")]
 use crate::components::directory::DirectoryComponent;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use crate::components::session::SessionComponent;
+use crate::components::{handoff::HandoffComponent, session::SessionComponent};
 use crate::{
     cfg::domain::DomainManager,
     components::{
@@ -108,6 +108,8 @@ impl Agent {
         register!(DirectoryComponent);
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         register!(SessionComponent);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        register!(HandoffComponent);
         register!(CtrlComponent);
 
         components

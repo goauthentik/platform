@@ -59,6 +59,11 @@ pub mod sys_directory {
     include!("sys_directory/sys_directory.rs");
     // @@protoc_insertion_point(sys_directory)
 }
+// @@protoc_insertion_point(attribute:sys_handoff)
+pub mod sys_handoff {
+    include!("sys_handoff/sys_handoff.rs");
+    // @@protoc_insertion_point(sys_handoff)
+}
 // @@protoc_insertion_point(attribute:sys_platform)
 pub mod sys_platform {
     include!("sys_platform/sys_platform.rs");

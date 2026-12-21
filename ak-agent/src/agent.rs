@@ -304,7 +304,8 @@ impl Agent {
             rules.check_url(&profile.authentik_url)?;
             rules.check_dpop(profile.dpop_enabled())?;
             cfg.profiles.insert(name.to_owned(), profile);
-            if cfg.active_profile.is_empty() {
+            // A fresh config names a `default` profile that doesn't exist yet.
+            if !cfg.profiles.contains_key(&cfg.active_profile) {
                 name.clone_into(&mut cfg.active_profile);
             }
         }
@@ -445,6 +446,9 @@ impl Agent {
             }
             drop(w_grpc);
         });
+        // Not awaited: it runs for as long as the agent does, or stops at once where
+        // ak-sysd has no sign-in to hand over.
+        tokio::spawn(crate::handoff::run(Arc::clone(&shared)));
         if ssh_enabled {
             let w_ssh = wg.worker();
             tokio::spawn(async move {

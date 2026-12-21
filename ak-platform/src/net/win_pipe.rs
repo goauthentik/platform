@@ -15,9 +15,9 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_PIPE_BUSY, GENERIC_READ, GENERIC_WRITE, HANDLE},
         Security::{
-            CheckTokenMembership, CreateWellKnownSid, GetTokenInformation, IsWellKnownSid, PSID,
-            RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenSessionId, TokenUser,
-            WinBuiltinAdministratorsSid, WinLocalSystemSid,
+            CheckTokenMembership, CreateWellKnownSid, GetTokenInformation, IsWellKnownSid,
+            LookupAccountSidW, PSID, RevertToSelf, SID_NAME_USE, TOKEN_QUERY, TOKEN_USER,
+            TokenSessionId, TokenUser, WinBuiltinAdministratorsSid, WinLocalSystemSid,
         },
         Storage::FileSystem::{
             CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -28,7 +28,7 @@ use windows::{
             Threading::{GetCurrentThread, OpenThreadToken},
         },
     },
-    core::HSTRING,
+    core::{HSTRING, PCWSTR, PWSTR},
 };
 
 /// Connects at identification level, so the server can tell who we are but can't act
@@ -72,7 +72,7 @@ fn open(path: &HSTRING) -> io::Result<Option<OwnedHandle>> {
 }
 
 /// Who the client of a server pipe is, from its token.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct PeerToken {
     /// Runs as SYSTEM.
     pub(crate) system: bool,
@@ -81,6 +81,9 @@ pub(crate) struct PeerToken {
     /// The Terminal Services session the client runs in, from its token. `None` if it
     /// couldn't be read.
     pub(crate) session_id: Option<u32>,
+    /// The account the client runs as, as `(domain, name)`. `None` if it couldn't be
+    /// resolved.
+    pub(crate) account: Option<(String, String)>,
 }
 
 /// Who the client of a server pipe is. Windows only lets a server look at its client
@@ -127,13 +130,56 @@ pub(super) fn peer_token(pipe: BorrowedHandle<'_>) -> PeerToken {
             .as_bool();
         let admin = token_is_admin(token);
         let session_id = token_session_id(token);
+        let account = if info.is_ok() {
+            sid_account((*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid)
+        } else {
+            None
+        };
         let _ = CloseHandle(token);
         PeerToken {
             system,
             admin,
             session_id,
+            account,
         }
     }
+}
+
+/// The `(domain, name)` of the account `sid` names, resolved on this machine.
+///
+/// # Safety
+/// `sid` must point to a valid SID that outlives the call.
+unsafe fn sid_account(sid: PSID) -> Option<(String, String)> {
+    let mut name = [0_u16; 256];
+    let mut domain = [0_u16; 256];
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "256-element buffers always fit u32"
+    )]
+    let (mut name_len, mut domain_len) = (name.len() as u32, domain.len() as u32);
+    let mut kind = SID_NAME_USE::default();
+    // SAFETY: both buffers are live and sized as passed, the lengths and `kind` are live
+    // out-params, and `sid` is valid per the function's contract.
+    unsafe {
+        LookupAccountSidW(
+            PCWSTR::null(),
+            sid,
+            Some(PWSTR(name.as_mut_ptr())),
+            &raw mut name_len,
+            Some(PWSTR(domain.as_mut_ptr())),
+            &raw mut domain_len,
+            &raw mut kind,
+        )
+    }
+    .ok()?;
+    let read = |buf: &[u16], len: u32| {
+        usize::try_from(len)
+            .ok()
+            .and_then(|l| buf.get(..l))
+            .map(String::from_utf16_lossy)
+    };
+    Some((read(&domain, domain_len)?, read(&name, name_len)?))
 }
 
 /// The Terminal Services session `token` belongs to.

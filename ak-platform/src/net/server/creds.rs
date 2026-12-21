@@ -246,6 +246,15 @@ impl ProcCredentials {
         return None;
     }
 
+    /// The Windows account the peer runs as, as `(domain, name)`, from its token. `None`
+    /// elsewhere, before the connection was read from, or if it couldn't be resolved.
+    pub fn windows_account(&self) -> Option<(String, String)> {
+        #[cfg(windows)]
+        return self.token.get()?.account.clone();
+        #[cfg(not(windows))]
+        return None;
+    }
+
     /// Whether the peer may administer the machine: root, SYSTEM, or an elevated
     /// administrator on Windows.
     pub fn is_admin(&self) -> bool {

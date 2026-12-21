@@ -41,6 +41,7 @@ signature = "2"
 ssh-agent-lib = { workspace = true }
 ssh-key = { workspace = true, features = ["ed25519", "getrandom", "std"] }
 tokio = { workspace = true, features = ["process"] }
+tokio-stream = { workspace = true }
 tonic = { workspace = true }
 tonic-prost = { workspace = true }
 tracing = { workspace = true }
