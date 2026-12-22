@@ -138,6 +138,30 @@ pub mod system_auth_token_client {
                 .insert(GrpcMethod::new("sys_auth.SystemAuthToken", "SSHCertAuth"));
             self.inner.unary(req, path, codec).await
         }
+        pub async fn new_account(
+            &mut self,
+            request: impl tonic::IntoRequest<super::NewAccountRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::NewAccountResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/sys_auth.SystemAuthToken/NewAccount",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("sys_auth.SystemAuthToken", "NewAccount"));
+            self.inner.unary(req, path, codec).await
+        }
     }
 }
 /// Generated server implementations.
@@ -165,6 +189,13 @@ pub mod system_auth_token_server {
             request: tonic::Request<super::SshCertAuthRequest>,
         ) -> std::result::Result<
             tonic::Response<super::SshCertAuthResponse>,
+            tonic::Status,
+        >;
+        async fn new_account(
+            &self,
+            request: tonic::Request<super::NewAccountRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::NewAccountResponse>,
             tonic::Status,
         >;
     }
@@ -319,6 +350,51 @@ pub mod system_auth_token_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = SSHCertAuthSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/sys_auth.SystemAuthToken/NewAccount" => {
+                    #[allow(non_camel_case_types)]
+                    struct NewAccountSvc<T: SystemAuthToken>(pub Arc<T>);
+                    impl<
+                        T: SystemAuthToken,
+                    > tonic::server::UnaryService<super::NewAccountRequest>
+                    for NewAccountSvc<T> {
+                        type Response = super::NewAccountResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::NewAccountRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as SystemAuthToken>::new_account(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = NewAccountSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

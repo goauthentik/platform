@@ -23,6 +23,8 @@ pub mod capabilities_response {
         AuthInteractive = 1,
         AuthAuthz = 2,
         Debug = 3,
+        /// Offer a sign-in that isn't tied to a local account (Windows)
+        AuthOtherUserTile = 4,
     }
     impl Capability {
         /// String value of the enum field names used in the ProtoBuf definition.
@@ -35,6 +37,7 @@ pub mod capabilities_response {
                 Self::AuthInteractive => "AUTH_INTERACTIVE",
                 Self::AuthAuthz => "AUTH_AUTHZ",
                 Self::Debug => "DEBUG",
+                Self::AuthOtherUserTile => "AUTH_OTHER_USER_TILE",
             }
         }
         /// Creates an enum from field names used in the ProtoBuf definition.
@@ -44,6 +47,7 @@ pub mod capabilities_response {
                 "AUTH_INTERACTIVE" => Some(Self::AuthInteractive),
                 "AUTH_AUTHZ" => Some(Self::AuthAuthz),
                 "DEBUG" => Some(Self::Debug),
+                "AUTH_OTHER_USER_TILE" => Some(Self::AuthOtherUserTile),
                 _ => None,
             }
         }

@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import empty_pb2 as google_dot_protobuf_dot_empty__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\nping.proto\x12\x04ping\x1a\x1bgoogle/protobuf/empty.proto\"J\n\x0cPingResponse\x12\x11\n\tcomponent\x18\x01 \x01(\t\x12\x0f\n\x07version\x18\x02 \x01(\t\x12\x16\n\x0eserver_version\x18\x03 \x01(\t\"\xa3\x01\n\x14\x43\x61pabilitiesResponse\x12;\n\x0c\x63\x61pabilities\x18\x01 \x03(\x0e\x32%.ping.CapabilitiesResponse.Capability\"N\n\nCapability\x12\x0f\n\x0bUNSPECIFIED\x10\x00\x12\x14\n\x10\x41UTH_INTERACTIVE\x10\x01\x12\x0e\n\nAUTH_AUTHZ\x10\x02\x12\t\n\x05\x44\x45\x42UG\x10\x03\x32~\n\x04Ping\x12\x32\n\x04Ping\x12\x16.google.protobuf.Empty\x1a\x12.ping.PingResponse\x12\x42\n\x0c\x43\x61pabilities\x12\x16.google.protobuf.Empty\x1a\x1a.ping.CapabilitiesResponseB\x03\xba\x02\x00\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\nping.proto\x12\x04ping\x1a\x1bgoogle/protobuf/empty.proto\"J\n\x0cPingResponse\x12\x11\n\tcomponent\x18\x01 \x01(\t\x12\x0f\n\x07version\x18\x02 \x01(\t\x12\x16\n\x0eserver_version\x18\x03 \x01(\t\"\xbd\x01\n\x14\x43\x61pabilitiesResponse\x12;\n\x0c\x63\x61pabilities\x18\x01 \x03(\x0e\x32%.ping.CapabilitiesResponse.Capability\"h\n\nCapability\x12\x0f\n\x0bUNSPECIFIED\x10\x00\x12\x14\n\x10\x41UTH_INTERACTIVE\x10\x01\x12\x0e\n\nAUTH_AUTHZ\x10\x02\x12\t\n\x05\x44\x45\x42UG\x10\x03\x12\x18\n\x14\x41UTH_OTHER_USER_TILE\x10\x04\x32~\n\x04Ping\x12\x32\n\x04Ping\x12\x16.google.protobuf.Empty\x1a\x12.ping.PingResponse\x12\x42\n\x0c\x43\x61pabilities\x12\x16.google.protobuf.Empty\x1a\x1a.ping.CapabilitiesResponseB\x03\xba\x02\x00\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -36,9 +36,9 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_PINGRESPONSE']._serialized_start=49
   _globals['_PINGRESPONSE']._serialized_end=123
   _globals['_CAPABILITIESRESPONSE']._serialized_start=126
-  _globals['_CAPABILITIESRESPONSE']._serialized_end=289
+  _globals['_CAPABILITIESRESPONSE']._serialized_end=315
   _globals['_CAPABILITIESRESPONSE_CAPABILITY']._serialized_start=211
-  _globals['_CAPABILITIESRESPONSE_CAPABILITY']._serialized_end=289
-  _globals['_PING']._serialized_start=291
-  _globals['_PING']._serialized_end=417
+  _globals['_CAPABILITIESRESPONSE_CAPABILITY']._serialized_end=315
+  _globals['_PING']._serialized_start=317
+  _globals['_PING']._serialized_end=443
 # @@protoc_insertion_point(module_scope)

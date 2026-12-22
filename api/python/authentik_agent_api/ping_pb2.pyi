@@ -26,10 +26,12 @@ class CapabilitiesResponse(_message.Message):
         AUTH_INTERACTIVE: _ClassVar[CapabilitiesResponse.Capability]
         AUTH_AUTHZ: _ClassVar[CapabilitiesResponse.Capability]
         DEBUG: _ClassVar[CapabilitiesResponse.Capability]
+        AUTH_OTHER_USER_TILE: _ClassVar[CapabilitiesResponse.Capability]
     UNSPECIFIED: CapabilitiesResponse.Capability
     AUTH_INTERACTIVE: CapabilitiesResponse.Capability
     AUTH_AUTHZ: CapabilitiesResponse.Capability
     DEBUG: CapabilitiesResponse.Capability
+    AUTH_OTHER_USER_TILE: CapabilitiesResponse.Capability
     CAPABILITIES_FIELD_NUMBER: _ClassVar[int]
     capabilities: _containers.RepeatedScalarFieldContainer[CapabilitiesResponse.Capability]
     def __init__(self, capabilities: _Optional[_Iterable[_Union[CapabilitiesResponse.Capability, str]]] = ...) -> None: ...

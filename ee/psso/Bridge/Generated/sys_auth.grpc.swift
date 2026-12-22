@@ -46,10 +46,24 @@ internal enum SystemAuthToken: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "NewAccount" metadata.
+        internal enum NewAccount: Sendable {
+            /// Request type for "NewAccount".
+            internal typealias Input = NewAccountRequest
+            /// Response type for "NewAccount".
+            internal typealias Output = NewAccountResponse
+            /// Descriptor for "NewAccount".
+            internal static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "sys_auth.SystemAuthToken"),
+                method: "NewAccount",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "sys_auth.SystemAuthToken" service.
         internal static let descriptors: [GRPCCore.MethodDescriptor] = [
             TokenAuth.descriptor,
-            SSHCertAuth.descriptor
+            SSHCertAuth.descriptor,
+            NewAccount.descriptor
         ]
     }
 }
@@ -113,6 +127,30 @@ extension SystemAuthToken {
             deserializer: some GRPCCore.MessageDeserializer<SSHCertAuthResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<SSHCertAuthResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "NewAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Details to create a local account for a user who just authenticated. Only for
+        /// > root/SYSTEM, and only if the config allows creating accounts
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `NewAccountRequest` message.
+        ///   - serializer: A serializer for `NewAccountRequest` messages.
+        ///   - deserializer: A deserializer for `NewAccountResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func newAccount<Result>(
+            request: GRPCCore.ClientRequest<NewAccountRequest>,
+            serializer: some GRPCCore.MessageSerializer<NewAccountRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<NewAccountResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<NewAccountResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -199,6 +237,41 @@ extension SystemAuthToken {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "NewAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Details to create a local account for a user who just authenticated. Only for
+        /// > root/SYSTEM, and only if the config allows creating accounts
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `NewAccountRequest` message.
+        ///   - serializer: A serializer for `NewAccountRequest` messages.
+        ///   - deserializer: A deserializer for `NewAccountResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        internal func newAccount<Result>(
+            request: GRPCCore.ClientRequest<NewAccountRequest>,
+            serializer: some GRPCCore.MessageSerializer<NewAccountRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<NewAccountResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<NewAccountResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: SystemAuthToken.Method.NewAccount.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -258,6 +331,36 @@ extension SystemAuthToken.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<SSHCertAuthRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<SSHCertAuthResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "NewAccount" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Details to create a local account for a user who just authenticated. Only for
+    /// > root/SYSTEM, and only if the config allows creating accounts
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `NewAccountRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    internal func newAccount<Result>(
+        request: GRPCCore.ClientRequest<NewAccountRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<NewAccountResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.newAccount(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<NewAccountRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<NewAccountResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -327,6 +430,40 @@ extension SystemAuthToken.ClientProtocol {
             metadata: metadata
         )
         return try await self.sshCertAuth(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "NewAccount" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Details to create a local account for a user who just authenticated. Only for
+    /// > root/SYSTEM, and only if the config allows creating accounts
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    internal func newAccount<Result>(
+        _ message: NewAccountRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<NewAccountResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<NewAccountRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.newAccount(
             request: request,
             options: options,
             onResponse: handleResponse

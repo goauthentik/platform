@@ -57,6 +57,9 @@ impl Ping for PingComponent {
         if self.ctx.cfg.read().await.debug {
             capabilities.push(i32::from(Capability::Debug));
         }
+        if cfg!(windows) && self.ctx.cfg.read().await.accounts.shows_other_user_tile() {
+            capabilities.push(i32::from(Capability::AuthOtherUserTile));
+        }
 
         if let Ok(active) = self.ctx.domains.active().await
             && let Some(remote) = active.remote.read().await.as_ref()

@@ -29,6 +29,8 @@ const (
 	CapabilitiesResponse_AUTH_INTERACTIVE CapabilitiesResponse_Capability = 1
 	CapabilitiesResponse_AUTH_AUTHZ       CapabilitiesResponse_Capability = 2
 	CapabilitiesResponse_DEBUG            CapabilitiesResponse_Capability = 3
+	// Offer a sign-in that isn't tied to a local account (Windows)
+	CapabilitiesResponse_AUTH_OTHER_USER_TILE CapabilitiesResponse_Capability = 4
 )
 
 // Enum value maps for CapabilitiesResponse_Capability.
@@ -38,12 +40,14 @@ var (
 		1: "AUTH_INTERACTIVE",
 		2: "AUTH_AUTHZ",
 		3: "DEBUG",
+		4: "AUTH_OTHER_USER_TILE",
 	}
 	CapabilitiesResponse_Capability_value = map[string]int32{
-		"UNSPECIFIED":      0,
-		"AUTH_INTERACTIVE": 1,
-		"AUTH_AUTHZ":       2,
-		"DEBUG":            3,
+		"UNSPECIFIED":          0,
+		"AUTH_INTERACTIVE":     1,
+		"AUTH_AUTHZ":           2,
+		"DEBUG":                3,
+		"AUTH_OTHER_USER_TILE": 4,
 	}
 )
 
@@ -187,16 +191,17 @@ const file_ping_proto_rawDesc = "" +
 	"\fPingResponse\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12%\n" +
-	"\x0eserver_version\x18\x03 \x01(\tR\rserverVersion\"\xb1\x01\n" +
+	"\x0eserver_version\x18\x03 \x01(\tR\rserverVersion\"\xcb\x01\n" +
 	"\x14CapabilitiesResponse\x12I\n" +
-	"\fcapabilities\x18\x01 \x03(\x0e2%.ping.CapabilitiesResponse.CapabilityR\fcapabilities\"N\n" +
+	"\fcapabilities\x18\x01 \x03(\x0e2%.ping.CapabilitiesResponse.CapabilityR\fcapabilities\"h\n" +
 	"\n" +
 	"Capability\x12\x0f\n" +
 	"\vUNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10AUTH_INTERACTIVE\x10\x01\x12\x0e\n" +
 	"\n" +
 	"AUTH_AUTHZ\x10\x02\x12\t\n" +
-	"\x05DEBUG\x10\x032~\n" +
+	"\x05DEBUG\x10\x03\x12\x18\n" +
+	"\x14AUTH_OTHER_USER_TILE\x10\x042~\n" +
 	"\x04Ping\x122\n" +
 	"\x04Ping\x12\x16.google.protobuf.Empty\x1a\x12.ping.PingResponse\x12B\n" +
 	"\fCapabilities\x12\x16.google.protobuf.Empty\x1a\x1a.ping.CapabilitiesResponseB\x03\xba\x02\x00b\x06proto3"

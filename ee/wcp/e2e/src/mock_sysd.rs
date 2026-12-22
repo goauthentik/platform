@@ -17,8 +17,8 @@ use ak_platform::{
         },
         sys_auth::{
             InteractiveAuthAsyncRequest, InteractiveAuthAsyncResponse, InteractiveAuthRequest,
-            InteractiveChallenge, SshCertAuthRequest, SshCertAuthResponse, TokenAuthRequest,
-            TokenAuthResponse,
+            InteractiveChallenge, NewAccountRequest, NewAccountResponse, SshCertAuthRequest,
+            SshCertAuthResponse, TokenAuthRequest, TokenAuthResponse,
             system_auth_interactive_server::{SystemAuthInteractive, SystemAuthInteractiveServer},
             system_auth_token_server::{SystemAuthToken, SystemAuthTokenServer},
         },
@@ -118,6 +118,13 @@ impl SystemAuthToken for MockSystemAuthToken {
             }),
             session_id: "mock-session".to_owned(),
         }))
+    }
+
+    async fn new_account(
+        &self,
+        _request: Request<NewAccountRequest>,
+    ) -> Result<Response<NewAccountResponse>, Status> {
+        Err(Status::failed_precondition("creating accounts is off"))
     }
 
     async fn ssh_cert_auth(
