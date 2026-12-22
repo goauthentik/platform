@@ -3,6 +3,7 @@
   "domains": "/etc/authentik/domains",
   "runtime": "/var/run/authentik",
   "accounts": {
-    "create_home": true
+    "create_home": true,
+    "profile_picture": "off"
   }
 }

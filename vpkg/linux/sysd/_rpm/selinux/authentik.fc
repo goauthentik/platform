@@ -3,3 +3,5 @@
 # Older policies (EL9) treat /var/run as canonical, newer ones /run.
 /run/authentik(/.*)?		gen_context(system_u:object_r:authentik_runtime_t,s0)
 /var/run/authentik(/.*)?	gen_context(system_u:object_r:authentik_runtime_t,s0)
+
+/var/lib/authentik/account-pictures(/.*)?	gen_context(system_u:object_r:authentik_picture_t,s0)

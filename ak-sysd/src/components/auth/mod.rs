@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
 
 use ak_platform::{
     generated::{
@@ -24,7 +27,7 @@ use tonic::{Request, Response, Status};
 
 use crate::components::{Component, SysdContext};
 
-mod accounts;
+pub(crate) mod accounts;
 mod apple;
 mod authz;
 mod interactive;
@@ -33,6 +36,8 @@ mod token;
 pub struct AuthComponent {
     ctx: SysdContext,
     txns: interactive::Txns,
+    /// Usernames the credential provider asked to create an account for.
+    new_accounts: Mutex<HashSet<String>>,
 }
 
 impl AuthComponent {
@@ -40,6 +45,7 @@ impl AuthComponent {
         Self {
             ctx,
             txns: interactive::new_txns(),
+            new_accounts: Mutex::default(),
         }
     }
 }

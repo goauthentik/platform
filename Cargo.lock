@@ -720,6 +720,7 @@ dependencies = [
  "windows 0.62.2",
  "windows-service",
  "windows_exe_info",
+ "winreg",
  "zbus 5.19.0",
 ]
 

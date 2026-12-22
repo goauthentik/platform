@@ -4,7 +4,7 @@ use ak_platform::{
 };
 use ak_platform_facts::GatherOptions;
 use eyre::Result;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub mod domain;
 pub mod managed;
@@ -40,6 +40,40 @@ pub struct AccountOptions {
     /// unset. Accounts are only ever created from this tile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_user_tile: Option<bool>,
+    /// Whose authentik avatar becomes the picture of their local account. Never replaces a
+    /// picture they picked themselves.
+    #[serde(deserialize_with = "profile_picture_or_off")]
+    pub profile_picture: ProfilePicture,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfilePicture {
+    #[default]
+    Off,
+    /// Only when a sign-in creates the account (Windows) or its home directory (Linux).
+    New,
+    /// On every sign-in, so changed avatars are picked up.
+    All,
+}
+
+impl ProfilePicture {
+    pub fn applies_to(self, new_account: bool) -> bool {
+        match self {
+            Self::Off => false,
+            Self::New => new_account,
+            Self::All => true,
+        }
+    }
+}
+
+/// A value this version doesn't know isn't worth rejecting the whole config for.
+fn profile_picture_or_off<'de, D: Deserializer<'de>>(d: D) -> Result<ProfilePicture, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_else(|e| {
+        tracing::warn!("ignoring accounts.profile_picture: {e}");
+        ProfilePicture::Off
+    }))
 }
 
 impl AccountOptions {
@@ -54,6 +88,7 @@ impl Default for AccountOptions {
             create_home: true,
             create_account: false,
             other_user_tile: None,
+            profile_picture: ProfilePicture::Off,
         }
     }
 }
@@ -74,7 +109,7 @@ impl ConfigSchema for Config {
 mod tests {
     use ak_platform_facts::ProcessCollection;
 
-    use super::Config;
+    use super::{Config, ProfilePicture};
 
     #[test]
     fn facts_default_when_unset() {
@@ -118,6 +153,39 @@ mod tests {
                 cfg.is_ok_and(|c| c.accounts.shows_other_user_tile() == expected),
                 "{accounts}"
             );
+        }
+    }
+
+    #[test]
+    fn profile_picture() {
+        for (accounts, expected) in [
+            ("{}", ProfilePicture::Off),
+            (r#"{"profile_picture":"off"}"#, ProfilePicture::Off),
+            (r#"{"profile_picture":"new"}"#, ProfilePicture::New),
+            (r#"{"profile_picture":"all"}"#, ProfilePicture::All),
+            (r#"{"profile_picture":"some"}"#, ProfilePicture::Off),
+            (r#"{"profile_picture":true}"#, ProfilePicture::Off),
+            (r#"{"profile_picture":null}"#, ProfilePicture::Off),
+        ] {
+            let cfg = serde_json::from_str::<Config>(&format!(
+                r#"{{"debug":false,"domains":"","runtime":"","accounts":{accounts}}}"#
+            ));
+            assert!(
+                cfg.is_ok_and(|c| c.accounts.profile_picture == expected),
+                "{accounts}"
+            );
+        }
+    }
+
+    #[test]
+    fn profile_picture_applies() {
+        for (setting, new, existing) in [
+            (ProfilePicture::Off, false, false),
+            (ProfilePicture::New, true, false),
+            (ProfilePicture::All, true, true),
+        ] {
+            assert_eq!(setting.applies_to(true), new);
+            assert_eq!(setting.applies_to(false), existing);
         }
     }
 
