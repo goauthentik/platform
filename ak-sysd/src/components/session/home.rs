@@ -16,16 +16,17 @@ const HELPER: &str = "/usr/sbin/mkhomedir_helper";
 /// Only the user can read their home directory.
 const UMASK: &str = "0077";
 
-/// Best effort: without a home directory the login still works, just from `/`.
-pub(super) async fn ensure(ctx: &SysdContext, username: &str) {
+/// Returns whether it was missing and is there now. Best effort: without a home directory
+/// the login still works, just from `/`.
+pub(super) async fn ensure(ctx: &SysdContext, username: &str) -> bool {
     if !ctx.cfg.read().await.accounts.create_home {
-        return;
+        return false;
     }
     let Some(directory) = ctx
         .registry
         .get::<DirectoryComponent>(DirectoryComponent::id())
     else {
-        return;
+        return false;
     };
     let request = Request::new(GetRequest {
         id: None,
@@ -34,18 +35,22 @@ pub(super) async fn ensure(ctx: &SysdContext, username: &str) {
     // Only authentik's own users: a local user's home is the admin's business.
     let Ok(user) = directory.get_user(request).await else {
         tracing::debug!(username, "not a directory user, not creating a home");
-        return;
+        return false;
     };
     let user = user.into_inner();
     let name = user.name.clone();
     // The helper resolves the user through NSS, which asks this process: it must not
     // block the runtime.
     match tokio::task::spawn_blocking(move || create(HELPER, &user)).await {
-        Ok(Ok(true)) => tracing::info!(user = name, "created home directory"),
+        Ok(Ok(true)) => {
+            tracing::info!(user = name, "created home directory");
+            return true;
+        }
         Ok(Ok(false)) => {}
         Ok(Err(e)) => tracing::warn!(user = name, "failed to create home directory: {e:?}"),
         Err(e) => tracing::warn!(user = name, "home directory task failed: {e:?}"),
     }
+    false
 }
 
 /// Returns whether the home directory had to be created.

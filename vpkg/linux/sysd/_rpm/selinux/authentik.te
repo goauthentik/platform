@@ -27,6 +27,17 @@ optional_policy(`
 type authentik_runtime_t;
 files_pid_file(authentik_runtime_t)
 
+# Profile pictures, which AccountsService copies from here as itself.
+type authentik_picture_t;
+files_type(authentik_picture_t)
+files_var_lib_filetrans(authentik_sysd_t, authentik_picture_t, dir, "account-pictures")
+optional_policy(`
+	gen_require(`
+		type accountsd_t;
+	')
+	read_files_pattern(accountsd_t, authentik_picture_t, authentik_picture_t)
+')
+
 ########################################
 #
 # Clients

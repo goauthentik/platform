@@ -22,6 +22,8 @@ use crate::{
 
 #[cfg(target_os = "linux")]
 mod home;
+#[cfg(any(target_os = "linux", windows, test))]
+mod picture;
 mod terminate;
 #[cfg(any(windows, test))]
 pub(crate) mod wts;
@@ -60,6 +62,7 @@ impl SessionComponent {
                     let now = chrono::Utc::now().timestamp();
                     match wts::handle_change(&store, ev, &wts::sys::Windows, now).await {
                         Ok(Some(record_id)) => {
+                            picture::signed_in(&ctx, &record_id, ev.session_id).await;
                             ctx.events.dispatch(SessionRecordOpened { record_id });
                         }
                         Ok(None) => {}
@@ -260,7 +263,10 @@ impl SessionManager for SessionComponent {
             .map_err(crate::util::to_status)?;
 
         #[cfg(target_os = "linux")]
-        home::ensure(&self.ctx, &session.username).await;
+        {
+            let created = home::ensure(&self.ctx, &session.username).await;
+            picture::signed_in(&self.ctx, &session.username, created).await;
+        }
 
         self.ctx.events.dispatch(SessionOpened {
             session_id: session.id.clone(),
@@ -337,7 +343,10 @@ impl SessionManager for SessionComponent {
             .map_err(crate::util::to_status)?;
 
         #[cfg(target_os = "linux")]
-        home::ensure(&self.ctx, &session.username).await;
+        {
+            let created = home::ensure(&self.ctx, &session.username).await;
+            picture::signed_in(&self.ctx, &session.username, created).await;
+        }
 
         self.ctx.events.dispatch(SessionOpened {
             session_id: session.id.clone(),

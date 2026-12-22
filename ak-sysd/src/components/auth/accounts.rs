@@ -15,7 +15,7 @@ use tonic::{Request, Response, Status};
 use crate::{components::auth::AuthComponent, util::to_status};
 
 /// The active user called exactly `username`.
-async fn find_user(api: &Configuration, username: &str) -> Result<Option<User>> {
+pub(crate) async fn find_user(api: &Configuration, username: &str) -> Result<Option<User>> {
     let users = core_users_list(
         api,
         None,
@@ -75,7 +75,24 @@ impl AuthComponent {
             .await
             .map_err(to_status)?
             .ok_or_else(|| Status::not_found("user not found"))?;
+        self.new_accounts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(user.username.to_lowercase());
         Ok(Response::new(NewAccountResponse { name: user.name }))
+    }
+
+    /// Whether an account was requested for `username` since the last call. Asked once
+    /// they're logged on, which is when it must exist.
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(dead_code, reason = "only Windows creates accounts")
+    )]
+    pub(crate) fn take_new_account(&self, username: &str) -> bool {
+        self.new_accounts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&username.to_lowercase())
     }
 }
 
@@ -115,6 +132,15 @@ mod tests {
         let found = find_user(&api, "alice").await.unwrap().unwrap();
         assert_eq!(found.name, "alice display");
         assert!(find_user(&api, "bob").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn new_accounts_are_taken_once() {
+        let auth = AuthComponent::new(test_context().await);
+        auth.new_accounts.lock().unwrap().insert("alice".to_owned());
+        assert!(!auth.take_new_account("bob"));
+        assert!(auth.take_new_account("Alice"));
+        assert!(!auth.take_new_account("Alice"));
     }
 
     #[tokio::test]

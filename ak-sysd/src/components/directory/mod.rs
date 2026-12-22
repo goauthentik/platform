@@ -28,6 +28,8 @@ pub struct DirectoryFetched {
 pub struct DirectoryComponent {
     ctx: SysdContext,
     users: Arc<RwLock<Vec<User>>>,
+    /// authentik usernames by uid, as [`User::name`] may be a cleaned version.
+    usernames: Arc<RwLock<HashMap<u32, String>>>,
     groups: Arc<RwLock<Vec<Group>>>,
     nss_uid_offset: i32,
     nss_gid_offset: i32,
@@ -38,6 +40,7 @@ impl DirectoryComponent {
         Self {
             ctx,
             users: Arc::new(RwLock::new(vec![])),
+            usernames: Arc::default(),
             groups: Arc::new(RwLock::new(vec![])),
             nss_uid_offset: 10000,
             nss_gid_offset: 10000,
@@ -149,6 +152,10 @@ impl DirectoryComponent {
 
         tracing::info!("Successfully fetched {} users", users.len());
         tracing::info!("Successfully fetched {} groups", groups.len());
+        *self.usernames.write().await = raw_users
+            .iter()
+            .map(|u| (self.user_uid(u), u.username.clone()))
+            .collect();
         *self.users.write().await = users;
         *self.groups.write().await = groups;
 
@@ -156,6 +163,19 @@ impl DirectoryComponent {
             domain: domain.cfg.domain.clone(),
         });
         Ok(())
+    }
+
+    /// The user called `name` here or in authentik, and their authentik username.
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(dead_code, reason = "only Linux serves these users")
+    )]
+    pub(crate) async fn find_with_username(&self, name: &str) -> Option<(User, String)> {
+        let cleaned = self.clean_name(name);
+        let users = self.users.read().await;
+        let user = users.iter().find(|u| u.name == cleaned)?;
+        let username = self.usernames.read().await.get(&user.uid)?.clone();
+        Some((user.clone(), username))
     }
 
     /// NSS-safe username cleaning, mirroring Go's `cleanName`
@@ -208,6 +228,7 @@ impl Component for DirectoryComponent {
     async fn start(&self, cancel: CancellationToken) -> Result<()> {
         let ctx = self.ctx.clone();
         let users = Arc::clone(&self.users);
+        let usernames = Arc::clone(&self.usernames);
         let groups = Arc::clone(&self.groups);
         let nss_uid_offset = self.nss_uid_offset;
         let nss_gid_offset = self.nss_gid_offset;
@@ -215,6 +236,7 @@ impl Component for DirectoryComponent {
             let mut this = Self {
                 ctx: ctx.clone(),
                 users,
+                usernames,
                 groups,
                 nss_uid_offset,
                 nss_gid_offset,
@@ -306,6 +328,18 @@ mod test {
         assert_eq!(dir.clean_name("jens@corp"), "jens-corp");
         assert_eq!(dir.clean_name("a/b"), "a-b");
         assert_eq!(dir.clean_name("svc$"), "svc$");
+    }
+
+    #[tokio::test]
+    async fn users_are_found_with_their_authentik_username() {
+        let dir = DirectoryComponent::new(test_context().await);
+        *dir.users.write().await = vec![user("jens-corp", 10001)];
+        *dir.usernames.write().await = HashMap::from([(10001, "Jens@corp".to_owned())]);
+        for name in ["jens-corp", "Jens@corp"] {
+            let (user, username) = dir.find_with_username(name).await.unwrap();
+            assert_eq!((user.uid, username.as_str()), (10001, "Jens@corp"));
+        }
+        assert!(dir.find_with_username("alice").await.is_none());
     }
 
     fn user(name: &str, uid: u32) -> User {

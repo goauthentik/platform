@@ -3,6 +3,7 @@
   "domains": "C:\\ProgramData\\Authentik Security Inc\\domains",
   "runtime": "C:\\ProgramData\\Authentik Security Inc\\runtime",
   "accounts": {
-    "create_account": false
+    "create_account": false,
+    "profile_picture": "off"
   }
 }
