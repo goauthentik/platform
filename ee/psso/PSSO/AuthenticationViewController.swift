@@ -40,13 +40,9 @@ class AuthenticationViewController: NSViewController, WKNavigationDelegate {
         Sentry.flush()
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        // Ask the host for the XIB's design size; on macOS 26+ the host otherwise picks its own
-        // (smaller) size. The XIB's constraints still let the view shrink if the host ignores this.
-        self.preferredContentSize = self.view.frame.size
-    }
-
+    // Don't set preferredContentSize: AppKit then pins the extension's window to it, and the view is
+    // cut off when the host asks for less. Platform SSO registration caps the view at 760x560, which
+    // is why the XIB is 560 high.
     private var loggedSize: NSSize?
 
     override func viewDidLayout() {
