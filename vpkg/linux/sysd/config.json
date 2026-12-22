@@ -1,5 +1,8 @@
 {
   "debug": false,
   "domains": "/etc/authentik/domains",
-  "runtime": "/var/run/authentik"
+  "runtime": "/var/run/authentik",
+  "accounts": {
+    "create_home": true
+  }
 }

@@ -9,15 +9,10 @@ async fn test_auth_identity_agent() {
     let tm = TestMachine::new().await.expect("test machine");
     join_domain(&tm).await.expect("join domain");
     agent_setup(&tm).await.expect("agent setup");
-    // OpenSSH >= 10.1 puts forwarded agent sockets in ~/.ssh/agent, so without a home
-    // there is no SSH_AUTH_SOCK.
-    must_exec(
-        &tm,
-        "install -d -m 700 -o akadmin -g akadmin /home/akadmin",
-        &[],
-    )
-    .await
-    .expect("home");
+    // The first login has to create the home directory.
+    must_exec(&tm, "test ! -e /home/akadmin", &[])
+        .await
+        .expect("no home yet");
 
     let ssh_opts = "-o StrictHostKeyChecking=no -o \
                     IdentityAgent=~/.local/share/authentik/agent-ssh.sock -o ForwardAgent=yes";
@@ -29,6 +24,14 @@ async fn test_auth_identity_agent() {
                 name: "ssh_env".to_string(),
                 cmd: format!("ssh {} akadmin@$(hostname) env", ssh_opts),
                 expects: vec!["SSH_CONNECTION".to_string()],
+            },
+            CmdTestCase {
+                name: "ssh_home_created".to_string(),
+                cmd: format!(
+                    "ssh {} akadmin@$(hostname) 'pwd; stat -c %U:%a ~'",
+                    ssh_opts
+                ),
+                expects: vec!["/home/akadmin".to_string(), "akadmin:700".to_string()],
             },
             CmdTestCase {
                 name: "ssh_ak_whoami".to_string(),

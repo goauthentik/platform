@@ -20,6 +20,8 @@ use crate::{
     state::SessionRecord,
 };
 
+#[cfg(target_os = "linux")]
+mod home;
 mod terminate;
 #[cfg(any(windows, test))]
 pub(crate) mod wts;
@@ -257,6 +259,9 @@ impl SessionManager for SessionComponent {
             .await
             .map_err(crate::util::to_status)?;
 
+        #[cfg(target_os = "linux")]
+        home::ensure(&self.ctx, &session.username).await;
+
         self.ctx.events.dispatch(SessionOpened {
             session_id: session.id.clone(),
             pid: req.pid,
@@ -330,6 +335,9 @@ impl SessionManager for SessionComponent {
             .update(&session)
             .await
             .map_err(crate::util::to_status)?;
+
+        #[cfg(target_os = "linux")]
+        home::ensure(&self.ctx, &session.username).await;
 
         self.ctx.events.dispatch(SessionOpened {
             session_id: session.id.clone(),
