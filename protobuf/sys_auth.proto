@@ -12,6 +12,9 @@ service SystemAuthToken {
   rpc TokenAuth(TokenAuthRequest) returns (TokenAuthResponse);
   // Authenticate with SSH Certificate which contains a token
   rpc SSHCertAuth(SSHCertAuthRequest) returns (SSHCertAuthResponse);
+  // Details to create a local account for a user who just authenticated. Only for
+  // root/SYSTEM, and only if the config allows creating accounts
+  rpc NewAccount(NewAccountRequest) returns (NewAccountResponse);
 }
 
 service SystemAuthInteractive {
@@ -44,6 +47,17 @@ message SSHCertAuthRequest {
 
 message SSHCertAuthResponse {
   repeated string lines = 1;
+}
+
+message NewAccountRequest {
+  string username = 1;
+}
+
+message NewAccountResponse {
+  // Display name of the user
+  string name = 1;
+  // Profile picture of the user as PNG or JPEG, empty if there is none to use
+  bytes picture = 2;
 }
 
 message InteractiveAuthInitRequest {

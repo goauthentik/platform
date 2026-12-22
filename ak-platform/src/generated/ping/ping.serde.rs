@@ -105,6 +105,7 @@ impl serde::Serialize for capabilities_response::Capability {
             Self::AuthInteractive => "AUTH_INTERACTIVE",
             Self::AuthAuthz => "AUTH_AUTHZ",
             Self::Debug => "DEBUG",
+            Self::AuthOtherUserTile => "AUTH_OTHER_USER_TILE",
         };
         serializer.serialize_str(variant)
     }
@@ -120,6 +121,7 @@ impl<'de> serde::Deserialize<'de> for capabilities_response::Capability {
             "AUTH_INTERACTIVE",
             "AUTH_AUTHZ",
             "DEBUG",
+            "AUTH_OTHER_USER_TILE",
         ];
 
         struct GeneratedVisitor;
@@ -164,6 +166,7 @@ impl<'de> serde::Deserialize<'de> for capabilities_response::Capability {
                     "AUTH_INTERACTIVE" => Ok(capabilities_response::Capability::AuthInteractive),
                     "AUTH_AUTHZ" => Ok(capabilities_response::Capability::AuthAuthz),
                     "DEBUG" => Ok(capabilities_response::Capability::Debug),
+                    "AUTH_OTHER_USER_TILE" => Ok(capabilities_response::Capability::AuthOtherUserTile),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
             }

@@ -20,6 +20,42 @@ pub struct Config {
     /// Optional; everything is collected when unset.
     #[serde(default)]
     pub facts: GatherOptions,
+    /// What a sign-in may set up for the local account it logs on to.
+    #[serde(default)]
+    pub accounts: AccountOptions,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct AccountOptions {
+    /// Linux: create a user's missing home directory when their session opens.
+    pub create_home: bool,
+    /// Windows: create the local account of a user who has none on this device.
+    /// Off by default, as it lets everyone the connector's policies allow sign in,
+    /// not just people who were given an account.
+    pub create_account: bool,
+    /// Windows: show a sign-in tile that isn't tied to an account, on the service
+    /// account or under "Other user". Without `create_account` it only signs in people
+    /// whose account was set up by an earlier sign-in. Follows `create_account` when
+    /// unset. Accounts are only ever created from this tile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_user_tile: Option<bool>,
+}
+
+impl AccountOptions {
+    pub fn shows_other_user_tile(&self) -> bool {
+        self.other_user_tile.unwrap_or(self.create_account)
+    }
+}
+
+impl Default for AccountOptions {
+    fn default() -> Self {
+        Self {
+            create_home: true,
+            create_account: false,
+            other_user_tile: None,
+        }
+    }
 }
 
 #[expect(clippy::missing_trait_methods, reason = "defaults are fine")]
@@ -46,6 +82,43 @@ mod tests {
             r#"{"debug":false,"domains":"/etc/authentik/domains","runtime":"/var/run/authentik"}"#,
         );
         assert!(cfg.is_ok_and(|c| c.facts.processes == ProcessCollection::Full));
+    }
+
+    #[test]
+    fn accounts_default_when_unset() {
+        for accounts in ["", r#","accounts":{}"#] {
+            let cfg = serde_json::from_str::<Config>(&format!(
+                r#"{{"debug":false,"domains":"","runtime":""{accounts}}}"#
+            ));
+            assert!(cfg.is_ok_and(|c| c.accounts.create_home && !c.accounts.create_account));
+        }
+    }
+
+    #[test]
+    fn accounts_set() {
+        let cfg = serde_json::from_str::<Config>(
+            r#"{"debug":false,"domains":"","runtime":"",
+                "accounts":{"create_home":false,"create_account":true}}"#,
+        );
+        assert!(cfg.is_ok_and(|c| !c.accounts.create_home && c.accounts.create_account));
+    }
+
+    #[test]
+    fn other_user_tile_follows_create_account_when_unset() {
+        for (accounts, expected) in [
+            ("{}", false),
+            (r#"{"create_account":true}"#, true),
+            (r#"{"create_account":true,"other_user_tile":false}"#, false),
+            (r#"{"other_user_tile":true}"#, true),
+        ] {
+            let cfg = serde_json::from_str::<Config>(&format!(
+                r#"{{"debug":false,"domains":"","runtime":"","accounts":{accounts}}}"#
+            ));
+            assert!(
+                cfg.is_ok_and(|c| c.accounts.shows_other_user_tile() == expected),
+                "{accounts}"
+            );
+        }
     }
 
     #[test]

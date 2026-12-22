@@ -22,6 +22,8 @@ message CapabilitiesResponse {
     AUTH_INTERACTIVE = 1;
     AUTH_AUTHZ = 2;
     DEBUG = 3;
+    // Offer a sign-in that isn't tied to a local account (Windows)
+    AUTH_OTHER_USER_TILE = 4;
   }
   repeated Capability capabilities = 1;
 }

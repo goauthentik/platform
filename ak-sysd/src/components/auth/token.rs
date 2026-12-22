@@ -2,8 +2,8 @@ use ak_platform::{
     generated::{
         agent::Token,
         sys_auth::{
-            SshCertAuthRequest, SshCertAuthResponse, TokenAuthRequest, TokenAuthResponse,
-            system_auth_token_server::SystemAuthToken,
+            NewAccountRequest, NewAccountResponse, SshCertAuthRequest, SshCertAuthResponse,
+            TokenAuthRequest, TokenAuthResponse, system_auth_token_server::SystemAuthToken,
         },
     },
     shared::{
@@ -157,6 +157,13 @@ impl SystemAuthToken for AuthComponent {
             "cert-authority,principals=\"{principal}\" {pubkey_line}"
         )];
         Ok(Response::new(SshCertAuthResponse { lines }))
+    }
+
+    async fn new_account(
+        &self,
+        request: Request<NewAccountRequest>,
+    ) -> Result<Response<NewAccountResponse>, Status> {
+        self.new_account_details(request).await
     }
 
     async fn token_auth(

@@ -51,6 +51,9 @@ nonisolated struct CapabilitiesResponse: Sendable {
     case authInteractive // = 1
     case authAuthz // = 2
     case debug // = 3
+
+    /// Offer a sign-in that isn't tied to a local account (Windows)
+    case authOtherUserTile // = 4
     case UNRECOGNIZED(Int)
 
     init() {
@@ -63,6 +66,7 @@ nonisolated struct CapabilitiesResponse: Sendable {
       case 1: self = .authInteractive
       case 2: self = .authAuthz
       case 3: self = .debug
+      case 4: self = .authOtherUserTile
       default: self = .UNRECOGNIZED(rawValue)
       }
     }
@@ -73,6 +77,7 @@ nonisolated struct CapabilitiesResponse: Sendable {
       case .authInteractive: return 1
       case .authAuthz: return 2
       case .debug: return 3
+      case .authOtherUserTile: return 4
       case .UNRECOGNIZED(let i): return i
       }
     }
@@ -83,6 +88,7 @@ nonisolated struct CapabilitiesResponse: Sendable {
       .authInteractive,
       .authAuthz,
       .debug,
+      .authOtherUserTile,
     ]
 
   }
@@ -165,5 +171,5 @@ nonisolated extension CapabilitiesResponse: SwiftProtobuf.Message, SwiftProtobuf
 }
 
 nonisolated extension CapabilitiesResponse.Capability: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNSPECIFIED\0\u{1}AUTH_INTERACTIVE\0\u{1}AUTH_AUTHZ\0\u{1}DEBUG\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNSPECIFIED\0\u{1}AUTH_INTERACTIVE\0\u{1}AUTH_AUTHZ\0\u{1}DEBUG\0\u{1}AUTH_OTHER_USER_TILE\0")
 }

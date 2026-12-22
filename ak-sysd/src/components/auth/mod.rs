@@ -24,6 +24,7 @@ use tonic::{Request, Response, Status};
 
 use crate::components::{Component, SysdContext};
 
+mod accounts;
 mod apple;
 mod authz;
 mod interactive;
