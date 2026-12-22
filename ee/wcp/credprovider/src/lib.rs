@@ -27,6 +27,7 @@ use windows::{
     core::{GUID, HRESULT, Interface as _, PCWSTR},
 };
 
+mod accounts;
 mod credential;
 mod factory;
 mod helpers;

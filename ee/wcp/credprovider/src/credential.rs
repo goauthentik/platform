@@ -38,19 +38,37 @@ use windows::{
 };
 
 use crate::{
+    accounts::{LocalAccounts, SysdDirectory, UserDirectory, is_valid_account_name},
     helpers,
-    ipc::{AuthFlow, AuthResult},
+    ipc::{AuthFlow, AuthResult, BrowserAuthFlow},
     strings::cotask_pwstr,
-    syscalls::{AuthPackageLookup, LocalAccountPassword, PasswordCheck, PasswordStore},
+    syscalls::{
+        AuthPackageLookup, KeyringPasswordStore, LocalAccountPassword, PasswordCheck,
+        PasswordStore, RealSyscalls, SERVICE_ACCOUNT_NAME,
+    },
     tile,
 };
 
 /// Outcome of `Connect`'s browser flow, consumed by `GetSerialization`:
 /// `Connect` always succeeds and defers the decision to it.
 enum Outcome {
-    Completed { username: String, password: String },
+    Completed(Logon),
     Cancelled,
-    Failed { reason: String },
+    Failed {
+        reason: String,
+    },
+    /// Authenticated, but there is no account they could use. Shown as is.
+    Refused {
+        message: &'static str,
+    },
+}
+
+/// The account being logged on to: the tile's own, or for a tile that creates accounts,
+/// that of whoever signed in.
+struct Logon {
+    sid: String,
+    username: String,
+    password: String,
 }
 
 /// The seams a `Credential` reaches the outside world through, so the sign-in
@@ -60,6 +78,22 @@ pub(crate) struct CredentialDeps {
     pub(crate) password: Box<dyn LocalAccountPassword>,
     pub(crate) auth_package: Box<dyn AuthPackageLookup>,
     pub(crate) store: Box<dyn PasswordStore>,
+    pub(crate) accounts: Box<dyn LocalAccounts>,
+    pub(crate) directory: Box<dyn UserDirectory>,
+}
+
+impl CredentialDeps {
+    pub(crate) fn new(cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO) -> Self {
+        let browser_exe = crate::dll_dir().join("ak_browser.exe");
+        Self {
+            auth_flow: Box::new(BrowserAuthFlow::new(browser_exe, cpus)),
+            password: Box::new(RealSyscalls),
+            auth_package: Box::new(RealSyscalls),
+            store: Box::new(KeyringPasswordStore::new()),
+            accounts: Box::new(RealSyscalls),
+            directory: Box::new(SysdDirectory),
+        }
+    }
 }
 
 #[implement(
@@ -72,12 +106,15 @@ pub(crate) struct Credential {
     sid: String,
     qualified_username: String,
     is_local_user: bool,
+    /// Belongs to no particular user: whoever signs in gets their account created, if
+    /// `ak-sysd` allows that.
+    creates_account: bool,
     cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
     deps: CredentialDeps,
     outcome: Mutex<Option<Outcome>>,
     /// The credential actually handed to LSA, kept past `GetSerialization` so
     /// `ReportResult` can rotate it once the logon has succeeded.
-    serialized: Mutex<Option<(String, String)>>,
+    serialized: Mutex<Option<Logon>>,
 }
 
 impl Credential {
@@ -92,10 +129,24 @@ impl Credential {
             sid,
             qualified_username,
             is_local_user,
+            creates_account: false,
             cpus,
             deps,
             outcome: Mutex::new(None),
             serialized: Mutex::new(None),
+        }
+    }
+
+    /// The tile for people without an account on this device. `sid` is the service
+    /// account's, to show it there, or empty for "Other user".
+    pub(crate) fn for_new_accounts(
+        sid: String,
+        cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
+        deps: CredentialDeps,
+    ) -> Self {
+        Self {
+            creates_account: true,
+            ..Self::new(sid, String::new(), true, cpus, deps)
         }
     }
 }
@@ -104,17 +155,17 @@ impl Credential_Impl {
     /// The password to hand LSA for this account: established once and reused
     /// for a local account, throwaway for a domain one. `LOCAL_PASSWORD.md`
     /// covers why it is not regenerated every time.
-    fn account_password(&self, username: &str) -> Result<String> {
+    fn account_password(&self, sid: &str, username: &str) -> Result<String> {
         if !self.is_local_user {
             return helpers::generate_random_password();
         }
 
-        match self.stored_password(username) {
+        match self.stored_password(sid, username) {
             // Correct but no longer accepted for logon; knowing it means a
             // change still works, so the master key survives.
             Some((stored, PasswordCheck::Expired)) => {
                 log::info!("Connect: stored password has expired; changing it");
-                if let Some(new) = self.replace_password(username, &stored) {
+                if let Some(new) = self.replace_password(sid, username, &stored) {
                     return Ok(new);
                 }
             }
@@ -125,15 +176,74 @@ impl Credential_Impl {
         let password = helpers::generate_random_password()?;
         self.deps.password.reset(username, &password)?;
         // Costs another reset next time, but not worth failing a sign-in.
-        if let Err(e) = self.deps.store.save(&self.sid, &password) {
+        if let Err(e) = self.deps.store.save(sid, &password) {
             log::error!("Connect: could not store the account password: {e}");
         }
         Ok(password)
     }
 
+    /// The local account of `username`, who just authenticated, created if missing.
+    ///
+    /// An existing account is only used if a sign-in here set it up before (its password
+    /// is in the vault), e.g. when the logon right after creating it failed. Any other
+    /// has to be picked by its own tile: this one also reaches accounts the logon screen
+    /// doesn't offer, like the built-in Administrator.
+    fn new_account(&self, username: &str) -> std::result::Result<Logon, &'static str> {
+        const FAILED: &str = "Your account could not be created on this device.";
+
+        if !is_valid_account_name(username) || username.eq_ignore_ascii_case(SERVICE_ACCOUNT_NAME) {
+            log::error!("Connect: '{username}' can't be the name of a Windows account");
+            return Err("Your username can't be used as a Windows account name.");
+        }
+        let existing = self.deps.accounts.sid(username).map_err(|e| {
+            log::error!("Connect: could not look up the account '{username}': {e}");
+            FAILED
+        })?;
+        if let Some(sid) = existing {
+            if !matches!(self.deps.store.load(&sid), Ok(Some(_))) {
+                log::warn!("Connect: '{username}' already has an account, not using it");
+                return Err(
+                    "Your username already has an account on this device. Select it to sign in.",
+                );
+            }
+            let password = self.account_password(&sid, username).map_err(|e| {
+                log::error!("Connect: could not establish a password: {e}");
+                FAILED
+            })?;
+            return Ok(Logon {
+                sid,
+                username: username.to_owned(),
+                password,
+            });
+        }
+
+        let full_name = self.deps.directory.full_name(username).map_err(|e| {
+            log::error!("Connect: not creating an account for '{username}': {e}");
+            FAILED
+        })?;
+        let created = helpers::generate_random_password().and_then(|password| {
+            let sid = self.deps.accounts.create(username, &full_name, &password)?;
+            Ok((sid, password))
+        });
+        let (sid, password) = created.map_err(|e| {
+            log::error!("Connect: could not create the account '{username}': {e}");
+            FAILED
+        })?;
+        log::info!("Connect: created the account '{username}' ({sid})");
+        // For later sign-ins, which use the account's own tile. Without it, they reset it.
+        if let Err(e) = self.deps.store.save(&sid, &password) {
+            log::error!("Connect: could not store the account password: {e}");
+        }
+        Ok(Logon {
+            sid,
+            username: username.to_owned(),
+            password,
+        })
+    }
+
     /// `None` when there is nothing usable to reuse.
-    fn stored_password(&self, username: &str) -> Option<(String, PasswordCheck)> {
-        let stored = match self.deps.store.load(&self.sid) {
+    fn stored_password(&self, sid: &str, username: &str) -> Option<(String, PasswordCheck)> {
+        let stored = match self.deps.store.load(sid) {
             Ok(Some(stored)) => stored,
             Ok(None) => return None,
             // A broken vault is a miss, not a failure.
@@ -161,7 +271,7 @@ impl Credential_Impl {
     /// Swap `old` for a freshly generated password. Best-effort: a
     /// minimum-password-age policy rejects this on every logon, and the stored
     /// password stays valid either way.
-    fn replace_password(&self, username: &str, old: &str) -> Option<String> {
+    fn replace_password(&self, sid: &str, username: &str, old: &str) -> Option<String> {
         let new = match helpers::generate_random_password() {
             Ok(new) => new,
             Err(e) => {
@@ -177,7 +287,7 @@ impl Credential_Impl {
 
         // Leaves the account with a password the vault does not know, which
         // `validate` catches next sign-in at the cost of one reset.
-        if let Err(e) = self.deps.store.save(&self.sid, &new) {
+        if let Err(e) = self.deps.store.save(sid, &new) {
             log::error!("changed the account password but could not store it: {e}");
         }
         Some(new)
@@ -315,8 +425,8 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             *pcpsioptionalstatusicon = CPSI_NONE;
         }
 
-        let (username, password) = match outcome {
-            Some(Outcome::Completed { username, password }) => (username, password),
+        let logon = match outcome {
+            Some(Outcome::Completed(logon)) => logon,
             // `Some(Cancelled)` and `None` (the latter meaning `Connect` never
             // ran, or `SetDeselected` cleared it first) reach the user as the
             // same string; only the log line tells them apart.
@@ -331,6 +441,15 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
                     *pcpgsr = CPGSR_NO_CREDENTIAL_FINISHED;
                     *ppszoptionalstatustext = cotask_pwstr("Login attempt cancelled");
                     *pcpsioptionalstatusicon = CPSI_WARNING;
+                }
+                return Ok(());
+            }
+            Some(Outcome::Refused { message }) => {
+                // SAFETY: as above.
+                unsafe {
+                    *pcpgsr = CPGSR_NO_CREDENTIAL_FINISHED;
+                    *ppszoptionalstatustext = cotask_pwstr(message);
+                    *pcpsioptionalstatusicon = CPSI_ERROR;
                 }
                 return Ok(());
             }
@@ -350,9 +469,14 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             // Win32 reads "." as this machine, so an unset COMPUTERNAME still
             // scopes the logon to the local account database.
             let domain = std::env::var("COMPUTERNAME").unwrap_or_else(|_| ".".to_owned());
-            helpers::pack_kerb_interactive_unlock_logon(&domain, &username, &password, self.cpus)
+            helpers::pack_kerb_interactive_unlock_logon(
+                &domain,
+                &logon.username,
+                &logon.password,
+                self.cpus,
+            )
         } else {
-            helpers::pack_authentication_buffer(&username, &password)
+            helpers::pack_authentication_buffer(&logon.username, &logon.password)
         };
 
         let (buf, len) = match packed {
@@ -393,10 +517,13 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
             *pcpsioptionalstatusicon = CPSI_SUCCESS;
             *pcpgsr = CPGSR_RETURN_CREDENTIAL_FINISHED;
         }
-        log::info!("GetSerialization: packed credential for '{username}'");
+        log::info!(
+            "GetSerialization: packed credential for '{}'",
+            logon.username
+        );
         // Only a submitted credential is eligible for rotation, hence here
         // rather than in `Connect`.
-        *self.serialized.lock().unwrap_or_else(|e| e.into_inner()) = Some((username, password));
+        *self.serialized.lock().unwrap_or_else(|e| e.into_inner()) = Some(logon);
         Ok(())
     }
 
@@ -417,9 +544,9 @@ impl ICredentialProviderCredential_Impl for Credential_Impl {
         // is cached in it and can be changed rather than reset.
         if ntsstatus.0 == 0_i32
             && self.is_local_user
-            && let Some((username, old)) = submitted
+            && let Some(logon) = submitted
         {
-            let _ = self.replace_password(&username, &old);
+            let _ = self.replace_password(&logon.sid, &logon.username, &logon.password);
         }
 
         let (text, icon) = match ntsstatus {
@@ -461,9 +588,10 @@ impl ICredentialProviderCredentialWithFieldOptions_Impl for Credential_Impl {
 impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
     fn Connect(&self, pqcws: Ref<'_, IQueryContinueWithStatus>) -> Result<()> {
         log::info!(
-            "Connect: starting sign-in for '{}' (local: {})",
+            "Connect: starting sign-in for '{}' (local: {}, creates account: {})",
             self.qualified_username,
-            self.is_local_user
+            self.is_local_user,
+            self.creates_account
         );
         // Only a hint: `usernames_match` below is what decides whether whoever
         // authenticated is this tile's user.
@@ -491,6 +619,12 @@ impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
             .run(login_hint.as_deref(), &mut should_continue);
 
         let outcome = match result {
+            AuthResult::Completed { username } if self.creates_account => {
+                match self.new_account(&username) {
+                    Ok(logon) => Outcome::Completed(logon),
+                    Err(message) => Outcome::Refused { message },
+                }
+            }
             AuthResult::Completed { username } => {
                 if !usernames_match(&username, &self.qualified_username, self.is_local_user) {
                     log::warn!(
@@ -504,7 +638,7 @@ impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
                     return Err(E_FAIL.into());
                 }
 
-                let password = match self.account_password(&username) {
+                let password = match self.account_password(&self.sid, &username) {
                     Ok(password) => password,
                     Err(e) => {
                         log::error!("Connect: could not establish a password: {e}");
@@ -512,7 +646,11 @@ impl IConnectableCredentialProviderCredential_Impl for Credential_Impl {
                     }
                 };
 
-                Outcome::Completed { username, password }
+                Outcome::Completed(Logon {
+                    sid: self.sid.clone(),
+                    username,
+                    password,
+                })
             }
             AuthResult::Cancelled => Outcome::Cancelled,
             AuthResult::Failed { reason } => Outcome::Failed { reason },
@@ -567,6 +705,7 @@ mod tests {
     use crate::syscalls::PasswordCheck;
 
     const SID: &str = "S-1-5-21-1-2-3-1001";
+    const NEW_SID: &str = "S-1-5-21-1-2-3-1002";
     const AUTH_PACKAGE: u32 = 7;
 
     #[derive(Clone)]
@@ -739,6 +878,65 @@ mod tests {
         }
     }
 
+    /// The machine's accounts by name, and what `create` was called with.
+    #[derive(Clone, Default)]
+    struct FakeAccounts {
+        existing: Arc<Mutex<HashMap<String, String>>>,
+        created: Arc<Mutex<Vec<(String, String, String)>>>,
+    }
+
+    impl LocalAccounts for FakeAccounts {
+        fn sid(&self, username: &str) -> Result<Option<String>> {
+            Ok(self.existing.lock().unwrap().get(username).cloned())
+        }
+
+        fn create(&self, username: &str, full_name: &str, password: &str) -> Result<String> {
+            self.created.lock().unwrap().push((
+                username.to_string(),
+                full_name.to_string(),
+                password.to_string(),
+            ));
+            self.existing
+                .lock()
+                .unwrap()
+                .insert(username.to_string(), NEW_SID.to_string());
+            Ok(NEW_SID.to_string())
+        }
+    }
+
+    /// `None` stands in for `ak-sysd` refusing to create accounts.
+    struct FakeDirectory(Option<&'static str>);
+
+    impl UserDirectory for FakeDirectory {
+        fn full_name(&self, _username: &str) -> eyre::Result<String> {
+            self.0
+                .map(str::to_string)
+                .ok_or_else(|| eyre::eyre!("creating accounts is turned off"))
+        }
+    }
+
+    fn new_account_credential(
+        username: &str,
+        directory: FakeDirectory,
+        accounts: &FakeAccounts,
+        password: &FakePassword,
+        store: &FakeStore,
+    ) -> ICredentialProviderCredential {
+        Credential::for_new_accounts(
+            SID.to_string(),
+            CPUS_LOGON,
+            CredentialDeps {
+                auth_flow: Box::new(FakeAuthFlow::completed(username)),
+                password: Box::new(password.clone()),
+                auth_package: Box::new(FakeAuthPackage),
+                store: Box::new(store.clone()),
+                accounts: Box::new(accounts.clone()),
+                directory: Box::new(directory),
+            },
+        )
+        .into()
+    }
+
     fn credential_for(
         qualified: &str,
         is_local_user: bool,
@@ -756,6 +954,8 @@ mod tests {
                 password: Box::new(password.clone()),
                 auth_package: Box::new(FakeAuthPackage),
                 store: Box::new(store.clone()),
+                accounts: Box::new(FakeAccounts::default()),
+                directory: Box::new(FakeDirectory(None)),
             },
         )
         .into()
@@ -797,6 +997,8 @@ mod tests {
                 password: Box::new(FakePassword::default()),
                 auth_package: Box::new(FakeAuthPackage),
                 store: Box::new(FakeStore::default()),
+                accounts: Box::new(FakeAccounts::default()),
+                directory: Box::new(FakeDirectory(None)),
             },
         )
     }
@@ -1054,6 +1256,130 @@ mod tests {
         report_result(&cred, NTSTATUS(0));
 
         assert!(password.state().changes.is_empty());
+    }
+
+    #[test]
+    fn signing_in_without_an_account_creates_it() {
+        let (accounts, password, store) = Default::default();
+        let cred = new_account_credential(
+            "alice",
+            FakeDirectory(Some("Alice Smith")),
+            &accounts,
+            &password,
+            &store,
+        );
+
+        let serialized = sign_in(&cred).unwrap();
+
+        assert_eq!(
+            *accounts.created.lock().unwrap(),
+            vec![(
+                "alice".to_string(),
+                "Alice Smith".to_string(),
+                serialized.clone()
+            )]
+        );
+        assert_eq!(store.get(NEW_SID).as_deref(), Some(serialized.as_str()));
+
+        // Rotated under the new account, not the one the tile is shown on.
+        report_result(&cred, NTSTATUS(0));
+        assert_eq!(password.state().changes.len(), 1);
+        assert_ne!(store.get(NEW_SID).as_deref(), Some(serialized.as_str()));
+        assert_eq!(store.get(SID), None);
+    }
+
+    /// Whether or not the password could be changed after the first logon, a reset would
+    /// lose what the user encrypted since.
+    #[test]
+    fn later_sign_ins_reuse_the_password_of_a_created_account() {
+        for change_fails in [false, true] {
+            let (accounts, password, store): (_, FakePassword, FakeStore) = Default::default();
+            let cred = new_account_credential(
+                "alice",
+                FakeDirectory(Some("Alice Smith")),
+                &accounts,
+                &password,
+                &store,
+            );
+            let first = sign_in(&cred).unwrap();
+            {
+                let mut state = password.state();
+                state.password = Some(first);
+                state.check = Some(PasswordCheck::Valid);
+                state.change_fails = change_fails;
+            }
+            report_result(&cred, NTSTATUS(0));
+
+            let own_tile: ICredentialProviderCredential = Credential::new(
+                NEW_SID.to_string(),
+                r"COMPUTER\alice".to_string(),
+                true,
+                CPUS_LOGON,
+                CredentialDeps {
+                    auth_flow: Box::new(FakeAuthFlow::completed("alice")),
+                    password: Box::new(password.clone()),
+                    auth_package: Box::new(FakeAuthPackage),
+                    store: Box::new(store.clone()),
+                    accounts: Box::new(accounts.clone()),
+                    directory: Box::new(FakeDirectory(None)),
+                },
+            )
+            .into();
+            let second = sign_in(&own_tile);
+
+            assert_eq!(second, password.state().password);
+            assert!(password.state().resets.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_account_created_before_is_used_again() {
+        let (accounts, password, store): (FakeAccounts, _, FakeStore) = Default::default();
+        accounts.create("alice", "", "").unwrap();
+        store.save(NEW_SID, "stored").unwrap();
+        let cred =
+            new_account_credential("alice", FakeDirectory(None), &accounts, &password, &store);
+
+        assert_eq!(sign_in(&cred).as_deref(), Some("stored"));
+        assert_eq!(accounts.created.lock().unwrap().len(), 1);
+    }
+
+    /// Else signing in as an authentik user called "Administrator" would take over
+    /// the built-in one, which has no tile of its own.
+    #[test]
+    fn an_account_not_set_up_here_is_never_taken_over() {
+        let (accounts, password, store): (FakeAccounts, FakePassword, _) = Default::default();
+        accounts
+            .existing
+            .lock()
+            .unwrap()
+            .insert("Administrator".to_string(), NEW_SID.to_string());
+        let cred = new_account_credential(
+            "Administrator",
+            FakeDirectory(Some("Mallory")),
+            &accounts,
+            &password,
+            &store,
+        );
+
+        assert!(submit(&cred).is_none());
+        assert!(password.state().resets.is_empty());
+        assert!(accounts.created.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn no_account_is_created_when_refused_or_unusable() {
+        for (username, directory) in [
+            ("alice", FakeDirectory(None)),
+            ("alice@example.com", FakeDirectory(Some("Alice"))),
+            ("AK-WCP-Browser", FakeDirectory(Some("Mallory"))),
+        ] {
+            let (accounts, password, store) = Default::default();
+            let cred = new_account_credential(username, directory, &accounts, &password, &store);
+
+            assert!(submit(&cred).is_none(), "{username}");
+            assert!(accounts.created.lock().unwrap().is_empty(), "{username}");
+        }
     }
 
     /// `COMPUTER\alice` is a Windows account name; authentik would not

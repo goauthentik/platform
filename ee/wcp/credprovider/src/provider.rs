@@ -30,10 +30,8 @@ use windows::{
 
 use crate::{
     credential::{Credential, CredentialDeps},
-    ipc::BrowserAuthFlow,
     strings::take_pwstr,
-    syscalls::{KeyringPasswordStore, RealSyscalls},
-    tile,
+    syscalls, tile,
 };
 
 #[implement(ICredentialProvider, ICredentialProviderSetUserArray)]
@@ -60,6 +58,7 @@ impl CredentialProvider {
 
         let users = self.users.lock().unwrap_or_else(|e| e.into_inner());
         let cpus = *self.cpus.lock().unwrap_or_else(|e| e.into_inner());
+        let mut users_on_screen = Vec::new();
         let mut built = Vec::new();
 
         if let Some(array) = users.as_ref() {
@@ -70,8 +69,37 @@ impl CredentialProvider {
                 let Ok(user) = (unsafe { array.GetAt(i) }) else {
                     continue;
                 };
-                built.push(credential_from_user(&user, cpus).into());
+                users_on_screen.push(user);
             }
+        }
+
+        // Nobody signs in as the service account, so its tile is for people who don't
+        // have an account yet. Not listed, the same tile goes under "Other user".
+        let service_sid = syscalls::account_sid(syscalls::SERVICE_ACCOUNT_NAME)
+            .and_then(|sid| syscalls::sid_to_string(&sid))
+            .ok();
+        let mut service_listed = false;
+        for user in &users_on_screen {
+            // SAFETY: `user` is a live user from `LogonUI`'s user array.
+            let sid = unsafe { user.GetSid() }.map_or_default(take_pwstr);
+            if service_sid.as_ref() == Some(&sid) {
+                service_listed = true;
+            } else {
+                built.push(credential_from_user(user, sid, cpus).into());
+            }
+        }
+        // Unlocking is for the user who is already logged on.
+        if let Some(service_sid) = service_sid
+            && cpus != CPUS_UNLOCK_WORKSTATION
+            && crate::sysd::shows_other_user_tile()
+        {
+            let sid = if service_listed {
+                service_sid
+            } else {
+                String::new()
+            };
+            log::info!("showing the other user tile (service account listed: {service_listed})");
+            built.push(Credential::for_new_accounts(sid, cpus, CredentialDeps::new(cpus)).into());
         }
 
         *credentials = Some(built);
@@ -80,6 +108,7 @@ impl CredentialProvider {
 
 fn credential_from_user(
     user: &ICredentialProviderUser,
+    sid: String,
     cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
 ) -> Credential {
     // SAFETY: `user` is a live user from `LogonUI`'s user array.
@@ -88,21 +117,12 @@ fn credential_from_user(
     let key = std::ptr::from_ref(&PKEY_Identity_QualifiedUserName);
     // SAFETY: as above, and `key` points at a static `PROPERTYKEY`.
     let qualified_username = unsafe { user.GetStringValue(key) }.map_or_default(take_pwstr);
-    // SAFETY: as above.
-    let sid = unsafe { user.GetSid() }.map_or_default(take_pwstr);
-
-    let browser_exe = crate::dll_dir().join("ak_browser.exe");
     Credential::new(
         sid,
         qualified_username,
         is_local_user,
         cpus,
-        CredentialDeps {
-            auth_flow: Box::new(BrowserAuthFlow::new(browser_exe, cpus)),
-            password: Box::new(RealSyscalls),
-            auth_package: Box::new(RealSyscalls),
-            store: Box::new(KeyringPasswordStore::new()),
-        },
+        CredentialDeps::new(cpus),
     )
 }
 

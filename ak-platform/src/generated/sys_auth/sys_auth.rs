@@ -40,9 +40,6 @@ pub struct NewAccountResponse {
     /// Display name of the user
     #[prost(string, tag="1")]
     pub name: ::prost::alloc::string::String,
-    /// Profile picture of the user as PNG or JPEG, empty if there is none to use
-    #[prost(bytes="vec", tag="2")]
-    pub picture: ::prost::alloc::vec::Vec<u8>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct InteractiveAuthInitRequest {

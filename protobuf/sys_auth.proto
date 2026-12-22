@@ -56,8 +56,6 @@ message NewAccountRequest {
 message NewAccountResponse {
   // Display name of the user
   string name = 1;
-  // Profile picture of the user as PNG or JPEG, empty if there is none to use
-  bytes picture = 2;
 }
 
 message InteractiveAuthInitRequest {
