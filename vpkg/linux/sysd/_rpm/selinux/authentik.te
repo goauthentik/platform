@@ -17,6 +17,11 @@ init_daemon_domain(authentik_sysd_t, authentik_sysd_exec_t)
 # ak-sysd specifically, instead of to every unconfined_service_t.
 unconfined_domain(authentik_sysd_t)
 
+# ak-sysd runs mkhomedir_helper, whose own domain labels new home directories.
+optional_policy(`
+	oddjob_domtrans_mkhomedir(authentik_sysd_t)
+')
+
 # /run/authentik, created by systemd (RuntimeDirectory=). The sockets ak-sysd
 # creates in it inherit this type.
 type authentik_runtime_t;
