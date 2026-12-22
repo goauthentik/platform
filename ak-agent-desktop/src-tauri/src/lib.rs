@@ -70,12 +70,13 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
         .plugin(tauri_plugin_deep_link::init())
         .setup(move |app| {
             setup::setup_deeplink(app)?;
+            // Before the agent, whose events update the tray menu.
+            setup::setup_tray(app)?;
             setup::setup_agent(app, agent);
             tauri::async_runtime::spawn(ak_agent::version::send_startup_analytics());
 
             #[cfg(target_os = "macos")]
             ui::macos::setup_app(app)?;
-            setup::setup_tray(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
