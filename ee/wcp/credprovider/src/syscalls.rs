@@ -10,7 +10,7 @@ use windows::{
         Foundation::{
             CloseHandle, ERROR_LOGON_FAILURE, ERROR_NOT_ALL_ASSIGNED, ERROR_PASSWORD_EXPIRED,
             ERROR_PASSWORD_MUST_CHANGE, GENERIC_ALL, GetLastError, HANDLE, HLOCAL, HWND, LPARAM,
-            LUID, LocalFree, RECT,
+            LUID, LocalFree, RECT, WIN32_ERROR,
         },
         NetworkManagement::NetManagement::{NetUserChangePassword, NetUserSetInfo, USER_INFO_1003},
         Security::{
@@ -43,7 +43,7 @@ use windows::{
             SM_REMOTESESSION, SetForegroundWindow,
         },
     },
-    core::{HRESULT, PCWSTR, PSTR, PWSTR, w},
+    core::{PCWSTR, PSTR, PWSTR, w},
 };
 use windows_core::BOOL;
 
@@ -103,6 +103,17 @@ pub(crate) trait ForegroundControl {
 }
 
 pub(crate) struct RealSyscalls;
+
+/// The plain `u32` that `Net*` calls return (`NET_API_STATUS`), a Win32 error code.
+pub(crate) trait NetApiStatus {
+    fn ok(self) -> windows::core::Result<()>;
+}
+
+impl NetApiStatus for u32 {
+    fn ok(self) -> windows::core::Result<()> {
+        WIN32_ERROR(self).ok()
+    }
+}
 
 pub(crate) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -266,7 +277,7 @@ impl LocalAccountPassword for RealSyscalls {
 
         // SAFETY: both strings are NUL-terminated and, like `info`, outlive the
         // call; level 1003 matches `info`'s type, and the password is only read.
-        let status = unsafe {
+        unsafe {
             NetUserSetInfo(
                 PCWSTR::null(),
                 PCWSTR(username_wide.as_ptr()),
@@ -274,13 +285,8 @@ impl LocalAccountPassword for RealSyscalls {
                 (&raw const info).cast::<u8>(),
                 None,
             )
-        };
-
-        // `NET_API_STATUS` is a Win32 error code, so it stays readable.
-        if status != 0 {
-            return Err(HRESULT::from_win32(status).into());
         }
-        Ok(())
+        .ok()
     }
 
     fn change(&self, username: &str, old: &str, new: &str) -> windows::core::Result<()> {
@@ -289,19 +295,15 @@ impl LocalAccountPassword for RealSyscalls {
         let new_wide = wide(new);
 
         // SAFETY: all three strings are NUL-terminated and outlive the call.
-        let status = unsafe {
+        unsafe {
             NetUserChangePassword(
                 PCWSTR::null(),
                 PCWSTR(username_wide.as_ptr()),
                 PCWSTR(old_wide.as_ptr()),
                 PCWSTR(new_wide.as_ptr()),
             )
-        };
-
-        if status != 0 {
-            return Err(HRESULT::from_win32(status).into());
         }
-        Ok(())
+        .ok()
     }
 
     fn validate(&self, username: &str, password: &str) -> windows::core::Result<PasswordCheck> {
@@ -534,9 +536,7 @@ pub(crate) fn enable_privilege(name: PCWSTR, display: &str) -> windows::core::Re
                     "{display} is not held by this token at all (running as {})",
                     current_token_identity()
                 );
-                return Err(windows::core::Error::from(HRESULT::from_win32(
-                    ERROR_NOT_ALL_ASSIGNED.0,
-                )));
+                return ERROR_NOT_ALL_ASSIGNED.ok();
             }
             Ok(())
         })();
@@ -598,15 +598,20 @@ pub(crate) fn service_account_token(
 /// bytes for the Win32 calls that want a `PSID`, but the keyring store (like the
 /// interactive user's, `credential.rs`) is keyed by the string form.
 pub(crate) fn sid_to_string(sid: &[u8]) -> windows::core::Result<String> {
-    // SAFETY: `sid` holds a SID from `LookupAccountNameW` and is only read;
-    // `wide_sid` is read only after the conversion succeeded, and freed with
-    // `LocalFree` exactly once as the API requires.
+    // SAFETY: `sid` holds a SID from `LookupAccountNameW`.
+    unsafe { psid_to_string(PSID(sid.as_ptr().cast_mut().cast::<c_void>())) }
+}
+
+/// # Safety
+///
+/// `sid` must point at a valid SID.
+pub(crate) unsafe fn psid_to_string(sid: PSID) -> windows::core::Result<String> {
+    // SAFETY: `sid` is valid per the caller's contract and only read; `wide_sid`
+    // is read only after the conversion succeeded, and freed with `LocalFree`
+    // exactly once as the API requires.
     unsafe {
         let mut wide_sid = PWSTR(std::ptr::null_mut());
-        ConvertSidToStringSidW(
-            PSID(sid.as_ptr().cast_mut().cast::<c_void>()),
-            &raw mut wide_sid,
-        )?;
+        ConvertSidToStringSidW(sid, &raw mut wide_sid)?;
         let result = String::from_utf16_lossy(wide_sid.as_wide());
         let _ = LocalFree(Some(HLOCAL(wide_sid.0.cast::<c_void>())));
         Ok(result)

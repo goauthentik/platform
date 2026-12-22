@@ -4,16 +4,18 @@
 //! `ak_browser.exe`, whose service account cannot reach `ak-sysd`'s pipe
 //! (`BROWSER_PRIVILEGE.md`).
 
+use std::time::Duration;
+
 use ak_platform::{
     generated::{
         ping::{capabilities_response::Capability, ping_client::PingClient},
         sys_auth::{
-            InteractiveAuthAsyncRequest, TokenAuthRequest,
+            InteractiveAuthAsyncRequest, NewAccountRequest, TokenAuthRequest,
             system_auth_interactive_client::SystemAuthInteractiveClient,
             system_auth_token_client::SystemAuthTokenClient,
         },
     },
-    grpc::grpc_request,
+    grpc::{grpc_request, grpc_request_timeout},
 };
 use eyre::Result;
 use serde::{Deserialize, Serialize};
@@ -47,6 +49,57 @@ pub(crate) fn sys_caps() -> Result<Capabilities> {
     };
     key.encode(&caps)?;
     Ok(caps)
+}
+
+/// Next to the cached [`Capabilities`], but refreshed whenever `ak-sysd` answers: it is
+/// a setting, which can change at any time.
+const OTHER_USER_TILE_VALUE: &str = "other_user_tile";
+/// `LogonUI` waits for this before it can draw the tiles.
+const OTHER_USER_TILE_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Whether to show the tile that isn't tied to an account. The last known answer when
+/// `ak-sysd` can't be asked, as it may still be starting when the logon screen shows.
+/// Whether it may create accounts is up to `ak-sysd`, see [`sys_new_account`].
+pub(crate) fn shows_other_user_tile() -> bool {
+    let key = winreg::RegKey::predef(HKEY_LOCAL_MACHINE)
+        .create_subkey(CAPABILITIES_KEY)
+        .map(|(key, _disp)| key);
+    let live = grpc_request_timeout(OTHER_USER_TILE_TIMEOUT, async |ch| {
+        Ok(PingClient::new(ch).capabilities(()).await?)
+    });
+    match live {
+        Ok(response) => {
+            let enabled = response
+                .into_inner()
+                .capabilities
+                .contains(&i32::from(Capability::AuthOtherUserTile));
+            if let Err(e) =
+                key.and_then(|k| k.set_value(OTHER_USER_TILE_VALUE, &u32::from(enabled)))
+            {
+                log::debug!("could not cache whether to show the other user tile: {e}");
+            }
+            enabled
+        }
+        Err(e) => {
+            log::debug!("could not ask whether to show the other user tile: {e}");
+            key.and_then(|k| k.get_value::<u32, _>(OTHER_USER_TILE_VALUE))
+                .is_ok_and(|v| v != 0)
+        }
+    }
+}
+
+/// Display name for the new account of `username`, who just authenticated. Fails if
+/// `ak-sysd` doesn't allow creating accounts.
+pub(crate) fn sys_new_account(username: &str) -> Result<String> {
+    Ok(grpc_request(async |ch| {
+        Ok(SystemAuthTokenClient::new(ch)
+            .new_account(NewAccountRequest {
+                username: username.to_owned(),
+            })
+            .await?)
+    })?
+    .into_inner()
+    .name)
 }
 
 pub(crate) struct AuthStartAsync {

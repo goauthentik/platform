@@ -989,17 +989,9 @@ impl serde::Serialize for NewAccountResponse {
         if !self.name.is_empty() {
             len += 1;
         }
-        if !self.picture.is_empty() {
-            len += 1;
-        }
         let mut struct_ser = serializer.serialize_struct("sys_auth.NewAccountResponse", len)?;
         if !self.name.is_empty() {
             struct_ser.serialize_field("name", &self.name)?;
-        }
-        if !self.picture.is_empty() {
-            #[allow(clippy::needless_borrow)]
-            #[allow(clippy::needless_borrows_for_generic_args)]
-            struct_ser.serialize_field("picture", pbjson::private::base64::encode(&self.picture).as_str())?;
         }
         struct_ser.end()
     }
@@ -1012,13 +1004,11 @@ impl<'de> serde::Deserialize<'de> for NewAccountResponse {
     {
         const FIELDS: &[&str] = &[
             "name",
-            "picture",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Name,
-            Picture,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -1041,7 +1031,6 @@ impl<'de> serde::Deserialize<'de> for NewAccountResponse {
                     {
                         match value {
                             "name" => Ok(GeneratedField::Name),
-                            "picture" => Ok(GeneratedField::Picture),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -1062,7 +1051,6 @@ impl<'de> serde::Deserialize<'de> for NewAccountResponse {
                     V: serde::de::MapAccess<'de>,
             {
                 let mut name__ = None;
-                let mut picture__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Name => {
@@ -1071,19 +1059,10 @@ impl<'de> serde::Deserialize<'de> for NewAccountResponse {
                             }
                             name__ = Some(map_.next_value()?);
                         }
-                        GeneratedField::Picture => {
-                            if picture__.is_some() {
-                                return Err(serde::de::Error::duplicate_field("picture"));
-                            }
-                            picture__ = 
-                                Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
-                            ;
-                        }
                     }
                 }
                 Ok(NewAccountResponse {
                     name: name__.unwrap_or_default(),
-                    picture: picture__.unwrap_or_default(),
                 })
             }
         }
