@@ -42,7 +42,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2
         with:
           tool: cargo-llvm-cov nextest
       - run: make ci-test-rust
@@ -157,7 +157,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2
         with:
           tool: cargo-deny
       - run: make ci-lint-rustfmt ci-lint-clippy ci-lint-cargo-deny
@@ -245,7 +245,7 @@ jobs:
         with:
           name: authentik_package-linux-${{ matrix.platform }}-e2e
           path: bin/
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2
         with:
           tool: nextest
       - run: make test-e2e-pkg-ci
@@ -283,7 +283,7 @@ jobs:
           pattern: authentik_{package-linux-ubuntu-26.04,ubuntu-26.04_ak-agent,ubuntu-26.04_ak-cli,ubuntu-26.04_ak-nss,ubuntu-26.04_ak-pam}-e2e
           path: bin/
           merge-multiple: true
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2
         with:
           tool: cargo-llvm-cov nextest
       - run: chmod +x bin/agent/ak-agent bin/cli/ak bin/sysd/ak-sysd
