@@ -22,7 +22,7 @@ struct BridgeTests {
     @Test func socketPathDefault() {
         #expect(SysdBridge.shared.getSocketPath(id: .defaultSocket) == "/var/run/authentik-sysd.sock")
         #expect(
-            SysdBridge.shared.getSocketPath(id: .ctrlSocket) == 
+            SysdBridge.shared.getSocketPath(id: .ctrlSocket) ==
             "/var/run/authentik-sysd-ctrl.sock"
         )
     }
@@ -66,6 +66,7 @@ struct SysdBridgeIntegrationTests {
         let auth = try await bridge.authInteractive()
         #expect(!auth.URL.isEmpty)
         #expect(!auth.DTH.isEmpty)
+        #expect(!auth.DTHv2.isEmpty)
         #expect(URL(string: auth.URL) != nil)
     }
 }

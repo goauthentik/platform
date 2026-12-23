@@ -114,7 +114,7 @@ pub(crate) fn close(app: &AppHandle) {
 /// pipe and a read error both cancel, but only one of the three is the provider
 /// asking — a bad handle reads as an immediate error and tears the window down
 /// the instant it opens — so each logs separately.
-pub(crate) fn watch_control_pipe<F: Fn(String, String) + Send + 'static>(
+pub(crate) fn watch_control_pipe<F: Fn(String, String, String) + Send + 'static>(
     mut pipe: File,
     app: AppHandle,
     completion: Arc<Completion>,
@@ -123,9 +123,13 @@ pub(crate) fn watch_control_pipe<F: Fn(String, String) + Send + 'static>(
     std::thread::spawn(move || {
         loop {
             match ak_ee_wcp_wire::read_host_command(&mut pipe) {
-                Ok(Some(HostCommand::StartSignIn { url, header_token })) => {
+                Ok(Some(HostCommand::StartSignIn {
+                    url,
+                    header_token,
+                    header_token_v2,
+                })) => {
                     log::info!("credential provider asked the window to start signing in");
-                    on_start(url, header_token);
+                    on_start(url, header_token, header_token_v2);
                     // Keep reading: until the redirect fires, this pipe is the
                     // only way the provider can call the flow off.
                 }

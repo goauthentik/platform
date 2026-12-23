@@ -63,6 +63,7 @@ pub(crate) fn navigate_with_header(
     window: &tauri::WebviewWindow,
     app: tauri::AppHandle,
     header_token: String,
+    header_token_v2: String,
     sign_in_url: String,
     origin: String,
 ) {
@@ -105,6 +106,9 @@ pub(crate) fn navigate_with_header(
 
         let header = HSTRING::from(ak_ee_wcp_wire::AUTH_HEADER_NAME);
         let token = HSTRING::from(header_token.as_str());
+        let header_v2 = HSTRING::from(ak_ee_wcp_wire::AUTH_HEADER_V2_NAME);
+        let token_v2 =
+            (!header_token_v2.is_empty()).then(|| HSTRING::from(header_token_v2.as_str()));
         // Zero means the filter and the requests disagree, which nothing else
         // reports.
         let injected = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -127,7 +131,13 @@ pub(crate) fn navigate_with_header(
                         raw.to_string().unwrap_or_default()
                     };
 
-                    match request.Headers().and_then(|h| h.SetHeader(&header, &token)) {
+                    let headers = request.Headers();
+                    if let (Ok(h), Some(token_v2)) = (&headers, &token_v2)
+                        && let Err(e) = h.SetHeader(&header_v2, token_v2)
+                    {
+                        log::error!("could not set the v2 header on {uri}: {e}");
+                    }
+                    match headers.and_then(|h| h.SetHeader(&header, &token)) {
                         Ok(()) => {
                             let n = injected_handler
                                 .fetch_add(1, std::sync::atomic::Ordering::SeqCst)

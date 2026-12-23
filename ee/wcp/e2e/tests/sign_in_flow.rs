@@ -27,6 +27,7 @@ use windows::{
 };
 
 const HEADER_TOKEN: &str = "header-token-under-test";
+const HEADER_TOKEN_V2: &str = "header-token-v2-under-test";
 const VALID_TOKEN: &str = "valid-token-under-test";
 const USERNAME: &str = "e2e-user";
 
@@ -43,6 +44,7 @@ async fn setup(user: TestUser, server: RedirectServer) -> Fixture {
     let mock = mock_sysd::start(mock_sysd::MockConfig {
         interactive_auth_url: server.url.clone(),
         header_token: HEADER_TOKEN.to_string(),
+        header_token_v2: HEADER_TOKEN_V2.to_string(),
         valid_token: VALID_TOKEN.to_string(),
         username: USERNAME.to_string(),
     })
@@ -205,6 +207,14 @@ async fn completed_sign_in_serializes_a_credential() {
         headers.iter().all(|h| h.as_deref() == Some(HEADER_TOKEN)),
         "every request should carry {}: {HEADER_TOKEN}, got {headers:?}",
         ak_ee_wcp_wire::AUTH_HEADER_NAME
+    );
+    let headers_v2 = fixture.server.observed_auth_v2_headers();
+    assert!(
+        headers_v2
+            .iter()
+            .all(|h| h.as_deref() == Some(HEADER_TOKEN_V2)),
+        "every request should carry {}: {HEADER_TOKEN_V2}, got {headers_v2:?}",
+        ak_ee_wcp_wire::AUTH_HEADER_V2_NAME
     );
 }
 

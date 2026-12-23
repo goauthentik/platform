@@ -5,7 +5,7 @@ use ak_platform::generated::sys_auth::{
     InteractiveAuthResult, InteractiveChallenge, TokenAuthRequest,
     interactive_challenge::PromptMeta, system_auth_token_server::SystemAuthToken as _,
 };
-use ak_sysd_core::device_token_hash;
+use ak_sysd_core::{device_token_hash, sign_endpoint_token};
 use authentik_client::{
     apis::endpoints_api::endpoints_agents_connectors_auth_ia_create,
     models::{
@@ -176,6 +176,9 @@ impl InteractiveAuthTransaction {
             .map_err(|e| Status::internal(format!("failed to start interactive auth: {e}")))?;
 
         let dth = device_token_hash(&self.domain.cfg.token);
+        let serial = ak_platform_facts::serial().map_err(to_status)?;
+        let dth_v2 = sign_endpoint_token(&self.domain.cfg.token, &serial).map_err(to_status)?;
+
         let (client, captured) =
             redirect_scheme::build_finish_client(self.fex.cookie_jar()).map_err(to_status)?;
 
@@ -183,6 +186,7 @@ impl InteractiveAuthTransaction {
         let _ = client
             .get(&ia.url)
             .header("X-Authentik-Platform-Auth-DTH", &dth)
+            .header("X-Authentik-Platform-Auth-DTH-V2", dth_v2)
             .send()
             .await;
 

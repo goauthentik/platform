@@ -110,6 +110,7 @@ message InteractiveAuthAsyncRequest {
 message InteractiveAuthAsyncResponse {
   string url = 1;
   string header_token = 2;
+  string header_token_v2 = 3;
 }
 
 message SystemAuthorizeRequest {
