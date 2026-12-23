@@ -74,6 +74,8 @@ impl LogBuilder {
         self.filter.push(("os_info".to_owned(), LevelFilter::Warn));
         self.filter
             .push(("tracing::span".to_owned(), LevelFilter::Warn));
+        self.filter
+            .push(("zbus::connection".to_owned(), LevelFilter::Warn));
         self
     }
 
