@@ -20,10 +20,10 @@
             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
             <subviews>
                 <wkWebView wantsLayer="YES" translatesAutoresizingMaskIntoConstraints="NO" id="g0D-ah-5cf">
-                    <rect key="frame" x="0.0" y="0.0" width="623" height="560"/>
+                    <rect key="frame" x="20" y="70" width="583" height="470"/>
                     <constraints>
-                        <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="580" id="0eL-nF-AFn"/>
-                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="560" id="lGz-r6-Jzy"/>
+                        <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="540" id="0eL-nF-AFn"/>
+                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="470" id="lGz-r6-Jzy"/>
                     </constraints>
                     <wkWebViewConfiguration key="configuration">
                         <audiovisualMediaTypes key="mediaTypesRequiringUserActionForPlayback" none="YES"/>
@@ -48,10 +48,10 @@ Gw
                 </button>
             </subviews>
             <constraints>
-                <constraint firstAttribute="bottom" secondItem="g0D-ah-5cf" secondAttribute="bottom" id="TG4-xb-neE"/>
-                <constraint firstItem="g0D-ah-5cf" firstAttribute="leading" secondItem="Hz6-mo-xeY" secondAttribute="leading" id="VRh-Mp-tdt"/>
-                <constraint firstItem="g0D-ah-5cf" firstAttribute="top" secondItem="Hz6-mo-xeY" secondAttribute="top" id="YKK-at-gek"/>
-                <constraint firstAttribute="trailing" secondItem="g0D-ah-5cf" secondAttribute="trailing" id="aiJ-0d-7TV"/>
+                <constraint firstAttribute="bottom" secondItem="g0D-ah-5cf" secondAttribute="bottom" constant="70" id="TG4-xb-neE"/>
+                <constraint firstItem="g0D-ah-5cf" firstAttribute="leading" secondItem="Hz6-mo-xeY" secondAttribute="leading" constant="20" id="VRh-Mp-tdt"/>
+                <constraint firstItem="g0D-ah-5cf" firstAttribute="top" secondItem="Hz6-mo-xeY" secondAttribute="top" constant="20" id="YKK-at-gek"/>
+                <constraint firstAttribute="trailing" secondItem="g0D-ah-5cf" secondAttribute="trailing" constant="20" id="aiJ-0d-7TV"/>
                 <constraint firstItem="VNj-fQ-z4L" firstAttribute="leading" secondItem="Hz6-mo-xeY" secondAttribute="leading" constant="20" id="kAr-eU-gqk"/>
                 <constraint firstAttribute="bottom" secondItem="VNj-fQ-z4L" secondAttribute="bottom" constant="20" id="cBt-Bo-t20"/>
             </constraints>
