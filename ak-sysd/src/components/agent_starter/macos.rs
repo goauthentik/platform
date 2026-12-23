@@ -26,7 +26,8 @@ pub(super) fn run(path: &str, user: &str, env: &[(&str, &str)]) -> Result<()> {
         bail!("path is not an .app directory: {path}");
     }
     let mut cmd = Command::new("sudo");
-    cmd.args(["-H", "-u", user, "/usr/bin/open"]);
+    // -g: started unprompted, so don't take focus from what the user is doing
+    cmd.args(["-H", "-u", user, "/usr/bin/open", "-g"]);
     for (k, v) in env {
         cmd.arg("--env").arg(format!("{k}={v}"));
     }

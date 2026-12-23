@@ -52,7 +52,11 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
     // Created before tauri so commands never see unmanaged state.
     let agent = rt.block_on(ak_agent::agent::Agent::new())?;
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Starts in the tray, so launching must not steal focus; `show_main` focuses explicitly.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(false);
+    builder
         .manage(agent.clone())
         .manage(cmd::page::PendingPage::default())
         .plugin(tauri_plugin_sentry::init(guard))
