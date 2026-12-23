@@ -40,13 +40,9 @@ class AuthenticationViewController: NSViewController, WKNavigationDelegate {
         Sentry.flush()
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        // Ask the host for the XIB's design size; on macOS 26+ the host otherwise picks its own
-        // (smaller) size. The XIB's constraints still let the view shrink if the host ignores this.
-        self.preferredContentSize = self.view.frame.size
-    }
-
+    // The host sizes the sheet from the XIB's required constraints, and Platform SSO registration caps
+    // it at 760x560. The XIB's minimum has to be exactly 560 high: anything taller is cut off, and
+    // without a required height the web view collapses.
     private var loggedSize: NSSize?
 
     override func viewDidLayout() {
