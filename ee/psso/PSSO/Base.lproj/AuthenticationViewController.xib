@@ -23,7 +23,7 @@
                     <rect key="frame" x="20" y="70" width="583" height="470"/>
                     <constraints>
                         <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="540" id="0eL-nF-AFn"/>
-                        <constraint firstAttribute="height" relation="greaterThanOrEqual" priority="250" constant="470" id="lGz-r6-Jzy"/>
+                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="470" id="lGz-r6-Jzy"/>
                     </constraints>
                     <wkWebViewConfiguration key="configuration">
                         <audiovisualMediaTypes key="mediaTypesRequiringUserActionForPlayback" none="YES"/>

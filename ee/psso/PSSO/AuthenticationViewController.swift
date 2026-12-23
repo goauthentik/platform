@@ -40,9 +40,9 @@ class AuthenticationViewController: NSViewController, WKNavigationDelegate {
         Sentry.flush()
     }
 
-    // Don't set preferredContentSize: AppKit then pins the extension's window to it, and the view is
-    // cut off when the host asks for less. Platform SSO registration caps the view at 760x560, which
-    // is why the XIB is 560 high.
+    // The host sizes the sheet from the XIB's required constraints, and Platform SSO registration caps
+    // it at 760x560. The XIB's minimum has to be exactly 560 high: anything taller is cut off, and
+    // without a required height the web view collapses.
     private var loggedSize: NSSize?
 
     override func viewDidLayout() {
