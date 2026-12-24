@@ -176,8 +176,8 @@ importers:
   ak-agent-desktop:
     dependencies:
       '@carbon/icons':
-        specifier: ~11.93.0
-        version: 11.93.0
+        specifier: ~11.94.0
+        version: 11.94.0
       '@goauthentik/api':
         specifier: ^2026.11.1
         version: 2026.11.1
@@ -321,8 +321,8 @@ packages:
     resolution: {integrity: sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg==}
     engines: {node: '>=6.9.0'}
 
-  '@carbon/icons@11.93.0':
-    resolution: {integrity: sha512-4bHefe+RadNACGH3cZuW6e8p6jOEHLV3K1SYn2LfJXXhwI9fHCQKB8n7jN/N9tFXeBier/3xU+ZQi45Ua04Oag==}
+  '@carbon/icons@11.94.0':
+    resolution: {integrity: sha512-hKqrxI8rJszEbf3qWEeZPhJuKxKaFAOfviqBoxux0aO/CrSzGazFapmX9tJ04eXtuGZfoonn+BgwNOgDF/x4mg==}
 
   '@cspell/cspell-bundled-dicts@10.7.0':
     resolution: {integrity: sha512-pPFGNo2Ok03ZZcesNU+hC3aoz8h4bYq0gSMpbMRkrhfxsc+bV3fs1ZEferZ0pJyE3xWroSfn1AyUDT6NBpR08g==}
@@ -2544,7 +2544,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
 
-  '@carbon/icons@11.93.0':
+  '@carbon/icons@11.94.0':
     dependencies:
       '@ibm/telemetry-js': 1.12.0
 
