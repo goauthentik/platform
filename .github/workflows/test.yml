@@ -45,6 +45,20 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
         with:
           tool: cargo-llvm-cov nextest
+      # Private CA for ak-platform/tests/private_ca.rs. crtls runs as root in its container,
+      # so hand the 0700 dir and 0600 keys back to the runner user.
+      - if: runner.os == 'Linux'
+        uses: docker://ghcr.io/beryju/crtls@sha256:19a2d48552b3ab51977397cb1b51a457f1be2986d67cd27f83e7409efdbfe50d
+        with:
+          args: ca generate -o cache/private-ca
+      - if: runner.os == 'Linux'
+        uses: docker://ghcr.io/beryju/crtls@sha256:19a2d48552b3ab51977397cb1b51a457f1be2986d67cd27f83e7409efdbfe50d
+        with:
+          args: cert generate localhost -o cache/private-ca
+      - if: runner.os == 'Linux'
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" cache/private-ca
+          echo "AK_TEST_PRIVATE_CA_DIR=$PWD/cache/private-ca" >> "$GITHUB_ENV"
       - run: make ci-test-rust
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
