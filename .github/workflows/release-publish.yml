@@ -177,6 +177,8 @@ jobs:
           cp "packages/authentik_package-macos/authentik Agent Installer.pkg" release/authentik.Agent.Installer.pkg
           cp "packages/authentik_package-windows/authentik Agent Installer.msi" release/authentik.Agent.Installer.msi
           cp packages/authentik_package-linux-*/*/*.pkg.tar.zst release/
+          cp packages/authentik_package-linux-*/*/*.deb release/
+          cp packages/authentik_package-linux-*/*/*.rpm release/
           cd release
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
