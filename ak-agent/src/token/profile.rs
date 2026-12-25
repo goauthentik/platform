@@ -67,6 +67,9 @@ pub struct RenewFailure {
     refresh_token: String,
 }
 
+/// Time between renewal attempts once the access token has expired.
+const RENEW_RETRY_INTERVAL: Duration = Duration::from_secs(30);
+
 /// Minimum time between two fetches of a key set that's missing a token's key.
 const JWKS_REFETCH_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -289,19 +292,10 @@ impl ProfileTokenManager {
                         );
                         return;
                     }
-                    Some(profile) => {
-                        let dur = Self::time_until_expiry(&profile.access_token());
-                        match dur.to_std() {
-                            Ok(d) => d,
-                            Err(e) => {
-                                tracing::warn!(
-                                    "couldn't convert duration {dur:?} to std, defaulting to 30s: \
-                                     {e:?}"
-                                );
-                                Duration::from_secs(30)
-                            }
-                        }
-                    }
+                    Some(profile) => Self::renew_delay(
+                        Self::time_until_expiry(&profile.access_token()),
+                        failed.read().await.is_some(),
+                    ),
                 }
             };
 
@@ -457,6 +451,17 @@ impl ProfileTokenManager {
         claims.exp - Utc::now()
     }
 
+    /// How long to wait before the next renewal. An already expired token (e.g. after the
+    /// machine was asleep) is renewed right away, unless the last attempt failed, then it's
+    /// retried every [`RENEW_RETRY_INTERVAL`].
+    fn renew_delay(until_expiry: TimeDelta, last_failed: bool) -> Duration {
+        match until_expiry.to_std() {
+            Ok(d) => d,
+            Err(_) if last_failed => RENEW_RETRY_INTERVAL,
+            Err(_) => Duration::ZERO,
+        }
+    }
+
     fn is_expired(e: &jsonwebtoken::errors::Error) -> bool {
         matches!(e.kind(), jsonwebtoken::errors::ErrorKind::ExpiredSignature)
     }
@@ -494,6 +499,24 @@ mod tests {
             *fetched -= JWKS_REFETCH_INTERVAL;
         }
         assert!(jwks.for_token(&token).await.is_err());
+    }
+
+    #[test]
+    fn renew_delay_handles_expired_token() {
+        assert_eq!(
+            ProfileTokenManager::renew_delay(TimeDelta::seconds(10), false),
+            Duration::from_secs(10)
+        );
+        // Expired while asleep: renew right away instead of failing the conversion.
+        assert_eq!(
+            ProfileTokenManager::renew_delay(TimeDelta::seconds(-282_463), false),
+            Duration::ZERO
+        );
+        // Still expired after a failed renewal: back off rather than spin.
+        assert_eq!(
+            ProfileTokenManager::renew_delay(TimeDelta::seconds(-282_463), true),
+            RENEW_RETRY_INTERVAL
+        );
     }
 
     #[tokio::test]
