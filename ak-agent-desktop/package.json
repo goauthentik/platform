@@ -30,7 +30,7 @@
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",
         "tauri-plugin-sentry-api": "^0.9.0",
-        "typescript": "^7.0.2",
+        "typescript": "^7.1.2",
         "vite": "^8.4.4"
     },
     "engines": {
