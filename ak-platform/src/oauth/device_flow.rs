@@ -82,7 +82,15 @@ pub async fn request_device_authorization(
         let body = res.text().await.unwrap_or_default();
         let message = error_message(&headers, &body);
         if let Ok(err) = serde_json::from_str::<TokenErrorResponse>(&body) {
-            return Err(OAuthError(err.error, message).into());
+            let display = if err.error == "invalid_client" {
+                format!(
+                    "{message} (client_id={client_id:?}, endpoint={device_code_url}; check that \
+                     the provider exists and uses client type Public)"
+                )
+            } else {
+                message
+            };
+            return Err(OAuthError(err.error, display).into());
         }
         bail!("device authorization request failed: {message}");
     }
@@ -316,6 +324,34 @@ mod tests {
             err.downcast_ref::<OAuthError>().map(|e| e.0.as_str()),
             Some("dpop_jkt_not_allowed")
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn request_device_authorization_invalid_client_includes_context() -> Result<()> {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/device/"))
+            .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+                "error": "invalid_client",
+                "error_description": "Client authentication failed"
+            })))
+            .mount(&server)
+            .await;
+
+        let url = Url::parse(&format!("{}/device/", server.uri()))?;
+        let err = request_device_authorization(&url, "my-client", &["openid"], None, "ua")
+            .await
+            .err()
+            .ok_or_else(|| eyre!("expected error"))?;
+        assert_eq!(
+            err.downcast_ref::<OAuthError>().map(|e| e.0.as_str()),
+            Some("invalid_client")
+        );
+        let msg = err.to_string();
+        assert!(msg.contains("my-client"), "missing client_id: {msg}");
+        assert!(msg.contains(url.as_str()), "missing endpoint: {msg}");
+        assert!(msg.contains("Public"), "missing public-client hint: {msg}");
         Ok(())
     }
 
