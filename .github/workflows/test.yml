@@ -329,6 +329,13 @@ jobs:
             /etc/apparmor.d/abstractions/nameservice.d/authentik
           sudo systemctl reload apparmor.service
           sudo aa-status | grep -q unix-chkpwd
+      # tests/fido.rs creates a virtual security key over UHID in the test process
+      # and enrolls it on the URL the test machine uses.
+      - name: Set up virtual security key
+        run: |
+          sudo modprobe uhid
+          sudo chmod 666 /dev/uhid
+          echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
       - env:
           AK_PASSWORD: ${{ steps.setup.outputs.admin_password }}
           AK_TOKEN: ${{ steps.setup.outputs.admin_token }}

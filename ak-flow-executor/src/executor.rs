@@ -30,6 +30,8 @@ use crate::{
 
 pub const HEADER_AUTHENTIK_REMOTE_IP: &str = "X-authentik-remote-ip";
 pub const HEADER_AUTHENTIK_OUTPOST_TOKEN: &str = "X-authentik-outpost-token";
+const HEADER_AUTHENTIK_CSRF: &str = "X-authentik-CSRF";
+const CSRF_COOKIE: &str = "authentik_csrf";
 
 #[derive(Debug)]
 pub enum FlowError {
@@ -79,8 +81,9 @@ impl FlowExecutor {
         flow_slug: String,
         ref_config: Configuration,
         mut headers: HeaderMap,
+        jar: Option<Arc<CookieStoreMutex>>,
     ) -> Result<Self, FlowError> {
-        let jar = Arc::new(CookieStoreMutex::new(CookieStore::new()));
+        let jar = jar.unwrap_or_else(|| Arc::new(CookieStoreMutex::new(CookieStore::new())));
         let mut cfg = Configuration::new();
         cfg.user_agent = Some(ak_meta::user_agent());
         cfg.base_path.clone_from(&ref_config.base_path);
@@ -91,6 +94,9 @@ impl FlowExecutor {
                     .map_err(|e| FlowError::Other(eyre::eyre!(e)))?,
             );
         }
+        let base_url =
+            url::Url::parse(&cfg.base_path).map_err(|e| FlowError::Other(eyre::eyre!(e)))?;
+        let csrf_jar = Arc::clone(&jar);
         cfg.client = reqwest_middleware::ClientBuilder::new(
             client_builder()
                 // NOTE: only `cookie_provider` here — calling `cookie_store(true)`
@@ -98,9 +104,24 @@ impl FlowExecutor {
                 // one (per reqwest docs), leaving `cookie_jar()` empty so the finish
                 // redirect client can't reuse the authenticated session.
                 .cookie_provider(Arc::clone(&jar))
+                .default_headers(headers)
                 .build()
                 .map_err(|e| FlowError::Other(eyre::eyre!(e)))?,
         )
+        // An authenticated session needs the CSRF token on writes, like a browser sends it.
+        .with_init(move |req: reqwest_middleware::RequestBuilder| {
+            let token = csrf_jar.lock().ok().and_then(|store| {
+                store
+                    .matches(&base_url)
+                    .into_iter()
+                    .find(|c| c.name() == CSRF_COOKIE)
+                    .map(|c| c.value().to_owned())
+            });
+            match token {
+                Some(token) => req.header(HEADER_AUTHENTIK_CSRF, token),
+                None => req,
+            }
+        })
         .build();
         Ok(Self {
             flow_slug,
@@ -384,7 +405,8 @@ mod tests {
 
         let mut ref_config = Configuration::new();
         ref_config.base_path = server.url_str("/").trim_end_matches('/').to_string();
-        let fex = FlowExecutor::new("test-flow".to_string(), ref_config, HeaderMap::new()).unwrap();
+        let fex =
+            FlowExecutor::new("test-flow".to_string(), ref_config, HeaderMap::new(), None).unwrap();
 
         // Drive one request through the executor's client so the Set-Cookie lands
         // in the jar.
