@@ -218,6 +218,14 @@ pub async fn join_domain(tm: &TestMachine) -> Result<()> {
     bail!("akadmin not found in passwd after 20 attempts (~40 s)")
 }
 
+/// API client configuration for the authentik admin token.
+pub fn admin_api_config() -> AkConfig {
+    let mut config = AkConfig::new();
+    config.base_path = format!("{}/api/v3", local_authentik_url());
+    config.bearer_access_token = Some(authentik_token());
+    config
+}
+
 /// Removes all enrolled devices from authentik via the admin API.
 pub async fn cleanup_hosts() -> Result<()> {
     let base_url = local_authentik_url();
@@ -243,10 +251,7 @@ pub async fn cleanup_hosts() -> Result<()> {
         .wrap_err("invalid device list response")?;
     let count = results.len();
 
-    let mut config = AkConfig::new();
-    config.base_path = format!("{}/api/v3", base_url);
-    config.bearer_access_token = Some(token);
-
+    let config = admin_api_config();
     for device in results {
         if let Some(uuid) = device["device_uuid"].as_str() {
             endpoints_api::endpoints_devices_destroy(&config, uuid)

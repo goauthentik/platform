@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use authentik_client::apis::configuration::Configuration;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest_cookie_store::CookieStoreMutex;
 
 use crate::executor::{FlowError, FlowExecutor, HEADER_AUTHENTIK_REMOTE_IP, Solver};
 
@@ -12,6 +13,7 @@ pub struct FlowExecutorBuilder {
     solvers: Vec<Box<dyn Solver + Send + Sync>>,
     pub(crate) answers: HashMap<String, String>,
     pub(crate) headers: HeaderMap,
+    jar: Option<Arc<CookieStoreMutex>>,
 
     pending_err: Option<FlowError>,
 }
@@ -63,6 +65,14 @@ impl FlowExecutorBuilder {
         self
     }
 
+    /// Share cookies with another executor, e.g. to run a flow in the session
+    /// another executor authenticated.
+    #[must_use]
+    pub fn cookie_jar(mut self, jar: Arc<CookieStoreMutex>) -> Self {
+        self.jar = Some(jar);
+        self
+    }
+
     #[must_use]
     pub fn with_delegated_client_ip(mut self, ip: &str) -> Self {
         let value = match HeaderValue::from_str(ip).map_err(|e| FlowError::Other(eyre::eyre!(e))) {
@@ -92,7 +102,7 @@ impl FlowExecutorBuilder {
         let Some(ref_config) = self.ref_config else {
             return Err(FlowError::Other(eyre::eyre!("Missing reference config")));
         };
-        let mut fe = FlowExecutor::new(flow_slug, ref_config, self.headers)?;
+        let mut fe = FlowExecutor::new(flow_slug, ref_config, self.headers, self.jar)?;
         fe.answers = self.answers;
         if !self.solvers.is_empty() {
             fe.solvers = self.solvers;

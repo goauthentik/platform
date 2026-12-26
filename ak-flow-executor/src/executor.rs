@@ -79,8 +79,9 @@ impl FlowExecutor {
         flow_slug: String,
         ref_config: Configuration,
         mut headers: HeaderMap,
+        jar: Option<Arc<CookieStoreMutex>>,
     ) -> Result<Self, FlowError> {
-        let jar = Arc::new(CookieStoreMutex::new(CookieStore::new()));
+        let jar = jar.unwrap_or_else(|| Arc::new(CookieStoreMutex::new(CookieStore::new())));
         let mut cfg = Configuration::new();
         cfg.user_agent = Some(ak_meta::user_agent());
         cfg.base_path.clone_from(&ref_config.base_path);
@@ -384,7 +385,8 @@ mod tests {
 
         let mut ref_config = Configuration::new();
         ref_config.base_path = server.url_str("/").trim_end_matches('/').to_string();
-        let fex = FlowExecutor::new("test-flow".to_string(), ref_config, HeaderMap::new()).unwrap();
+        let fex =
+            FlowExecutor::new("test-flow".to_string(), ref_config, HeaderMap::new(), None).unwrap();
 
         // Drive one request through the executor's client so the Set-Cookie lands
         // in the jar.
