@@ -18,6 +18,27 @@ allow = [
 crate = "libnss"
 allow = ["LGPL-3.0"]
 
+# Virtual security key for ak-platform-e2e (tests/fido.rs); test-only, never shipped.
+[[licenses.exceptions]]
+crate = "soft-fido2"
+allow = ["AGPL-3.0-or-later"]
+
+[[licenses.exceptions]]
+crate = "soft-fido2-crypto"
+allow = ["AGPL-3.0-or-later"]
+
+[[licenses.exceptions]]
+crate = "soft-fido2-ctap"
+allow = ["AGPL-3.0-or-later"]
+
+[[licenses.exceptions]]
+crate = "soft-fido2-transport"
+allow = ["AGPL-3.0-or-later"]
+
+[[licenses.exceptions]]
+crate = "secstr"
+allow = ["Unlicense"]
+
 [licenses.private]
 ignore = true
 
