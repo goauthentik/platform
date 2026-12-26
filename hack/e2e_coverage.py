@@ -8,9 +8,10 @@ to be relative to the repo, and everything else is dropped: Codecov matches path
 to our files by name, so a dependency's src/api.rs would count as ak-cli/src/api.rs.
 """
 
-import json
+import re
 import subprocess
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,15 +36,46 @@ def source_files() -> set[str]:
     }
 
 
-def rewrite(lcov: str, sources: set[str]) -> str:
-    out = []
-    for record in lcov.split("end_of_record\n"):
-        path, _, rest = record.removeprefix("SF:").partition("\n")
-        for prefix in PREFIXES:
-            path = path.removeprefix(prefix)
-        if path in sources:
-            out.append(f"SF:{path}\n{rest}end_of_record\n")
-    return "".join(out)
+def repo_path(path: str) -> str:
+    for prefix in PREFIXES:
+        path = path.removeprefix(prefix)
+    return path
+
+
+def group_by_build_id(tools: Path, profiles: list[Path]) -> dict[str, list[Path]]:
+    """Group profiles by the binary that wrote them"""
+    by_signature = defaultdict(list)
+    for profile in profiles:
+        # %m_%p, with %m being the same for all profiles of a binary
+        by_signature[profile.name.rpartition("_")[0]].append(profile)
+    groups = defaultdict(list)
+    for group in by_signature.values():
+        shown = run(tools / "llvm-profdata", "show", "--binary-ids", group[0].resolve())
+        groups[shown.split()[-1]] += group
+    return groups
+
+
+def build_id(tools: Path, binary: Path) -> str:
+    notes = run(tools / "llvm-readobj", "--notes", binary.resolve())
+    match = re.search(r"Build ID: (\w+)", notes)
+    if not match:
+        sys.exit(f"{binary} has no build ID")
+    return match[1]
+
+
+def export(tools: Path, binary: Path, profiles: list[Path], merged: Path) -> str:
+    # Merged for each binary on its own: they share code that is compiled differently, which
+    # llvm-cov otherwise drops as mismatched.
+    profile_list = merged.with_suffix(".txt")
+    profile_list.write_text("".join(f"{p.resolve()}\n" for p in profiles))
+    run(
+        tools / "llvm-profdata", "merge", "-sparse", "-failure-mode=all",
+        "-f", profile_list.resolve(), "-o", merged.resolve(),
+    )
+    return run(
+        tools / "llvm-cov", "export", "-format=lcov",
+        f"-instr-profile={merged.resolve()}", binary.resolve(),
+    )
 
 
 def main() -> None:
@@ -51,31 +83,42 @@ def main() -> None:
     raw = [p for p in sorted(profiles.rglob("*.profraw")) if p.stat().st_size > 0]
     if not raw:
         sys.exit(f"No coverage found in {profiles}")
-    print(f"Merging {len(raw)} profiles")
 
     tools = Path(run("rustc", "--print", "target-libdir").strip()).parent / "bin"
     output.parent.mkdir(parents=True, exist_ok=True)
-    profile_list = output.with_suffix(".txt")
-    profile_list.write_text("".join(f"{p.resolve()}\n" for p in raw))
-    merged = output.with_suffix(".profdata")
-    run(
-        tools / "llvm-profdata", "merge", "-sparse", "-failure-mode=all",
-        "-f", profile_list.resolve(), "-o", merged.resolve(),
-    )
-
-    export = (tools / "llvm-cov", "export", f"-instr-profile={merged.resolve()}")
+    groups = group_by_build_id(tools, raw)
+    sources = source_files()
+    # Hits by line, by file
+    hits: dict[str, Counter[int]] = defaultdict(Counter)
     for binary in binaries:
-        summary = json.loads(run(*export, "-summary-only", binary.resolve()))
-        lines = summary["data"][0]["totals"]["lines"]
-        print(f"{binary.name}: {lines['covered']} lines covered")
-        if not lines["covered"]:
+        found = groups.pop(build_id(tools, binary), [])
+        if not found:
             print(f"::warning::No e2e coverage recorded for {binary.name}")
-
-    objects = [arg for binary in binaries for arg in ("-object", binary.resolve())]
-    lcov = rewrite(run(*export, "-format=lcov", *objects), source_files())
-    if not lcov:
+            continue
+        covered = set()
+        path = ""
+        merged = output.with_name(f"{output.stem}-{binary.name}.profdata")
+        for line in export(tools, binary, found, merged).splitlines():
+            key, _, value = line.partition(":")
+            if key == "SF":
+                path = repo_path(value)
+            elif key == "DA" and path in sources:
+                number, count = map(int, value.split(",")[:2])
+                hits[path][number] += count
+                if count:
+                    covered.add((path, number))
+        print(f"{binary.name}: {len(covered)} lines covered, {len(found)} profiles")
+    if groups:
+        unknown = sum(map(len, groups.values()))
+        print(f"::warning::{unknown} profiles are from none of the binaries")
+    if not hits:
         sys.exit("The coverage contains none of our source files")
-    output.write_text(lcov)
+
+    with output.open("w") as lcov:
+        for path, lines in sorted(hits.items()):
+            lcov.write(f"SF:{path}\n")
+            lcov.writelines(f"DA:{n},{count}\n" for n, count in sorted(lines.items()))
+            lcov.write("end_of_record\n")
 
 
 if __name__ == "__main__":
