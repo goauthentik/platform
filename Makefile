@@ -199,6 +199,10 @@ sentry-release:  ## Create and finalize the Sentry release for this version
 # These targets are used by GitHub actions to allow usage of matrix
 # which makes the YAML File a lot smaller
 
+# Once for all binaries, instead of having each build upload the shared target dir.
+ci-sentry-upload-symbols:
+	@$(call sentry_upload_symbols,"${TOP}cache/shared/release")
+
 ci--meta-debug:
 	$(CARGO) --version || echo "No rust installed"
 	$(CARGO) +nightly fmt --version || echo "No nightly rustfmt installed"

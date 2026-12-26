@@ -25,36 +25,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - ak-agent
-          - ak-agent-desktop
-          - ak-browser-support
-          - ak-cli
-          - ak-nss
-          - ak-pam
-          - ak-sysd
-          - ee/wcp
         platform: ${{ fromJSON(inputs.platforms) }}
+        target:
+          - all
+          - ak-agent-desktop
+          - ak-sysd
+        # Built with all others, except where they can't share dependencies:
         exclude:
-          # pam & nss are linux-only targets
-          - target: ak-pam
+          # On Linux, ak-agent-desktop needs webkit2gtk, so it's built directly
+          # on the runner instead of in the builder container.
+          - target: ak-agent-desktop
             platform: macos-26
-          - target: ak-pam
+          - target: ak-agent-desktop
             platform: windows-2025
-          - target: ak-nss
+          # On Windows, ak-sysd links the static CRT, as osquery does.
+          - target: ak-sysd
             platform: macos-26
-          - target: ak-nss
-            platform: windows-2025
-          # wcp is a windows-only credential provider
-          - target: ee/wcp
-            platform: macos-26
-          - target: ee/wcp
+          - target: ak-sysd
             platform: ubuntu-26.04
-          - target: ee/wcp
+          - target: ak-sysd
             platform: ubuntu-26.04-arm
     runs-on: ${{ matrix.platform }}
     env:
       CARGO_TERM_COLOR: always
+      # Read by the condition below, which can't use secrets. Not set for the
+      # builds, which would each upload the shared target dir.
+      HAS_SENTRY: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
     permissions:
       contents: read
     outputs:
@@ -64,15 +60,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
       # One compile cache per platform. The coverage build uses it too, as only
-      # our own crates are instrumented. Every target restores it; only
-      # ak-cli -- the slowest target, so the one that bounds the run -- saves
-      # it, and only on main: the repo has a 10 GiB cache budget, and a cache
-      # per target per branch blew through it, evicting everything within
-      # minutes so every build started cold.
+      # our own crates are instrumented. Only saved on main: the repo has a
+      # 10 GiB cache budget, and more caches than that evict each other within
+      # minutes, so every build started cold.
       #
       # Cache budget (compressed, as of 2026-12). Going over it evicts all of
       # these, so make room before adding another:
-      #   rs-build, 4 platforms            2.8 GB
+      #   rs-build, 4 platforms            4.5 GB (estimate)
       #   psso Rust dependencies           0.5 GB
       #   psso derived data                2.1 GB
       #   test_rs, macOS only              0.9 GB
@@ -90,18 +84,18 @@ jobs:
           # ubuntu-26.04-arm caches, which it can't use.
           restore-keys: |
             rs-build-${{ matrix.platform }}-lock-
-      # ak-agent-desktop needs webkit2gtk and builds directly on the runner.
       - name: Build builder image
-        if: startsWith(matrix.platform, 'ubuntu') && matrix.target != 'ak-agent-desktop'
+        if: startsWith(matrix.platform, 'ubuntu') && matrix.target == 'all'
         run: make containers/builder/build
-      - if: ${{ matrix.target == 'ak-agent-desktop' }}
+      # For ak-agent-desktop
+      - if: (matrix.target == 'all' && !startsWith(matrix.platform, 'ubuntu')) || matrix.target == 'ak-agent-desktop'
         uses: pnpm/action-setup@v6.1.1
         with:
           run_install: false
-      - if: ${{ matrix.target == 'ak-agent-desktop' }}
+      - if: (matrix.target == 'all' && !startsWith(matrix.platform, 'ubuntu')) || matrix.target == 'ak-agent-desktop'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: "${{ matrix.target }}/package.json"
+          node-version-file: "ak-agent-desktop/package.json"
           cache: "pnpm"
           cache-dependency-path: "pnpm-lock.yaml"
       # ubuntu builds run inside the builder container image, which already
@@ -116,34 +110,40 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           platform: ${{ matrix.platform }}
-      - run: |
-          make ${{ matrix.target }}/build
-        env:
-          RUST_BUILD_FLAGS: ${{ (matrix.target == 'ak-sysd' && matrix.platform == 'windows-2025') && '-C target-feature=+crt-static' || '' }}
-          RUST_COVERAGE: ${{ inputs.coverage }}
-          AK_IS_RELEASE: ${{ inputs.is_release }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-      # Artifact names cannot contain "/", so nested targets like ee/wcp need
-      # a slug. Doing it here rather than via a matrix `include` is deliberate:
-      # an include that matches no base combination *adds* a job, so pinning a
-      # name for ee/wcp+windows-2025 resurrected it even for ubuntu-only
-      # callers like the e2e build.
-      - id: slug
+      # The targets share most of their dependencies, so they're built one after
+      # another in the same target dir. Not in a single cargo call: that merges
+      # the features they enable, e.g. TPM support for ak-sysd into ak-nss.
+      - name: Build
         shell: bash
-        run: echo "target=${TARGET//\//-}" >> "$GITHUB_OUTPUT"
+        run: |
+          case "$TARGET-$RUNNER_OS" in
+            all-Linux) targets=(ak-cli ak-agent ak-sysd ak-browser-support ak-nss ak-pam) ;;
+            all-macOS) targets=(ak-cli ak-agent ak-sysd ak-browser-support ak-agent-desktop) ;;
+            all-Windows) targets=(ak-cli ak-agent ak-browser-support ak-agent-desktop ee/wcp) ;;
+            *) targets=("$TARGET") ;;
+          esac
+          make "${targets[@]/%//build}" WCP_TARGET_DIR=cache/shared
         env:
           TARGET: ${{ matrix.target }}
+          RUST_BUILD_FLAGS: ${{ matrix.target == 'ak-sysd' && '-C target-feature=+crt-static' || '' }}
+          RUST_COVERAGE: ${{ inputs.coverage }}
+          AK_IS_RELEASE: ${{ inputs.is_release }}
+      - name: Upload debug symbols
+        if: env.HAS_SENTRY == 'true'
+        run: make ci-sentry-upload-symbols
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
         id: artifact
         with:
-          name: authentik_${{ matrix.platform }}_${{ steps.slug.outputs.target }}${{ inputs.artifact_suffix }}
+          name: authentik_${{ matrix.platform }}_${{ matrix.target }}${{ inputs.artifact_suffix }}
           path: bin/
       # Workspace crates rebuild every run anyway (checkout resets mtimes), and
       # the final binaries are already uploaded above: only third-party
       # dependencies are worth their share of the cache budget.
       - name: Prune compile cache
         id: prune
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.target == 'ak-cli' && !inputs.coverage }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.target == 'all' && !inputs.coverage }}
         shell: bash
         run: |
           # ubuntu builds run as root inside the builder container

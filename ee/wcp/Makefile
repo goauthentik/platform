@@ -8,7 +8,7 @@ OUT_TARGET := wcp
 WCP_PACKAGES := -p ak-ee-wcp-wire -p ak-ee-wcp -p ak-ee-wcp-browser-host -p ak-ee-wcp-e2e
 WCP_BUILD_PACKAGES := -p ak-ee-wcp -p ak-ee-wcp-browser-host
 WCP_MANIFEST := "${TOP}Cargo.toml"
-WCP_TARGET_DIR := "${TOP}cache/wcp"
+WCP_TARGET_DIR ?= cache/wcp
 
 .PHONY: clean
 clean:
@@ -25,14 +25,14 @@ build:
 		AK_BUILDHASH=${VERSION_HASH} \
 		AK_TAG=${VERSION_TAG} \
 		cargo build --release \
-			--target-dir ${WCP_TARGET_DIR} \
+			--target-dir "${TOP}${WCP_TARGET_DIR}" \
 			--manifest-path ${WCP_MANIFEST} \
 			${WCP_BUILD_PACKAGES}
-	cp "${TOP}cache/wcp/release/ak_cred_provider.dll" "${TOP}bin/${OUT_TARGET}/"
-	cp "${TOP}cache/wcp/release/ak_cred_provider.pdb" "${TOP}bin/${OUT_TARGET}/" || true
-	cp "${TOP}cache/wcp/release/ak_cred_provider.dll.lib" "${TOP}bin/${OUT_TARGET}/ak_cred_provider.lib"
-	cp "${TOP}cache/wcp/release/ak_browser.exe" "${TOP}bin/${OUT_TARGET}/"
-	cp "${TOP}cache/wcp/release/ak_browser.pdb" "${TOP}bin/${OUT_TARGET}/" || true
+	cp "${TOP}${WCP_TARGET_DIR}/release/ak_cred_provider.dll" "${TOP}bin/${OUT_TARGET}/"
+	cp "${TOP}${WCP_TARGET_DIR}/release/ak_cred_provider.pdb" "${TOP}bin/${OUT_TARGET}/" || true
+	cp "${TOP}${WCP_TARGET_DIR}/release/ak_cred_provider.dll.lib" "${TOP}bin/${OUT_TARGET}/ak_cred_provider.lib"
+	cp "${TOP}${WCP_TARGET_DIR}/release/ak_browser.exe" "${TOP}bin/${OUT_TARGET}/"
+	cp "${TOP}${WCP_TARGET_DIR}/release/ak_browser.pdb" "${TOP}bin/${OUT_TARGET}/" || true
 ifdef SENTRY_AUTH_TOKEN
 	@$(call sentry_upload_symbols,"${TOP}bin/${OUT_TARGET}/")
 endif
@@ -64,10 +64,10 @@ test:
 lint:
 	cargo fmt --manifest-path ${WCP_MANIFEST} ${WCP_PACKAGES}
 	cargo clippy \
-		--target-dir ${WCP_TARGET_DIR} \
+		--target-dir "${TOP}${WCP_TARGET_DIR}" \
 		--manifest-path ${WCP_MANIFEST} \
 		${WCP_PACKAGES}
 	cargo clippy --fix --allow-dirty \
-		--target-dir ${WCP_TARGET_DIR} \
+		--target-dir "${TOP}${WCP_TARGET_DIR}" \
 		--manifest-path ${WCP_MANIFEST} \
 		${WCP_PACKAGES}
