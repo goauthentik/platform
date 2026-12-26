@@ -70,6 +70,16 @@ jobs:
       # it, and only on main: the repo has a 10 GiB cache budget, and a cache
       # per target per branch blew through it, evicting everything within
       # minutes so every build started cold.
+      #
+      # Cache budget (compressed, as of 2026-12). Going over it evicts all of
+      # these, so make room before adding another:
+      #   rs-build, 4 platforms            2.8 GB
+      #   rs-build -e2e, 2 platforms       1.5 GB
+      #   psso Rust dependencies           0.5 GB
+      #   psso derived data                2.1 GB
+      #   test_rs, macOS only              0.9 GB
+      #   test_rs_e2e                      0.6 GB
+      #   pnpm, Go, uv, smtools            0.9 GB
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
         with:
           path: |
@@ -77,11 +87,14 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             cache/shared
-          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-lock-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          # "lock" ends the platform and suffix: without it, ubuntu-26.04 also
+          # matches ubuntu-26.04-arm and -e2e caches, which it can't use.
           restore-keys: |
-            rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-
+            rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-lock-
+      # ak-agent-desktop needs webkit2gtk and builds directly on the runner.
       - name: Build builder image
-        if: startsWith(matrix.platform, 'ubuntu')
+        if: startsWith(matrix.platform, 'ubuntu') && matrix.target != 'ak-agent-desktop'
         run: make containers/builder/build
       - if: ${{ matrix.target == 'ak-agent-desktop' }}
         uses: pnpm/action-setup@v6.1.1
@@ -148,4 +161,4 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             cache/shared
-          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-lock-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}

@@ -10,19 +10,30 @@ on:
 jobs:
   build:
     runs-on: xcode-27
+    env:
+      SYSD_CORE_IOS_TARGETS: "" # only the macOS extension is packaged
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      # Separate keys for build and test: they build different products into
-      # the same path and used to overwrite each other's cache. Saved on main
-      # only, so PRs don't spend the repo's 10 GiB cache budget.
+      # Rust dependencies, also restored by test_swift in test.yml. Both caches
+      # are saved on main only, so PRs don't spend the 10 GiB cache budget.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+        id: cache-rust
         with:
-          path: cache/
-          key: psso-build-xcode-27-${{ hashFiles('ee/psso/**') }}
+          path: cache/_local
+          key: psso-rust-xcode-27-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
-            psso-build-xcode-27-
+            psso-rust-xcode-27-
+      # Most of this is SourcePackages, but it can't be left out: Xcode either
+      # fails on the missing packages or fetches and recompiles all of them.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+        id: cache-xcode
+        with:
+          path: cache/psso
+          key: psso-derived-data-xcode-27-${{ hashFiles('ee/psso/**') }}
+          restore-keys: |
+            psso-derived-data-xcode-27-
       # macOS Specific
       - id: check
         env:
@@ -50,10 +61,17 @@ jobs:
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache-rust.outputs.cache-hit != 'true' }}
         with:
-          path: cache/
-          key: psso-build-xcode-27-${{ hashFiles('ee/psso/**') }}
+          path: cache/_local
+          key: ${{ steps.cache-rust.outputs.cache-primary-key }}
+      # Not hashFiles() again: the build generates files into ee/psso, so the
+      # key would never match the one restored above.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache-xcode.outputs.cache-hit != 'true' }}
+        with:
+          path: cache/psso
+          key: ${{ steps.cache-xcode.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
         with:
           name: authentik_xcode-27_psso
