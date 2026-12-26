@@ -23,8 +23,8 @@ pub async fn whoami(mut app: App) -> Result<()> {
         .map_err(|err| {
             if err.code() == Code::NotFound {
                 eyre!(
-                    "profile \"{profile}\" not found; run `ak config setup --authentik-url <url>` \
-                     to configure a profile"
+                    "profile \"{profile}\" not found; run `ak s` to switch profiles or `ak config \
+                     setup --authentik-url <url>` to configure one"
                 )
             } else {
                 Report::new(err).wrap_err("whoami RPC failed")
