@@ -11,7 +11,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use ak_flow_executor::executor::{FlowError, FlowExecutor, Solver};
@@ -95,8 +95,11 @@ impl AuthenticatorCallbacks for KeyCallbacks {
         Ok(self.0.lock().unwrap().len())
     }
 
+    // PIN tokens are only valid with a real clock.
     fn get_timestamp_ms(&self) -> u64 {
-        0
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
     }
 }
 
@@ -166,12 +169,15 @@ impl VirtualKey {
         Self { store, node, dev }
     }
 
-    /// Makes the key's hidraw node available in the test machine.
+    /// Makes the key's hidraw node available in the test machine. A privileged container
+    /// copies the host's device nodes when it starts, so this is only needed for one started
+    /// before the key.
     async fn attach(&self, tm: &TestMachine) {
         let (major, minor) = self.dev.split_once(':').expect("major:minor");
+        let node = &self.node;
         must_exec(
             tm,
-            &format!("mknod /dev/{} c {major} {minor}", self.node),
+            &format!("test -e /dev/{node} || mknod /dev/{node} c {major} {minor}"),
             &[],
         )
         .await
