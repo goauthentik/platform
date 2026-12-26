@@ -145,6 +145,8 @@ pub struct InteractiveAuthAsyncResponse {
     pub url: ::prost::alloc::string::String,
     #[prost(string, tag="2")]
     pub header_token: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub header_token_v2: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SystemAuthorizeRequest {

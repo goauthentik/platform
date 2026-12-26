@@ -8,7 +8,7 @@ use ak_platform::generated::sys_auth::{
     InteractiveAuthAsyncResponse, InteractiveAuthContinueRequest, InteractiveAuthInitRequest,
     InteractiveAuthRequest, InteractiveChallenge, interactive_auth_request::InteractiveAuth,
 };
-use ak_sysd_core::device_token_hash;
+use ak_sysd_core::{device_token_hash, sign_endpoint_token};
 use authentik_client::{
     apis::endpoints_api::endpoints_agents_connectors_auth_ia_create, models::LicenseStatusEnum,
 };
@@ -133,8 +133,13 @@ pub(super) async fn interactive_auth_async(
     let ia = endpoints_agents_connectors_auth_ia_create(&active.api, username.as_deref())
         .await
         .map_err(|e| Status::internal(format!("failed to start interactive auth: {e}")))?;
+
+    let serial = ak_platform_facts::serial().map_err(to_status)?;
+    let dth_v2 = sign_endpoint_token(&active.cfg.token, &serial).map_err(to_status)?;
+
     Ok(InteractiveAuthAsyncResponse {
         url: ia.url,
         header_token: device_token_hash(&active.cfg.token),
+        header_token_v2: dth_v2,
     })
 }

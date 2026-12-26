@@ -36,6 +36,7 @@ final class LogInterceptor: ClientInterceptor {
 public struct AKInteractiveAuth {
     public var URL: String
     public var DTH: String
+    public var DTHv2: String
 }
 
 public enum SocketID: String {
@@ -96,7 +97,11 @@ public class SysdBridge {
                 request: ClientRequest(
                     message: InteractiveAuthAsyncRequest.init())
             )
-            return AKInteractiveAuth(URL: url.url, DTH: url.headerToken)
+            return AKInteractiveAuth(
+                URL: url.url,
+                DTH: url.headerToken,
+                DTHv2: url.headerTokenV2
+            )
         }
     }
 

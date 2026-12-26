@@ -11,7 +11,7 @@ final class EndpointFlowSession {
     static let cookieName = "authentik_platform_endpoint"
 
     let request: ASAuthorizationProviderExtensionAuthorizationRequest
-    /// Mints a fresh, single-use device token for the flow.
+    /// Mints a fresh device token, single use per transaction, for the flow.
     private let mintToken: () async throws -> String
     private var finished = false
 
@@ -50,7 +50,8 @@ final class EndpointFlowSession {
             await self.complete(webView, next: url)
             return .cancel
         }
-        // Each token is single-use; give every flow page load its own.
+        // A token is single use per transaction; a fresh one per page load keeps each well inside
+        // its lifetime and never outlives the flow it was minted for.
         if (try? await self.setToken(in: webView)) == nil {
             self.cancel()
             return .cancel

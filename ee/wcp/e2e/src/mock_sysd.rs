@@ -35,6 +35,7 @@ use tonic::{Request, Response, Status};
 pub struct MockConfig {
     pub interactive_auth_url: String,
     pub header_token: String,
+    pub header_token_v2: String,
     pub valid_token: String,
     pub username: String,
 }
@@ -95,6 +96,7 @@ impl SystemAuthInteractive for MockSystemAuthInteractive {
         Ok(Response::new(InteractiveAuthAsyncResponse {
             url: self.config.interactive_auth_url.clone(),
             header_token: self.config.header_token.clone(),
+            header_token_v2: self.config.header_token_v2.clone(),
         }))
     }
 }

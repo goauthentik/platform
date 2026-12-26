@@ -14,6 +14,7 @@ extension URL {
 final class InteractiveAuth {
     static let tokenQS: String = "ak-auth-ia-token"
     static let dthHeader: String = "X-Authentik-Platform-Auth-DTH"
+    static let dthV2Header: String = "X-Authentik-Platform-Auth-DTH-V2"
 
     private var authState: AKInteractiveAuth?
     private let loginManager: ASAuthorizationProviderExtensionLoginManager
@@ -91,6 +92,11 @@ final class InteractiveAuth {
             .setValue(
                 authState?.DTH,
                 forHTTPHeaderField: InteractiveAuth.dthHeader
+            )
+        request
+            .setValue(
+                authState?.DTHv2,
+                forHTTPHeaderField: InteractiveAuth.dthV2Header
             )
         webView.load(request)
         return .cancel

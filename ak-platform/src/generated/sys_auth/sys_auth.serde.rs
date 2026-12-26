@@ -104,12 +104,18 @@ impl serde::Serialize for InteractiveAuthAsyncResponse {
         if !self.header_token.is_empty() {
             len += 1;
         }
+        if !self.header_token_v2.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("sys_auth.InteractiveAuthAsyncResponse", len)?;
         if !self.url.is_empty() {
             struct_ser.serialize_field("url", &self.url)?;
         }
         if !self.header_token.is_empty() {
             struct_ser.serialize_field("headerToken", &self.header_token)?;
+        }
+        if !self.header_token_v2.is_empty() {
+            struct_ser.serialize_field("headerTokenV2", &self.header_token_v2)?;
         }
         struct_ser.end()
     }
@@ -124,12 +130,15 @@ impl<'de> serde::Deserialize<'de> for InteractiveAuthAsyncResponse {
             "url",
             "header_token",
             "headerToken",
+            "header_token_v2",
+            "headerTokenV2",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Url,
             HeaderToken,
+            HeaderTokenV2,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -153,6 +162,7 @@ impl<'de> serde::Deserialize<'de> for InteractiveAuthAsyncResponse {
                         match value {
                             "url" => Ok(GeneratedField::Url),
                             "headerToken" | "header_token" => Ok(GeneratedField::HeaderToken),
+                            "headerTokenV2" | "header_token_v2" => Ok(GeneratedField::HeaderTokenV2),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -174,6 +184,7 @@ impl<'de> serde::Deserialize<'de> for InteractiveAuthAsyncResponse {
             {
                 let mut url__ = None;
                 let mut header_token__ = None;
+                let mut header_token_v2__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Url => {
@@ -188,11 +199,18 @@ impl<'de> serde::Deserialize<'de> for InteractiveAuthAsyncResponse {
                             }
                             header_token__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::HeaderTokenV2 => {
+                            if header_token_v2__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("headerTokenV2"));
+                            }
+                            header_token_v2__ = Some(map_.next_value()?);
+                        }
                     }
                 }
                 Ok(InteractiveAuthAsyncResponse {
                     url: url__.unwrap_or_default(),
                     header_token: header_token__.unwrap_or_default(),
+                    header_token_v2: header_token_v2__.unwrap_or_default(),
                 })
             }
         }

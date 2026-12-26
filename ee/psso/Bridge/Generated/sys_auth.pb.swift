@@ -324,6 +324,8 @@ nonisolated struct InteractiveAuthAsyncResponse: Sendable {
 
   var headerToken: String = String()
 
+  var headerTokenV2: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -841,7 +843,7 @@ nonisolated extension InteractiveAuthAsyncRequest: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension InteractiveAuthAsyncResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".InteractiveAuthAsyncResponse"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}url\0\u{3}header_token\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}url\0\u{3}header_token\0\u{3}header_token_v2\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -851,6 +853,7 @@ nonisolated extension InteractiveAuthAsyncResponse: SwiftProtobuf.Message, Swift
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.url) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.headerToken) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.headerTokenV2) }()
       default: break
       }
     }
@@ -863,12 +866,16 @@ nonisolated extension InteractiveAuthAsyncResponse: SwiftProtobuf.Message, Swift
     if !self.headerToken.isEmpty {
       try visitor.visitSingularStringField(value: self.headerToken, fieldNumber: 2)
     }
+    if !self.headerTokenV2.isEmpty {
+      try visitor.visitSingularStringField(value: self.headerTokenV2, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: InteractiveAuthAsyncResponse, rhs: InteractiveAuthAsyncResponse) -> Bool {
     if lhs.url != rhs.url {return false}
     if lhs.headerToken != rhs.headerToken {return false}
+    if lhs.headerTokenV2 != rhs.headerTokenV2 {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

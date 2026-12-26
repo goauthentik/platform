@@ -183,7 +183,13 @@ struct SignInState {
 ///
 /// Everything slow has already happened, so on a host preloaded at tile
 /// selection this is very nearly the whole cost of a sign-in.
-fn start_sign_in(app: &tauri::AppHandle, state: &SignInState, url: String, header_token: String) {
+fn start_sign_in(
+    app: &tauri::AppHandle,
+    state: &SignInState,
+    url: String,
+    header_token: String,
+    header_token_v2: String,
+) {
     let Some(window) = app.get_webview_window(SIGN_IN_WINDOW) else {
         log::error!("no sign-in window to start the flow in");
         signin::close(app);
@@ -202,7 +208,14 @@ fn start_sign_in(app: &tauri::AppHandle, state: &SignInState, url: String, heade
         return;
     };
     (*state.origin.lock().unwrap_or_else(|e| e.into_inner())).clone_from(&origin);
-    webview2::navigate_with_header(&window, app.clone(), header_token, url, origin);
+    webview2::navigate_with_header(
+        &window,
+        app.clone(),
+        header_token,
+        header_token_v2,
+        url,
+        origin,
+    );
     reveal_after_timeout(
         app.clone(),
         Arc::clone(&state.shown),
@@ -217,7 +230,7 @@ fn start_sign_in(app: &tauri::AppHandle, state: &SignInState, url: String, heade
 fn run(
     completion: &Arc<signin::Completion>,
     control_pipe: Option<std::fs::File>,
-    sign_in: Option<(String, String)>,
+    sign_in: Option<(String, String, String)>,
     cache_path: &Path,
 ) -> HostReport {
     let Some(runtime_version) = webview2::runtime_version() else {
@@ -346,16 +359,16 @@ fn run(
                     control_pipe,
                     handle.clone(),
                     Arc::clone(&setup_completion),
-                    move |url, header_token| {
-                        start_sign_in(&start_app, &start_state, url, header_token);
+                    move |url, header_token, header_token_v2| {
+                        start_sign_in(&start_app, &start_state, url, header_token, header_token_v2);
                     },
                 );
             }
 
             // On the command line rather than over the pipe: the provider had
             // no preloaded host to reuse.
-            if let Some((url, header_token)) = sign_in {
-                start_sign_in(&handle, &setup_state, url, header_token);
+            if let Some((url, header_token, header_token_v2)) = sign_in {
+                start_sign_in(&handle, &setup_state, url, header_token, header_token_v2);
             }
 
             Ok(())
@@ -415,7 +428,13 @@ fn main() {
     // Both optional: a host preloaded at tile selection is started later by a
     // `StartSignIn` over the control pipe.
     let sign_in = match (arg_value("--sign-in-url"), arg_value("--header-token")) {
-        (Some(url), Some(header_token)) => Some((url, header_token)),
+        // `--header-token-v2` stays optional, so a provider that predates it
+        // still gets a working (v1-only) sign-in.
+        (Some(url), Some(header_token)) => Some((
+            url,
+            header_token,
+            arg_value("--header-token-v2").unwrap_or_default(),
+        )),
         (None, None) => None,
         _ => {
             log::error!("--sign-in-url and --header-token must be given together");

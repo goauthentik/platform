@@ -29,10 +29,13 @@ fn page(token: Option<&str>) -> String {
     )
 }
 
+/// The v1 and v2 auth-header values one request carried.
+type ObservedHeaders = (Option<String>, Option<String>);
+
 pub struct RedirectServer {
     /// What the mock `interactive_auth_async` hands back.
     pub url: String,
-    auth_headers: Arc<Mutex<Vec<Option<String>>>>,
+    auth_headers: Arc<Mutex<Vec<ObservedHeaders>>>,
     shutdown: Arc<AtomicBool>,
     local_port: u16,
 }
@@ -86,7 +89,19 @@ impl RedirectServer {
         self.auth_headers
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone()
+            .iter()
+            .map(|(v1, _)| v1.clone())
+            .collect()
+    }
+
+    /// As [`Self::observed_auth_headers`], for the v2 header.
+    pub fn observed_auth_v2_headers(&self) -> Vec<Option<String>> {
+        self.auth_headers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(_, v2)| v2.clone())
+            .collect()
     }
 }
 
@@ -101,7 +116,7 @@ impl Drop for RedirectServer {
 fn serve_one(
     mut stream: TcpStream,
     body: &str,
-    auth_headers: &Arc<Mutex<Vec<Option<String>>>>,
+    auth_headers: &Arc<Mutex<Vec<ObservedHeaders>>>,
 ) -> std::io::Result<()> {
     let mut lines = BufReader::new(stream.try_clone()?).lines();
 
@@ -111,23 +126,26 @@ fn serve_one(
     }
 
     let mut auth_header = None;
+    let mut auth_header_v2 = None;
     for line in lines {
         let line = line?;
         if line.is_empty() {
             break;
         }
-        if let Some((name, value)) = line.split_once(':')
-            && name
-                .trim()
-                .eq_ignore_ascii_case(ak_ee_wcp_wire::AUTH_HEADER_NAME)
-        {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        if name.eq_ignore_ascii_case(ak_ee_wcp_wire::AUTH_HEADER_NAME) {
             auth_header = Some(value.trim().to_owned());
+        } else if name.eq_ignore_ascii_case(ak_ee_wcp_wire::AUTH_HEADER_V2_NAME) {
+            auth_header_v2 = Some(value.trim().to_owned());
         }
     }
     auth_headers
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(auth_header);
+        .push((auth_header, auth_header_v2));
 
     write!(
         stream,
