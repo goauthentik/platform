@@ -16,7 +16,7 @@ pub(crate) fn fido2(raw: String, conv: &Conv<'_>) -> Result<FidoResponse> {
 
     let mut cfg = Cfg::init();
     cfg.keep_alive_msg = String::new();
-    let device = FidoKeyHidFactory::create(&cfg).map_err(|e| eyre::eyre!("{e:#}"))?;
+    let mut device = FidoKeyHidFactory::create(&cfg).map_err(|e| eyre::eyre!("{e:#}"))?;
 
     let mut assertion_args = GetAssertionArgs {
         rpid: req.rp_id,
@@ -62,6 +62,13 @@ pub(crate) fn fido2(raw: String, conv: &Conv<'_>) -> Result<FidoResponse> {
     if let Some(pc) = &pin_cstring {
         assertion_args.pin = Some(pc);
         assertion_args.uv = None;
+        // ctap-hid-fido2 always speaks PIN protocol 1, which keys may not support.
+        if let Ok(info) = device.get_info()
+            && !info.pin_uv_auth_protocols.contains(&1)
+            && info.pin_uv_auth_protocols.contains(&2)
+        {
+            device.pin_protocol_version = 2;
+        }
     }
 
     pam_print_user(conv, "Touch your security key...");
