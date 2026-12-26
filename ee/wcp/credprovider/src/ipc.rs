@@ -189,10 +189,37 @@ impl<T> PreloadSlot<T> {
     }
 }
 
+/// Threads started on behalf of a COM object, joined when it is dropped so none
+/// is still running the DLL's code once the host unloads it.
+#[derive(Default)]
+struct Threads(Mutex<Vec<std::thread::JoinHandle<()>>>);
+
+impl Threads {
+    fn spawn(&self, f: impl FnOnce() + Send + 'static) {
+        let mut threads = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for done in threads.extract_if(.., |t| t.is_finished()) {
+            let _ = done.join();
+        }
+        threads.push(std::thread::spawn(f));
+    }
+}
+
+impl Drop for Threads {
+    fn drop(&mut self) {
+        let threads = self.0.get_mut().unwrap_or_else(|e| e.into_inner());
+        for thread in threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
 pub(crate) struct BrowserAuthFlow {
     browser_exe: std::path::PathBuf,
     cpus: CREDENTIAL_PROVIDER_USAGE_SCENARIO,
     slot: Arc<Mutex<PreloadSlot<Preloaded>>>,
+    /// Unbounded on drop: a preload ends on its own, within the spawn plus
+    /// [`Preloaded::shut_down`]'s wait.
+    preloads: Threads,
 }
 
 impl BrowserAuthFlow {
@@ -204,6 +231,7 @@ impl BrowserAuthFlow {
             browser_exe,
             cpus,
             slot: Arc::new(Mutex::new(PreloadSlot::new())),
+            preloads: Threads::default(),
         }
     }
 
@@ -258,7 +286,7 @@ impl AuthFlow for BrowserAuthFlow {
         let slot = Arc::clone(&self.slot);
         let browser_exe = self.browser_exe.clone();
         let cpus = self.cpus;
-        std::thread::spawn(move || {
+        self.preloads.spawn(move || {
             let started = std::time::Instant::now();
             let host = preload_browser_host(&browser_exe, cpus);
             let unwanted = {
@@ -689,12 +717,8 @@ fn auth_result_for(url: &str) -> AuthResult {
     }
 }
 
-/// Polls in short slices so `should_continue` gets a turn. On cancellation it
-/// asks `ak_browser.exe` to close over the control pipe rather than killing it.
-///
-/// Every route out other than a real `AuthResult` reaches the user as the same
-/// "Login attempt cancelled", so each logs why — including a crash before the
-/// child sends anything, which surfaces only as a plain EOF.
+/// Reads the sign-in result on its own thread, which is reaped before
+/// returning.
 fn wait_for_result(
     result_read: HANDLE,
     cancel_write: HANDLE,
@@ -706,7 +730,7 @@ fn wait_for_result(
     // the `File`, which the reader thread closes when done.
     let mut result_file = unsafe { File::from_raw_handle(result_read.0) };
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    let reader = std::thread::spawn(move || {
         let outcome = match ak_ee_wcp_wire::read_host_report(&mut result_file) {
             Ok(Some(HostReport::Redirected { url })) => PipeOutcome::Result(auth_result_for(&url)),
             Ok(Some(HostReport::Cancelled)) => PipeOutcome::Result(AuthResult::Cancelled),
@@ -716,6 +740,40 @@ fn wait_for_result(
         let _ = tx.send(outcome);
     });
 
+    let result = poll_for_result(&rx, cancel_write, process, child_pid, should_continue);
+    reap_reader(reader);
+    result
+}
+
+/// Waits briefly for the result-pipe reader to exit: once `Connect` returns the
+/// host may unload the DLL, and a thread still running its code then faults.
+/// Bounded, since anything else holding the pipe's write end keeps it blocked.
+fn reap_reader(reader: std::thread::JoinHandle<()>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    while !reader.is_finished() {
+        if std::time::Instant::now() >= deadline {
+            log::warn!("the result-pipe reader thread is still blocked; leaving it running");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    // Finished, so this only waits for the OS thread to exit.
+    let _ = reader.join();
+}
+
+/// Polls in short slices so `should_continue` gets a turn. On cancellation it
+/// asks `ak_browser.exe` to close over the control pipe rather than killing it.
+///
+/// Every route out other than a real `AuthResult` reaches the user as the same
+/// "Login attempt cancelled", so each logs why — including a crash before the
+/// child sends anything, which surfaces only as a plain EOF.
+fn poll_for_result(
+    rx: &std::sync::mpsc::Receiver<PipeOutcome>,
+    cancel_write: HANDLE,
+    process: HANDLE,
+    child_pid: u32,
+    should_continue: &mut dyn FnMut() -> bool,
+) -> AuthResult {
     let mut cancel_signalled = false;
     // This loop is on the thread LogonUI called `Connect` on, hence on the
     // desktop the browser's window appears on — which `EnumWindows` and
@@ -1069,6 +1127,46 @@ mod tests {
             }
             false
         }
+    }
+
+    /// The host may unload the DLL as soon as the flow is gone, so a preload
+    /// still in flight has to have finished by then.
+    #[test]
+    fn dropping_threads_waits_for_them() {
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let threads = Threads::default();
+        let flag = Arc::clone(&done);
+        threads.spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+
+        drop(threads);
+
+        assert!(
+            done.load(std::sync::atomic::Ordering::SeqCst),
+            "drop should have joined the thread"
+        );
+    }
+
+    /// Repeated selection must not pile up handles to long-finished preloads.
+    #[test]
+    fn finished_threads_are_reaped_on_spawn() {
+        let threads = Threads::default();
+        threads.spawn(|| {});
+        while !threads
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .all(|t| t.is_finished())
+        {
+            std::thread::yield_now();
+        }
+
+        threads.spawn(|| {});
+
+        assert_eq!(threads.0.lock().expect("lock").len(), 1);
     }
 
     /// A browser nobody filed is a process left running on the logon screen.
