@@ -6,9 +6,9 @@ on:
       is_release:
         type: boolean
         default: false
-      rust_build_flags:
-        type: string
-        default: ""
+      coverage:
+        type: boolean
+        default: false
       artifact_suffix:
         type: string
         default: ""
@@ -63,9 +63,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      # One compile cache per platform and build flavour (artifact_suffix: the
-      # e2e build adds -C instrument-coverage, so its artifacts are useless to
-      # the release build and vice versa). Every target restores it; only
+      # One compile cache per platform. The coverage build uses it too, as only
+      # our own crates are instrumented. Every target restores it; only
       # ak-cli -- the slowest target, so the one that bounds the run -- saves
       # it, and only on main: the repo has a 10 GiB cache budget, and a cache
       # per target per branch blew through it, evicting everything within
@@ -74,7 +73,6 @@ jobs:
       # Cache budget (compressed, as of 2026-12). Going over it evicts all of
       # these, so make room before adding another:
       #   rs-build, 4 platforms            2.8 GB
-      #   rs-build -e2e, 2 platforms       1.5 GB
       #   psso Rust dependencies           0.5 GB
       #   psso derived data                2.1 GB
       #   test_rs, macOS only              0.9 GB
@@ -87,11 +85,11 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             cache/shared
-          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-lock-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          # "lock" ends the platform and suffix: without it, ubuntu-26.04 also
-          # matches ubuntu-26.04-arm and -e2e caches, which it can't use.
+          key: rs-build-${{ matrix.platform }}-lock-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          # "lock" ends the platform: without it, ubuntu-26.04 also matches
+          # ubuntu-26.04-arm caches, which it can't use.
           restore-keys: |
-            rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-lock-
+            rs-build-${{ matrix.platform }}-lock-
       # ak-agent-desktop needs webkit2gtk and builds directly on the runner.
       - name: Build builder image
         if: startsWith(matrix.platform, 'ubuntu') && matrix.target != 'ak-agent-desktop'
@@ -121,7 +119,8 @@ jobs:
       - run: |
           make ${{ matrix.target }}/build
         env:
-          RUST_BUILD_FLAGS: ${{ (matrix.target == 'ak-sysd' && matrix.platform == 'windows-2025') && '-C target-feature=+crt-static ' || '' }}${{ inputs.rust_build_flags }}
+          RUST_BUILD_FLAGS: ${{ (matrix.target == 'ak-sysd' && matrix.platform == 'windows-2025') && '-C target-feature=+crt-static' || '' }}
+          RUST_COVERAGE: ${{ inputs.coverage }}
           AK_IS_RELEASE: ${{ inputs.is_release }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       # Artifact names cannot contain "/", so nested targets like ee/wcp need
@@ -144,7 +143,7 @@ jobs:
       # dependencies are worth their share of the cache budget.
       - name: Prune compile cache
         id: prune
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.target == 'ak-cli' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.target == 'ak-cli' && !inputs.coverage }}
         shell: bash
         run: |
           # ubuntu builds run as root inside the builder container
@@ -161,4 +160,4 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             cache/shared
-          key: rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-lock-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: rs-build-${{ matrix.platform }}-lock-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}

@@ -33,6 +33,11 @@ TOP = $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 PROTO_DIR := "${TOP}/protobuf"
 
 RUST_BUILD_FLAGS ?=
+# Set to true to record coverage in the built binaries, see hack/rustc_coverage.sh
+RUST_COVERAGE ?=
+ifeq ($(RUST_COVERAGE),true)
+RUST_WRAPPER := hack/rustc_coverage.sh
+endif
 DOCKER_BUILDER_IMAGE ?= authentik/ak-builder
 CARGO_CRATE_DIR := $(subst $(TOP),,$(CURDIR))
 
@@ -51,6 +56,7 @@ endif
 
 define cargo_build_local
 RUSTFLAGS="$(RUST_BUILD_FLAGS)" \
+		RUSTC_WORKSPACE_WRAPPER="$(addprefix $(TOP),$(RUST_WRAPPER))" \
 		AK_VERSION=${VERSION} \
 		AK_BUILDHASH=${VERSION_HASH} \
 		AK_TAG=${VERSION_TAG} \
@@ -78,6 +84,7 @@ define cargo_build
 		$(CARGO_BUILD_CI_VOLUMES) \
 		--workdir "/workspace/$(CARGO_CRATE_DIR)" \
 		--env RUSTFLAGS="$(RUST_BUILD_FLAGS)" \
+		--env RUSTC_WORKSPACE_WRAPPER="$(addprefix /workspace/,$(RUST_WRAPPER))" \
 		--env AK_VERSION="${VERSION}" \
 		--env AK_BUILDHASH="${VERSION_HASH}" \
 		--env AK_TAG="${VERSION_TAG}" \
@@ -90,6 +97,7 @@ endef
 else
 define cargo_build
 RUSTFLAGS="$(RUST_BUILD_FLAGS)" \
+		RUSTC_WORKSPACE_WRAPPER="$(addprefix $(TOP),$(RUST_WRAPPER))" \
 		AK_VERSION=${VERSION} \
 		AK_BUILDHASH=${VERSION_HASH} \
 		AK_TAG=${VERSION_TAG} \

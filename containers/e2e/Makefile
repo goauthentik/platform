@@ -37,5 +37,5 @@ build-packages:
 		ak-cli/build \
 		ak-browser-support/build \
 		AK_GO_BUILD_FLAGS=-cover \
-		RUST_BUILD_FLAGS="-C instrument-coverage -C llvm-args=-runtime-counter-relocation"
+		RUST_COVERAGE=true
 	$(MAKE) -C "${TOP}" vpkg/linux/package

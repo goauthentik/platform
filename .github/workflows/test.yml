@@ -225,8 +225,7 @@ jobs:
   build_rs_e2e:
     uses: ./.github/workflows/_build-rs.yml
     with:
-      # Counter relocation is required by %c in containers/e2e/coverage.conf.
-      rust_build_flags: "-C instrument-coverage -C codegen-units=1 -C llvm-args=-runtime-counter-relocation"
+      coverage: true
       artifact_suffix: "-e2e"
       platforms: '["ubuntu-26.04","ubuntu-26.04-arm"]'
     secrets: inherit
