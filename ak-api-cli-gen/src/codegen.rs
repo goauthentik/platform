@@ -121,15 +121,26 @@ fn gen_top_level_impl(modules: &[&str]) -> TokenStream {
         })
         .collect();
 
+    // Boxed as `dyn Future` so the futures of all API calls are compiled in `ak-api-cli`. With an
+    // `async fn`, they are compiled again in the crate awaiting it, which more than doubles the
+    // build time of the `ak` binary.
     quote! {
         impl ApiCommand {
-            pub async fn execute(
-                &self,
-                config: &authentik_client::apis::configuration::Configuration,
-            ) -> eyre::Result<Box<dyn erased_serde::Serialize + Send>> {
-                match self {
-                    #(#arms)*
-                }
+            pub fn execute<'a>(
+                &'a self,
+                config: &'a authentik_client::apis::configuration::Configuration,
+            ) -> std::pin::Pin<
+                Box<
+                    dyn Future<Output = eyre::Result<Box<dyn erased_serde::Serialize + Send>>>
+                        + Send
+                        + 'a,
+                >,
+            > {
+                Box::pin(async move {
+                    match self {
+                        #(#arms)*
+                    }
+                })
             }
         }
 

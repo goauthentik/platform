@@ -157,7 +157,7 @@ SSO extension (`PSSO.appex`) and its container app, built with Xcode and Swift. 
 
 `example.mobileconfig` (macOS) and `example-ios.mobileconfig` are example MDM profiles. See `ee/psso/README.md` for loading the extension and reading its logs.
 
-Requirements: Xcode, `swift-format`, and `protoc` with the `grpc-swift-2` plugin (for protobuf generation). `build` and `test` first run the `sysd-core` target, which uses rustup to add the `aarch64-apple-ios` and `aarch64-apple-ios-sim` targets and builds `ak-sysd-core` into `ee/psso/SysdCore/` (an xcframework plus uniffi Swift bindings, not checked in). Code signing is required for distribution; local builds can skip it by passing `XCB_EXTRA_ARGS='CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO'`.
+Requirements: Xcode, `swift-format`, and `protoc` with the `grpc-swift-2` plugin (for protobuf generation). `build` and `test` first run the `sysd-core` target, which uses rustup to add the `aarch64-apple-ios` and `aarch64-apple-ios-sim` targets and builds `ak-sysd-core` into `ee/psso/SysdCore/` (an xcframework plus uniffi Swift bindings, not checked in). Set `SYSD_CORE_IOS_TARGETS=` to skip the iOS slices when only building for macOS, as CI does. Code signing is required for distribution; local builds can skip it by passing `XCB_EXTRA_ARGS='CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO'`.
 
 #### `ee/wcp/%`
 

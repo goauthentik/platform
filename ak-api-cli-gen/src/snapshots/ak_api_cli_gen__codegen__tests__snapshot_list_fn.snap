@@ -8,13 +8,21 @@ pub enum ApiCommand {
     Core(Box<core::CoreArgs>),
 }
 impl ApiCommand {
-    pub async fn execute(
-        &self,
-        config: &authentik_client::apis::configuration::Configuration,
-    ) -> eyre::Result<Box<dyn erased_serde::Serialize + Send>> {
-        match self {
-            ApiCommand::Core(args) => args.command.execute(config).await,
-        }
+    pub fn execute<'a>(
+        &'a self,
+        config: &'a authentik_client::apis::configuration::Configuration,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                Output = eyre::Result<Box<dyn erased_serde::Serialize + Send>>,
+            > + Send + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            match self {
+                ApiCommand::Core(args) => args.command.execute(config).await,
+            }
+        })
     }
 }
 /// Entry point for the API commands. Wraps [`ApiCommand`] with options that apply to all

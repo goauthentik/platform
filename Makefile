@@ -129,6 +129,7 @@ test-integration:  ## Run integration tests
 	"$(MAKE)" test GO_TEST_FLAGS=-tags=integration
 
 test-e2e: containers/e2e/local-build  ## Build the e2e container and run the e2e tests
+	rm -rf ak-platform-e2e/coverage/rs
 	$(call cargo_test,ak-platform-e2e)
 
 # CI runs the packaging tests (tests/pkg.rs) in their own per-arch job: they
@@ -139,8 +140,10 @@ test-e2e-ci:
 test-e2e-pkg-ci:
 	cargo nextest run -p ak-platform-e2e -E 'binary(pkg)' --no-fail-fast
 
-test-e2e-convert:
-	$(call rs_e2e_coverage_convert)
+test-e2e-convert:  ## Convert the coverage of the e2e test machines to lcov
+	hack/e2e_coverage.py ak-platform-e2e/coverage/rs cache/rs-e2e-coverage.lcov \
+		bin/cli/ak bin/agent/ak-agent bin/sysd/ak-sysd \
+		bin/nss/libnss_authentik.so bin/pam/libpam_authentik.so
 
 test-setup:  ## Configure ak-cli against the local authentik instance
 	cargo run -p ak-cli -- -v config setup --authentik-url http://authentik:9000

@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# A new push to a PR makes its previous run obsolete. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -33,6 +38,9 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
+          # macOS only, the others don't fit the 10 GiB cache budget (Windows alone needs 2.2 GB),
+          # see the table in _build-rs.yml.
+          cache: ${{ matrix.platform == 'macos-26' }}
           # .cargo/config.toml moves the target dir; rust-cache defaults to
           # ./target and would cache nothing but the registry.
           cache-workspaces: ". -> cache/_local"
@@ -82,27 +90,23 @@ jobs:
         target:
           - ee/psso
     runs-on: xcode-27
+    env:
+      SYSD_CORE_IOS_TARGETS: "" # only the macOS extension is tested
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      # Separate keys for build and test: they build different products into
-      # the same path and used to overwrite each other's cache. Saved on main
-      # only, so PRs don't spend the repo's 10 GiB cache budget.
+      # Rust dependencies, saved by _build-ee-psso.yml. The Xcode build isn't
+      # cached here, there is no room for it: see the table in _build-rs.yml.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
         with:
-          path: cache/
-          key: psso-test-xcode-27-${{ hashFiles('ee/psso/**') }}
+          path: cache/_local
+          key: psso-rust-xcode-27-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
-            psso-test-xcode-27-
+            psso-rust-xcode-27-
       - run: |
           brew install xcresultparser xcbeautify
           make ${{ matrix.target }}/test XCB_EXTRA_ARGS='CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO'
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        with:
-          path: cache/
-          key: psso-test-xcode-27-${{ hashFiles('ee/psso/**') }}
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
         with:
@@ -154,11 +158,8 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
-          # .cargo/config.toml moves the target dir; rust-cache defaults to
-          # ./target and would cache nothing but the registry.
-          cache-workspaces: ". -> cache/_local"
-          # PR caches only count against the 10 GiB budget and evict main's.
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          # No room in the 10 GiB cache budget, see the table in _build-rs.yml.
+          cache: false
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           toolchain: nightly
@@ -166,7 +167,6 @@ jobs:
           rustflags: ""
           build-warnings: warn
           override: false
-          # only here for rustfmt; the stable step above already caches
           cache: false
       - run: make ci-install-deps
       - uses: ./.github/actions/setup-toolchain
@@ -225,7 +225,8 @@ jobs:
   build_rs_e2e:
     uses: ./.github/workflows/_build-rs.yml
     with:
-      rust_build_flags: "-C instrument-coverage -C codegen-units=1"
+      # Counter relocation is required by %c in containers/e2e/coverage.conf.
+      rust_build_flags: "-C instrument-coverage -C codegen-units=1 -C llvm-args=-runtime-counter-relocation"
       artifact_suffix: "-e2e"
       platforms: '["ubuntu-26.04","ubuntu-26.04-arm"]'
     secrets: inherit
@@ -256,6 +257,8 @@ jobs:
         with:
           rustflags: ""
           build-warnings: warn
+          # No room in the 10 GiB cache budget, see the table in _build-rs.yml.
+          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
         with:
           name: authentik_package-linux-${{ matrix.platform }}-e2e
@@ -314,6 +317,8 @@ jobs:
               enterprise_license: true
               enterprise_license_users_internal: 100
               enterprise_license_users_external: 100
+              # Every matrix job saves its own ~530 MB copy; pulling only takes ~25s.
+              cache: "false"
           - run: make containers/e2e/ci-build
       - env:
           AK_TOKEN: ${{ steps.setup.outputs.admin_token }}
@@ -345,7 +350,7 @@ jobs:
         run: |
           make test-e2e-ci
       - run: |
-          sudo chmod -R 777 ./ak-platform-e2e/coverage
+          sudo chmod -R a+rX ./ak-platform-e2e/coverage
           make test-e2e-convert
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}

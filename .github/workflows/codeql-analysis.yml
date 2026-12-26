@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "0 20 * * 2"
 
+# A new push to a PR makes its previous run obsolete. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   actions: read
   checks: write
