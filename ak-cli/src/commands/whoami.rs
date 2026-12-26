@@ -2,11 +2,13 @@ use ak_platform::{
     generated::{agent::RequestHeader, agent_auth::WhoAmIRequest},
     grpc::assert_response_valid,
 };
-use eyre::{Result, WrapErr as _};
+use eyre::{Report, Result, eyre};
+use tonic::Code;
 
 use crate::{App, format};
 
 pub async fn whoami(mut app: App) -> Result<()> {
+    let profile = app.profile().await;
     let res = app
         .clone()
         .user()
@@ -14,11 +16,20 @@ pub async fn whoami(mut app: App) -> Result<()> {
         .auth()
         .who_am_i(WhoAmIRequest {
             header: Some(RequestHeader {
-                profile: app.profile().await,
+                profile: profile.clone(),
             }),
         })
         .await
-        .wrap_err("whoami RPC failed")?
+        .map_err(|err| {
+            if err.code() == Code::NotFound {
+                eyre!(
+                    "profile \"{profile}\" not found; run `ak config setup --authentik-url <url>` \
+                     to configure a profile"
+                )
+            } else {
+                Report::new(err).wrap_err("whoami RPC failed")
+            }
+        })?
         .into_inner();
     assert_response_valid(res.header)?;
     format::render_json(
