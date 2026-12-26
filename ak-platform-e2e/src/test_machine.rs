@@ -16,22 +16,17 @@ pub struct TestMachine {
 
 impl TestMachine {
     pub async fn new() -> Result<Self> {
-        let host_coverage_dir = lookup_repo_dir("ak-platform-e2e/coverage");
+        // One directory per machine: process IDs repeat between containers, so machines sharing a
+        // directory overwrite each other's profiles.
+        let machine_id = Uuid::new_v4();
+        let coverage_dir = format!("coverage/rs/{machine_id}");
+        let host_coverage_dir = lookup_repo_dir("ak-platform-e2e").join(&coverage_dir);
         // Use the compile-time manifest dir for local fs ops; cwd.parent() breaks when
         // cargo-nextest sets CWD to the workspace root rather than the package directory.
-        let local_coverage_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("coverage");
+        let local_coverage_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(&coverage_dir);
+        fs::create_dir_all(&local_coverage_dir).wrap_err("failed to create coverage dir")?;
 
-        for sub in &["cli", "ak-sysd", "ak-agent", "rs"] {
-            let fd = local_coverage_dir.join(sub);
-            tracing::debug!(
-                path = fd.to_string_lossy().to_string(),
-                "Creating coverage dir"
-            );
-            fs::create_dir_all(fd)
-                .wrap_err(format!("failed to create coverage subdir '{}'", sub))?;
-        }
-
-        let hostname = format!("test-machine-{}", Uuid::new_v4());
+        let hostname = format!("test-machine-{machine_id}");
         let host_coverage_str = host_coverage_dir.to_string_lossy().into_owned();
 
         // Set by common.mk from UBUNTU_VERSION, so the image tag follows whichever
@@ -41,16 +36,16 @@ impl TestMachine {
         let image_tag = format!("local-{ubuntu_version}");
 
         let container = GenericImage::new("xghcr.io/goauthentik/platform-e2e", &image_tag)
-            .with_env_var(
-                "LLVM_PROFILE_FILE",
-                "/tmp/ak-coverage/rs/default_%m_%p.profraw",
-            )
+            .with_env_var("LLVM_PROFILE_FILE", "/var/lib/ak-coverage/%m_%p%c.profraw")
             .with_hostname(hostname)
             .with_user("root")
             .with_privileged(true)
             .with_cgroupns_mode(CgroupnsMode::Host)
             .with_mount(Mount::bind_mount("/sys/fs/cgroup", "/sys/fs/cgroup"))
-            .with_mount(Mount::bind_mount(&host_coverage_str, "/tmp/ak-coverage"))
+            .with_mount(Mount::bind_mount(
+                &host_coverage_str,
+                "/var/lib/ak-coverage",
+            ))
             .with_host("host.docker.internal", Host::HostGateway)
             .with_log_consumer(|frame: &LogFrame| {
                 let line = String::from_utf8_lossy(frame.bytes());

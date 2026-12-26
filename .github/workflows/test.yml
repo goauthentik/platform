@@ -225,7 +225,8 @@ jobs:
   build_rs_e2e:
     uses: ./.github/workflows/_build-rs.yml
     with:
-      rust_build_flags: "-C instrument-coverage -C codegen-units=1"
+      # Counter relocation is required by %c in containers/e2e/coverage.conf.
+      rust_build_flags: "-C instrument-coverage -C codegen-units=1 -C llvm-args=-runtime-counter-relocation"
       artifact_suffix: "-e2e"
       platforms: '["ubuntu-26.04","ubuntu-26.04-arm"]'
     secrets: inherit
@@ -342,7 +343,7 @@ jobs:
         run: |
           make test-e2e-ci
       - run: |
-          sudo chmod -R 777 ./ak-platform-e2e/coverage
+          sudo chmod -R a+rX ./ak-platform-e2e/coverage
           make test-e2e-convert
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
         if: ${{ always() }}
