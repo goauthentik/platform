@@ -73,6 +73,11 @@ tokio = { workspace = true, features = ["macros", "io-util", "time"] }
 tempfile = { workspace = true }
 wiremock = "0.6"
 
+# `tests/private_ca.rs` serves TLS from a private CA.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustls-pki-types = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"] }
+
 # `tests/windows_socket_dacl.rs` reads the DACL back off a live named pipe.
 [target.'cfg(windows)'.dev-dependencies]
 windows = { workspace = true }
