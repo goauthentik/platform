@@ -30,6 +30,8 @@ use crate::{
 
 pub const HEADER_AUTHENTIK_REMOTE_IP: &str = "X-authentik-remote-ip";
 pub const HEADER_AUTHENTIK_OUTPOST_TOKEN: &str = "X-authentik-outpost-token";
+const HEADER_AUTHENTIK_CSRF: &str = "X-authentik-CSRF";
+const CSRF_COOKIE: &str = "authentik_csrf";
 
 #[derive(Debug)]
 pub enum FlowError {
@@ -92,6 +94,9 @@ impl FlowExecutor {
                     .map_err(|e| FlowError::Other(eyre::eyre!(e)))?,
             );
         }
+        let base_url =
+            url::Url::parse(&cfg.base_path).map_err(|e| FlowError::Other(eyre::eyre!(e)))?;
+        let csrf_jar = Arc::clone(&jar);
         cfg.client = reqwest_middleware::ClientBuilder::new(
             client_builder()
                 // NOTE: only `cookie_provider` here — calling `cookie_store(true)`
@@ -99,9 +104,24 @@ impl FlowExecutor {
                 // one (per reqwest docs), leaving `cookie_jar()` empty so the finish
                 // redirect client can't reuse the authenticated session.
                 .cookie_provider(Arc::clone(&jar))
+                .default_headers(headers)
                 .build()
                 .map_err(|e| FlowError::Other(eyre::eyre!(e)))?,
         )
+        // An authenticated session needs the CSRF token on writes, like a browser sends it.
+        .with_init(move |req: reqwest_middleware::RequestBuilder| {
+            let token = csrf_jar.lock().ok().and_then(|store| {
+                store
+                    .matches(&base_url)
+                    .into_iter()
+                    .find(|c| c.name() == CSRF_COOKIE)
+                    .map(|c| c.value().to_owned())
+            });
+            match token {
+                Some(token) => req.header(HEADER_AUTHENTIK_CSRF, token),
+                None => req,
+            }
+        })
         .build();
         Ok(Self {
             flow_slug,
