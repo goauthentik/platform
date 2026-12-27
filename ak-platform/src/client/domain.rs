@@ -12,7 +12,7 @@ use crate::{
     paths::SysdSocketID,
 };
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Domain {
     pub name: String,

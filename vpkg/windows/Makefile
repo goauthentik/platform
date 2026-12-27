@@ -23,7 +23,7 @@ WEBVIEW2_BOOTSTRAPPER := ${TOP}/cache/${TARGET}/MicrosoftEdgeWebview2Setup.exe
 local:
 	$(MAKE) -C "${TOP}" RUST_BUILD_FLAGS="-C debug-assertions" -j \
 		ak-sysd/build \
-		ak-agent-desktop/build \
+		ak-agent-desktop-winui/build \
 		ak-cli/build \
 		ak-browser-support/build \
 		ee/wcp/build
@@ -33,7 +33,7 @@ local:
 package:
 ifeq ($(AK_IS_RELEASE),true)
 	$(call sign_binary,"${TOP}/bin/sysd/ak-sysd.exe")
-	$(call sign_binary,"${TOP}/bin/agent-desktop/ak-agent-desktop.exe")
+	$(call sign_binary,"${TOP}/bin/agent-desktop-winui/ak-agent-desktop-winui.exe")
 	$(call sign_binary,"${TOP}/bin/cli/ak.exe")
 	$(call sign_binary,"${TOP}/bin/browser_support/ak-browser-support.exe")
 	$(call sign_binary,"${TOP}/bin/wcp/ak_cred_provider.dll")

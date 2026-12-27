@@ -28,6 +28,7 @@ jobs:
         target:
           - ak-agent
           - ak-agent-desktop
+          - ak-agent-desktop-winui
           - ak-browser-support
           - ak-cli
           - ak-nss
@@ -50,6 +51,15 @@ jobs:
             platform: macos-26
           - target: ak-platform-authz-polkit
             platform: windows-2025
+          # the WinUI app replaces the Tauri one on windows
+          - target: ak-agent-desktop
+            platform: windows-2025
+          - target: ak-agent-desktop-winui
+            platform: macos-26
+          - target: ak-agent-desktop-winui
+            platform: ubuntu-26.04
+          - target: ak-agent-desktop-winui
+            platform: ubuntu-26.04-arm
           # wcp is a windows-only credential provider
           - target: ee/wcp
             platform: macos-26

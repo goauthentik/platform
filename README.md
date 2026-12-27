@@ -153,9 +153,17 @@ AK_CUSTOM_PROMPT=1 AK_POLKIT_AGENT=<target dir>/debug/ak-platform-authz-polkit \
 
 #### `ak-agent-desktop/%`
 
-Desktop/systray app (`ak-agent-desktop`), built with Tauri (Rust + TypeScript). Runs on macOS, Linux, and Windows.
+Desktop/systray app (`ak-agent-desktop`), built with Tauri (Rust + TypeScript). Shipped on macOS and Linux; Windows uses `ak-agent-desktop-winui`.
 
 Requirements: Rust toolchain, Node.js ≥ 24 and pnpm. On Linux, `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, and `patchelf`.
+
+#### `ak-agent-desktop-winui/%`
+
+Desktop/systray app for Windows, built in Rust with WinUI 3 (`windows-reactor`). **Windows only**. The installer ships it as `ak-agent-desktop.exe`.
+
+`build` puts the executable in `bin/agent-desktop-winui/` and the Windows App Runtime it needs in `bin/agent-desktop-winui/runtime/`; the first build downloads the runtime from NuGet. `dev` uses the installed Windows App Runtime 2 instead.
+
+Requirements: Rust toolchain and MSVC build tools.
 
 #### `browser-ext/%`
 
@@ -201,7 +209,7 @@ Requirements: Pre-built outputs from `ak-agent-desktop/build`, `ak-sysd/build`, 
 
 Windows installer package (`authentik Agent Installer.msi`), built with `dotnet`. **Windows only**.
 
-Requirements: Pre-built outputs from `ak-agent-desktop/build`, `ak-sysd/build`, `ak-cli/build`, `ak-browser-support/build`, and `ee/wcp/build` (`make vpkg/windows/local` builds them all). `dotnet` SDK.
+Requirements: Pre-built outputs from `ak-agent-desktop-winui/build`, `ak-sysd/build`, `ak-cli/build`, `ak-browser-support/build`, and `ee/wcp/build` (`make vpkg/windows/local` builds them all). `dotnet` SDK.
 
 #### `vpkg/linux/%`
 

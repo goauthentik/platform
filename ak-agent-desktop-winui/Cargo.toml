@@ -1,0 +1,45 @@
+[package]
+name = "ak-agent-desktop-winui"
+description = "authentik Agent desktop app for Windows, built on WinUI 3"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Ships the Windows App Runtime next to the executable. Without it the app needs the runtime to be
+# installed, which spares development and lint builds from downloading it.
+self-contained = ["dep:windows-reactor-setup"]
+
+[[bin]]
+name = "ak-agent-desktop-winui"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+ak-agent = { workspace = true }
+ak-meta = { workspace = true }
+ak-platform = { workspace = true }
+ak-platform-authz = { workspace = true }
+eyre = { workspace = true }
+sentry = { workspace = true }
+serde_json = { workspace = true }
+url = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+windows = { workspace = true, features = [
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+] }
+windows-reactor = "0.101"
+winreg = { workspace = true }
+
+[build-dependencies]
+windows_exe_info = { workspace = true }
+# Keep in step with windows-reactor, both target one runtime version.
+windows-reactor-setup = { version = "0.101", optional = true }
