@@ -4,6 +4,9 @@ use eyre::Result;
 
 use crate::{Operation, PromptAccount};
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod custom;
+
 #[cfg(target_os = "macos")]
 pub mod macos;
 
@@ -22,7 +25,7 @@ pub struct AuthorizationRequest {
     /// What is being authorized, e.g. a service or an audience.
     pub target: String,
     pub account: Option<PromptAccount>,
-    /// authentik's own prompt instead of the system dialog (macOS only).
+    /// authentik's own prompt instead of the system dialog (macOS and Linux only).
     pub custom_prompt: bool,
     /// What the requester said about the request, see
     /// [`AuthorizeActionBuilder::with_detail`](crate::AuthorizeActionBuilder::with_detail).

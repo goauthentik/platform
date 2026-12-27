@@ -79,6 +79,7 @@ brew install gmake rustup cmake protobuf node pnpm go uv shellcheck cargo-nextes
 
 ```shell
 sudo apt-get install build-essential cmake pkg-config libpam0g-dev libudev-dev libdbus-1-dev libtss2-dev \
+    libgtk-4-dev libadwaita-1-dev libpolkit-agent-1-dev \
     libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf shellcheck
 ```
 
@@ -135,6 +136,20 @@ Requirements: Rust toolchain.
 Per-user local agent (`ak-agent`), built in Rust. Runs on macOS, Linux, and Windows.
 
 Requirements: Rust toolchain.
+
+#### `ak-platform-authz-polkit/%`
+
+authentik's own authorization prompt for Linux (`ak-platform-authz-polkit`), built in Rust with GTK 4 and libadwaita. **Linux only** (ubuntu-26.04, ubuntu-26.04-arm). Ships with `ak-agent` and `ak-agent-desktop`, which start it for each prompt when `experimental.custom_prompt` is on. It registers with polkit for the agent's process only, so the desktop's own dialog stays in charge of everything else, and is used instead if the prompt can't start.
+
+Requirements: Rust toolchain, `libgtk-4-dev`, `libadwaita-1-dev` (1.4), `libpolkit-agent-1-dev`.
+
+To try it without an agent:
+
+```shell
+cargo build -p ak-platform-authz-polkit
+AK_CUSTOM_PROMPT=1 AK_POLKIT_AGENT=<target dir>/debug/ak-platform-authz-polkit \
+    cargo run -p ak-platform-authz --example authz_prompt
+```
 
 #### `ak-agent-desktop/%`
 
@@ -233,13 +248,13 @@ Workspace crates without a package of their own:
 | `ak-platform` | Shared config, paths, gRPC sockets, HTTP client and generated protobuf bindings |
 | `ak-platform-authz` | Local authorization prompts (Touch ID, polkit, Windows Hello) |
 | `ak-platform-authz-caller` | Identifies the process chain behind a socket peer for those prompts |
+| `ak-platform-authz-macos` | Swift Touch ID prompt for macOS |
 | `ak-platform-facts` | Device facts for checkins, mostly from an embedded osquery (left out on iOS and Android) |
 | `ak-platform-keyring` | OS keyring access (Keychain, Secret Service, Windows Credential Manager, Android Keystore) |
 | `ak-sysd-core` | In-process sysd for iOS and Android, exposed through uniffi: enrollment, checkins and device-signed tokens for endpoint flows |
 | `ak-platform-serde-policy` | Admin-enforced policy from MDM profiles, the registry or `/etc` |
 | `ak-flow-executor` | Runs authentik flows headlessly |
 | `ak-api-cli`, `ak-api-cli-gen` | `ak api`'s command tree, generated from the authentik API client at build time |
-| `ak-macos-touchid` | Swift Touch ID prompt for macOS |
 | `ak-meta`, `ak-meta-macros` | Version, build info and Sentry setup |
 | `ak-platform-e2e` | End-to-end tests (`make test-e2e`) |
 

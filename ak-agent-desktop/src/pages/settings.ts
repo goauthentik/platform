@@ -339,13 +339,16 @@ export class Settings extends LitElement {
             <h2 class="section-title">Experimental</h2>
             <p class="intro">These features may change or go away in any release.</p>
             ${
-                platform() === "macos"
+                platform() === "macos" || platform() === "linux"
                     ? html`${this._switch(
                               ["experimental", "custom_prompt"],
                               "authentik prompt (preview)",
-                              "Shows the requesting app, its code signature, the command you ran and " +
-                                  "the processes in between, with Touch ID built in. Off uses the " +
-                                  "standard macOS dialog.",
+                              platform() === "macos"
+                                  ? "Shows the requesting app, its code signature, the command you " +
+                                        "ran and the processes in between, with Touch ID built in. " +
+                                        "Off uses the standard macOS dialog."
+                                  : "Shows the requesting app, the command you ran and the processes " +
+                                        "in between. Off uses your desktop's standard dialog.",
                               false,
                           )}
                           <div class="row">

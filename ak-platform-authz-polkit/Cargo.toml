@@ -1,0 +1,24 @@
+[package]
+name = "ak-platform-authz-polkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "authentik's own authorization prompt for Linux, as a polkit authentication agent"
+
+[lints]
+workspace = true
+
+[build-dependencies]
+glib-build-tools = "0.22"
+
+[dependencies]
+ak-platform = { workspace = true }
+ak-platform-authz = { workspace = true }
+# No newer than what EL 9 ships, where release builds are made.
+adw = { package = "libadwaita", version = "0.9", features = ["v1_4"] }
+eyre = { workspace = true }
+# v4_6 needs a newer pango than EL 9's.
+gtk = { package = "gtk4", version = "0.11", features = ["v4_4"] }
+serde_json = { workspace = true }
+tracing = { workspace = true }

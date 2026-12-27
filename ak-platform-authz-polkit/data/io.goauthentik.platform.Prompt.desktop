@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=authentik access request
+Icon=io.goauthentik.platform.Prompt
+Exec=/usr/lib/authentik/ak-platform-authz-polkit
+NoDisplay=true

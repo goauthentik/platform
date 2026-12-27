@@ -22,11 +22,14 @@ serde = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-localauthentication = { version = "0.3.5", features = ["async"] }
-ak-macos-touchid = { path = "../ak-macos-touchid" }
+ak-platform-authz-macos = { path = "../ak-platform-authz-macos" }
 serde_json = { workspace = true }
 url = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "process", "time"] }
+url = { workspace = true }
 zbus = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]

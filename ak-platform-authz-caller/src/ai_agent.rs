@@ -3,12 +3,12 @@
 //! agents' own sources, cross-checked with vercel's detect-agent, std-env, mise and
 //! gitbutler.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::CallerProcess;
 
 /// The AI coding agent a request runs under, e.g. Claude Code running `git push`.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiAgent {
     /// Display name, e.g. `Claude Code`.
@@ -27,7 +27,7 @@ pub struct AiAgent {
 }
 
 /// What gave the agent away, strongest first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AiAgentEvidence {
     /// A variable the agent sets in the environment of the commands it runs.

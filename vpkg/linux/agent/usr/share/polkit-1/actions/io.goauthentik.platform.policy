@@ -4,8 +4,9 @@
 <!--
     The authentik agent checks each request against one of the actions below, picked by what
     the request would hand out, so polkit rules can allow one kind of request and keep prompting
-    for the rest. An approval kept by auth_self_keep (about 5 minutes) only covers further
-    requests for the same action, from any program.
+    for the rest. Approvals aren't kept by polkit (auth_self_keep), since they would cover
+    further requests for the same action from any program. The agent itself remembers them for
+    the app that asked, as configured in its settings.
 
     What a rule can rely on: action.id is chosen by the agent for the request, and subject.user
     is the user the agent runs as. The subject is the agent process itself, not the program
@@ -35,7 +36,7 @@
         <defaults>
             <allow_any>auth_self</allow_any>
             <allow_inactive>auth_self</allow_inactive>
-            <allow_active>auth_self_keep</allow_active>
+            <allow_active>auth_self</allow_active>
         </defaults>
     </action>
     <action id="io.goauthentik.platform.current-token">
@@ -44,7 +45,7 @@
         <defaults>
             <allow_any>auth_self</allow_any>
             <allow_inactive>auth_self</allow_inactive>
-            <allow_active>auth_self_keep</allow_active>
+            <allow_active>auth_self</allow_active>
         </defaults>
     </action>
     <action id="io.goauthentik.platform.token-exchange">
@@ -53,7 +54,7 @@
         <defaults>
             <allow_any>auth_self</allow_any>
             <allow_inactive>auth_self</allow_inactive>
-            <allow_active>auth_self_keep</allow_active>
+            <allow_active>auth_self</allow_active>
         </defaults>
     </action>
     <action id="io.goauthentik.platform.ssh-login">
@@ -62,7 +63,7 @@
         <defaults>
             <allow_any>auth_self</allow_any>
             <allow_inactive>auth_self</allow_inactive>
-            <allow_active>auth_self_keep</allow_active>
+            <allow_active>auth_self</allow_active>
         </defaults>
     </action>
     <action id="io.goauthentik.platform.authorize">
@@ -71,7 +72,7 @@
         <defaults>
             <allow_any>auth_self</allow_any>
             <allow_inactive>auth_self</allow_inactive>
-            <allow_active>auth_self_keep</allow_active>
+            <allow_active>auth_self</allow_active>
         </defaults>
     </action>
 </policyconfig>

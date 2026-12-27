@@ -8,10 +8,7 @@ use ak_platform::{
     storage::cfgmgr::ConfigManager,
     string::PlatformString,
 };
-use ak_platform_authz::{
-    Caller, Operation, PromptAccount,
-    sys::{self, AuthorizationRequest},
-};
+use ak_platform_authz::{Caller, Operation, PromptAccount, sys::AuthorizationRequest};
 use ak_platform_keyring::signing::{
     KeyBackend, SigningKeyError, SigningKeyStore as _, software::SoftwareSigningKey,
 };
@@ -115,7 +112,7 @@ impl Agent {
         let account = self.prompt_account(&active).await;
         // This process is the caller, so the prompt shows it like any other.
         let caller = tokio::task::spawn_blocking(|| Caller::from_pid(std::process::id())).await?;
-        sys::prompt(AuthorizationRequest {
+        ak_platform_authz::test_prompt(AuthorizationRequest {
             // Reads as "authentik Agent wants to read your authentik account info".
             operation: Operation::WhoAmI,
             msg: PlatformString::new_with_default("show a test authorization prompt"),

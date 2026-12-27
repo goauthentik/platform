@@ -1,6 +1,6 @@
 use std::{process, thread};
 
-use ak_macos_touchid::{AccessRequest, authenticate_with_touchid};
+use ak_platform_authz_macos::{AccessRequest, authenticate_with_touchid};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use objc2_foundation::MainThreadMarker;
 

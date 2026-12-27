@@ -14,7 +14,7 @@ use std::{
 #[cfg(target_os = "linux")]
 use std::{os::fd::OwnedFd, sync::Arc};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub use crate::ai_agent::{AiAgent, AiAgentEvidence};
@@ -85,7 +85,7 @@ impl Peer {
 }
 
 /// Code signature of a process or its executable.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CodeSignature {
     /// The signature checks out (macOS: the running code; Windows: the file).
@@ -100,7 +100,7 @@ pub struct CodeSignature {
 }
 
 /// One process in [`Caller::chain`].
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CallerProcess {
     pub pid: u32,
@@ -115,7 +115,7 @@ pub struct CallerProcess {
 }
 
 /// The application a request came from.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CallerApp {
     /// Pid of the app's process in [`Caller::chain`].
@@ -130,7 +130,7 @@ pub struct CallerApp {
 }
 
 /// Who is behind a socket peer, see the crate docs.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Caller {
     /// The peer first, then each parent up to and including the app.

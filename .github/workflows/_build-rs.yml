@@ -32,11 +32,12 @@ jobs:
           - ak-cli
           - ak-nss
           - ak-pam
+          - ak-platform-authz-polkit
           - ak-sysd
           - ee/wcp
         platform: ${{ fromJSON(inputs.platforms) }}
         exclude:
-          # pam & nss are linux-only targets
+          # pam, nss & the polkit agent are linux-only targets
           - target: ak-pam
             platform: macos-26
           - target: ak-pam
@@ -44,6 +45,10 @@ jobs:
           - target: ak-nss
             platform: macos-26
           - target: ak-nss
+            platform: windows-2025
+          - target: ak-platform-authz-polkit
+            platform: macos-26
+          - target: ak-platform-authz-polkit
             platform: windows-2025
           # wcp is a windows-only credential provider
           - target: ee/wcp
