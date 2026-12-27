@@ -6,10 +6,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ak_macos_touchid::{AccessRequest, authenticate_with_touchid};
+use ak_platform_authz_macos::{AccessRequest, authenticate_with_touchid};
 use eyre::{Result, WrapErr as _};
 
-use crate::{Operation, sys::AuthorizationRequest};
+use crate::sys::{AuthorizationRequest, custom::CustomPrompt};
 
 mod system;
 
@@ -19,69 +19,29 @@ const PROMPT_GAP: Duration = Duration::from_millis(600);
 /// When the last custom prompt closed.
 static LAST_CLOSED: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// The prompt's question and the sentence below it.
-fn wording(operation: Operation, app: &str, target: &str) -> (String, String) {
-    let (title, message) = match operation {
-        Operation::WhoAmI => (
-            "Allow access to your account info?",
-            format!("{app} wants to read your authentik account info."),
-        ),
-        Operation::CurrentToken => (
-            "Allow access to your session?",
-            format!("{app} wants to use your authentik session."),
-        ),
-        // The target is the host's public key, not a name; the command shows the host.
-        Operation::SshLogin => (
-            "Allow SSH sign-in?",
-            format!("{app} wants to use your authentik account to sign in to an SSH host."),
-        ),
-        Operation::TokenExchange => (
-            "Allow sign-in?",
-            format!("{app} wants to use your authentik account to sign in to {target}."),
-        ),
-        // A service the caller names, e.g. "sudo on host": approving it isn't a sign-in.
-        Operation::Authorize => {
-            return (
-                format!("Allow access to {target}?"),
-                format!("{app} wants your authentik account to approve {target}."),
-            );
-        }
-    };
-    (title.to_owned(), message)
-}
-
 pub async fn prompt(req: AuthorizationRequest) -> Result<bool> {
     if !req.custom_prompt {
         return system::prompt(req.msg.for_current()).await;
     }
-    let mut caller = req.caller;
+    let reason = req.msg.clone().for_current();
+    let mut prompt = CustomPrompt::from(req);
     // Swift resolves the icon from the bundle itself, like Finder does.
-    if let Some(app) = caller.app.as_mut() {
+    if let Some(app) = prompt.caller.app.as_mut() {
         app.icon = None;
     }
-    let app = caller.app.as_ref();
-    let app_name = app
-        .map(|a| a.name.clone())
-        .or_else(|| caller.chain.first().map(|p| p.name.clone()))
-        .unwrap_or_else(|| "An app".to_owned());
-    let (title, message) = wording(req.operation, &app_name, &req.target);
-    let account = req.account.unwrap_or_default();
     let ar = AccessRequest {
-        title,
-        message,
-        reason: req.msg.for_current(),
-        requesting_app: app_name,
-        app_bundle: app.map(|a| a.path.clone()),
-        authentik_host: url::Url::parse(&account.authentik_url)
-            .ok()
-            .and_then(|u| u.host_str().map(str::to_owned))
-            .unwrap_or(account.authentik_url),
-        username: account.username,
-        profile_name: account.profile,
-        command: caller.user_command().map_or_default(|p| p.cmdline.clone()),
-        caller_json: serde_json::to_string(&caller).unwrap_or_default(),
-        details_json: serde_json::to_string(&req.details).unwrap_or_default(),
-        note: req.note.unwrap_or_default(),
+        title: prompt.title,
+        message: prompt.message,
+        reason,
+        requesting_app: prompt.requesting_app,
+        app_bundle: prompt.caller.app.as_ref().map(|a| a.path.clone()),
+        authentik_host: prompt.authentik_host,
+        username: prompt.username,
+        profile_name: prompt.profile_name,
+        command: prompt.command,
+        caller_json: serde_json::to_string(&prompt.caller).unwrap_or_default(),
+        details_json: serde_json::to_string(&prompt.details).unwrap_or_default(),
+        note: prompt.note,
     };
     // Blocks until the prompt is answered.
     tokio::task::spawn_blocking(move || {

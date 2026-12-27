@@ -13,7 +13,7 @@ API_PROTOS := agent.proto agent_auth.proto agent_cache.proto agent_ctrl.proto pi
 API_GO_MODULE := github.com/goauthentik/platform/api/go
 API_PY_PKG := ${PWD}/api/python/authentik_agent_api
 
-TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-sysd
+TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-platform-authz-polkit ak-sysd
 
 all: clean gen  ## Clean build outputs and regenerate code
 
@@ -92,17 +92,17 @@ api-test:  ## Run the public agent API binding tests
 # lockfile and one cargo invocation cover the repo, but clippy can only build
 # them on Windows -- `make ee/wcp/lint` covers them there.
 ifeq ($(OS),Windows_NT)
-# nss and pam are unix-only, the touchid prompt is macOS-only.
-RS_LINT_EXCLUDE := --exclude ak-nss --exclude ak-pam --exclude ak-macos-touchid
+# nss and pam are unix-only, the touchid prompt is macOS-only, the polkit agent Linux-only.
+RS_LINT_EXCLUDE := --exclude ak-nss --exclude ak-pam --exclude ak-platform-authz-macos --exclude ak-platform-authz-polkit
 else
 RS_LINT_EXCLUDE := --exclude ak-ee-wcp --exclude ak-ee-wcp-browser-host --exclude ak-ee-wcp-e2e
-# pam-bindings only compiles against Linux-PAM.
+# pam-bindings only compiles against Linux-PAM, the polkit agent against polkit.
 ifneq ($(PLATFORM),gnu/linux)
-RS_LINT_EXCLUDE += --exclude ak-pam
+RS_LINT_EXCLUDE += --exclude ak-pam --exclude ak-platform-authz-polkit
 endif
 # The touchid prompt is a Swift library, built with the macOS SDK.
 ifneq ($(PLATFORM),darwin)
-RS_LINT_EXCLUDE += --exclude ak-macos-touchid
+RS_LINT_EXCLUDE += --exclude ak-platform-authz-macos
 endif
 endif
 
@@ -161,7 +161,7 @@ test-join:  ## Join the test machine to the local authentik domain
 		authentik-platform_devcontainer-test-machine-1 \
 		ak-sysd domains join ak -a http://authentik:9000
 
-test-full: clean ak-agent/test-deploy ak-sysd/test-deploy ak-cli/test-deploy ak-nss/test-deploy ak-pam/test-deploy test-ssh  ## Deploy all components to the test machine and SSH into it
+test-full: clean ak-platform-authz-polkit/build ak-agent/test-deploy ak-sysd/test-deploy ak-cli/test-deploy ak-nss/test-deploy ak-pam/test-deploy test-ssh  ## Deploy all components to the test machine and SSH into it
 
 dev--initialize: containers/test/local-build
 
@@ -209,7 +209,7 @@ ifeq ($(CI),true)
 	sudo apt-get update
 	sudo apt-get install -y \
 		build-essential pkg-config libpam0g-dev libudev-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
-		libdbus-1-dev libtss2-dev
+		libdbus-1-dev libtss2-dev libgtk-4-dev libadwaita-1-dev libpolkit-agent-1-dev
 endif
 endif
 
@@ -272,6 +272,9 @@ ak-platform/%:
 
 ak-sysd/%:
 	"$(MAKE)" -C "${TOP}/ak-sysd" $*
+
+ak-platform-authz-polkit/%:
+	"$(MAKE)" -C "${TOP}/ak-platform-authz-polkit" $*
 
 ak-agent/%:
 	"$(MAKE)" -C "${TOP}/ak-agent" $*

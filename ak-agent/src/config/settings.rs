@@ -179,7 +179,7 @@ pub struct TelemetrySettings {
 #[serde(default)]
 pub struct ExperimentalSettings {
     /// Show authentik's own authorization prompt with the requesting app instead of the
-    /// system dialog (macOS only). Default: false.
+    /// system dialog (macOS and Linux only). Default: false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_prompt: Option<bool>,
 }

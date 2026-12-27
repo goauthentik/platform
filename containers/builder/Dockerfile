@@ -12,7 +12,8 @@ RUN dnf install -y --allowerasing --enablerepo=crb \
         curl git \
         ca-certificates \
         pam-devel systemd-devel zstd xz \
-        dbus-devel tpm2-tss-devel && \
+        dbus-devel tpm2-tss-devel \
+        gtk4-devel libadwaita-devel polkit-devel && \
     dnf clean all
 
 RUN ARCH=$(uname -m) && \

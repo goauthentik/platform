@@ -18,6 +18,13 @@ contents:
     dst: /etc/systemd/user/ak-agent.service
   - src: ./agent/usr/share/polkit-1/actions/io.goauthentik.platform.policy
     dst: /usr/share/polkit-1/actions/io.goauthentik.platform.policy
+  # authentik's own prompt, see ak-platform-authz-polkit
+  - src: ../../bin/platform-authz-polkit/ak-platform-authz-polkit
+    dst: /usr/lib/authentik/ak-platform-authz-polkit
+  - src: ../../ak-platform-authz-polkit/data/io.goauthentik.platform.Prompt.desktop
+    dst: /usr/share/applications/io.goauthentik.platform.Prompt.desktop
+  - src: ../../ak-agent-desktop/src-tauri/icons/128x128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/io.goauthentik.platform.Prompt.png
   - src: ../../bin/selinux/authentik_agent.pp
     dst: /usr/share/selinux/packages/targeted/authentik_agent.pp
     file_info:
@@ -25,6 +32,12 @@ contents:
     packager: rpm
 overrides:
   deb:
+    # Only for authentik's own prompt; without them the desktop's polkit dialog is used. Not
+    # recommended, which would install GTK on servers.
+    suggests:
+      - "libgtk-4-1"
+      - "libadwaita-1-0 (>= 1.4)"
+      - "libpolkit-agent-1-0"
     depends:
       # TPM 2.0 libraries for hardware-backed DPoP keys (`t64` names from Debian 13 / Ubuntu 24.04)
       - "libtss2-esys-3.0.2-0t64 | libtss2-esys-3.0.2-0"
@@ -34,6 +47,12 @@ overrides:
     scripts:
       postinstall: ./agent/_deb/postinst.sh
   rpm:
+    # Only for authentik's own prompt; without them the desktop's polkit dialog is used. Not
+    # recommended, which would install GTK on servers.
+    suggests:
+      - "gtk4"
+      - "libadwaita >= 1.4"
+      - "polkit-libs"
     depends:
       # TPM 2.0 libraries for hardware-backed DPoP keys
       - "tpm2-tss"

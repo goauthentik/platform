@@ -33,6 +33,7 @@ build-packages:
 	$(MAKE) -C "${TOP}" -j$(shell nproc) \
 		ak-sysd/build \
 		ak-nss/build \
+		ak-platform-authz-polkit/build \
 		ak-pam/build \
 		ak-cli/build \
 		ak-browser-support/build \

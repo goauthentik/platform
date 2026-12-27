@@ -63,7 +63,7 @@
       "type": "object",
       "properties": {
         "custom_prompt": {
-          "description": "Show authentik's own authorization prompt with the requesting app instead of the\nsystem dialog (macOS only). Default: false.",
+          "description": "Show authentik's own authorization prompt with the requesting app instead of the\nsystem dialog (macOS and Linux only). Default: false.",
           "type": [
             "boolean",
             "null"

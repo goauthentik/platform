@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/goauthentik/platform/Prompt">
+    <file>style.css</file>
+    <file alias="logo.png">128x128.png</file>
+    <file>icons/scalable/actions/ak-ai-agent-symbolic.svg</file>
+  </gresource>
+</gresources>

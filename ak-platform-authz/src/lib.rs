@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{HashMap, VecDeque},
     ops::Add as _,
     sync::{LazyLock, Mutex},
@@ -6,7 +7,7 @@ use std::{
 };
 
 use ak_platform::{net::server::creds::ProcCredentials, string::PlatformString};
-pub use ak_platform_authz_caller::{Caller, Peer};
+pub use ak_platform_authz_caller::{Caller, CallerApp, CallerProcess, Peer};
 use eyre::{self, Result, WrapErr as _, bail};
 use tonic::Status;
 
@@ -89,9 +90,9 @@ impl From<bool> for AuthOutcome {
 }
 
 /// A labelled fact about a request, e.g. the host and command a remote sudo is for.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct AuthDetail {
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     pub value: String,
 }
 
@@ -138,6 +139,13 @@ pub async fn caller_of(creds: &ProcCredentials) -> Result<Caller> {
             .wrap_err("caller lookup panicked")?
             .unwrap_or_default(),
     )
+}
+
+/// Shows a prompt whose answer is neither remembered nor recorded. Waits for an open one like
+/// [`AuthorizeAction::prompt`] does.
+pub async fn test_prompt(req: AuthorizationRequest) -> Result<bool> {
+    let _prompting = PROMPTING.lock().await;
+    sys::prompt(req).await
 }
 
 impl AuthorizeAction {
@@ -391,7 +399,7 @@ impl AuthorizeActionBuilder {
     }
 
     /// Show authentik's own prompt with the requesting app instead of the system dialog
-    /// (macOS only).
+    /// (macOS and Linux only).
     #[must_use]
     pub fn with_custom_prompt(mut self, custom_prompt: bool) -> Self {
         self.custom_prompt = custom_prompt;
@@ -410,7 +418,7 @@ impl AuthorizeActionBuilder {
     #[must_use]
     pub fn with_detail<S: Into<String>>(mut self, label: &'static str, value: S) -> Self {
         self.details.push(AuthDetail {
-            label,
+            label: Cow::Borrowed(label),
             value: value.into(),
         });
         self
