@@ -188,19 +188,11 @@ pub async fn setup(
         .await
         .wrap_err("device flow setup failed")?;
         dpop_bound = prof.dpop_bound;
-        match (prof.access_token, prof.refresh_token) {
-            (Some(at), Some(rt)) => {
-                access_token = at;
-                refresh_token = rt;
-            }
-            (Some(_), None) => {
-                bail!(
-                    "device-flow setup did not return a refresh token; verify the provider grants \
-                     the offline_access scope and issues refresh tokens"
-                )
-            }
-            (None, _) => bail!("device-flow setup did not return an access token"),
-        }
+        let (Some(at), Some(rt)) = (prof.access_token, prof.refresh_token) else {
+            bail!("device-flow setup did not return access/refresh token");
+        };
+        access_token = at;
+        refresh_token = rt;
         eprintln!("Successfully authenticated!");
     }
 

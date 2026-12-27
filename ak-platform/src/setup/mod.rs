@@ -124,6 +124,12 @@ pub async fn setup<C: FnOnce(Url) -> Result<()>>(
         &opts.user_agent,
     )
     .await?;
+    let Some(refresh_token) = token_response.refresh_token else {
+        eyre::bail!(
+            "device-flow setup did not return a refresh token; verify the provider grants the \
+             offline_access scope and issues refresh tokens"
+        );
+    };
 
     let dpop_bound = token_response
         .scope
@@ -134,7 +140,7 @@ pub async fn setup<C: FnOnce(Url) -> Result<()>>(
         app_slug: opts.app_slug.clone(),
         client_id: opts.client_id.clone(),
         access_token: Some(token_response.access_token),
-        refresh_token: token_response.refresh_token,
+        refresh_token: Some(refresh_token),
         dpop_bound,
     })
 }
