@@ -63,6 +63,9 @@ fn compile_swift(scratch: &Path, swift_sources: &Path) -> Result {
         .arg("build")
         .arg("--scratch-path")
         .arg(scratch)
+        // Swift Build, the default since Xcode 27, makes the bridge's functions local in release
+        // builds, so they can't be linked.
+        .args(["--build-system", "native"])
         .args(["-Xswiftc", "-import-objc-header", "-Xswiftc"])
         .arg(swift_sources.join("bridging-header.h"));
     if is_release_build() {

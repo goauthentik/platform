@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "ak-agent",
     "ak-agent-desktop/src-tauri",
+    "ak-agent-desktop-macos",
     "ak-agent-desktop-winui",
     "ak-api-cli",
     "ak-api-cli-gen",
