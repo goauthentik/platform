@@ -69,13 +69,13 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/private-ca"
           echo "AK_TEST_PRIVATE_CA_DIR=$RUNNER_TEMP/private-ca" >> "$GITHUB_ENV"
       - run: make ci-test-rust
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
           flags: rs-${{ matrix.platform }}
           files: ${{ github.workspace }}/cache/llvm-cov-target.json
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
@@ -107,13 +107,13 @@ jobs:
       - run: |
           brew install xcresultparser xcbeautify
           make ${{ matrix.target }}/test XCB_EXTRA_ARGS='CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO'
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
           flags: swift
           files: ${{ github.workspace }}/cache/psso/coverage.xml
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
@@ -352,20 +352,20 @@ jobs:
       - run: |
           sudo chmod -R a+rX ./ak-platform-e2e/coverage
           make test-e2e-convert
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
           flags: rs-e2e-${{ matrix.ubuntu_version }}-${{ matrix.authentik_version }}
           files: ${{ github.workspace }}/cache/llvm-cov-target.json
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
           flags: rs-e2e-${{ matrix.ubuntu_version }}-${{ matrix.authentik_version }}
           files: ${{ github.workspace }}/cache/llvm-cov-target.json
           report_type: test_results
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         if: ${{ always() }}
         with:
           use_oidc: true
