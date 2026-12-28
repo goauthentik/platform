@@ -30,6 +30,7 @@ pub mod shared;
 pub mod storage;
 pub mod string;
 pub mod tui;
+pub mod version;
 
 /// Rust ignores SIGPIPE, so printing to a closed pipe (`ak ... | head`) panics.
 ///

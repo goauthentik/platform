@@ -2,18 +2,17 @@
 
 use std::time::{Duration, Instant};
 
-use ak_platform::{
+use semver::Version;
+use sha2::{Digest as _, Sha512};
+use tokio::sync::Mutex;
+
+use crate::{
     generated::ping::ping_client::PingClient,
     grpc::grpc_endpoint,
     http::ReqwestResponseError as _,
     paths::{SysdSocketID, sysd_socket_path},
     string::PlatformString,
 };
-use semver::Version;
-use sha2::{Digest as _, Sha512};
-use tokio::sync::Mutex;
-
-use crate::Agent;
 
 const VERSION_URL: &str = "https://version.goauthentik.io/versions/platform/latest.json";
 const ANALYTICS_URL: &str = "https://goauthentik.io/api/event";
@@ -52,15 +51,9 @@ pub struct Versions {
     pub update: Option<StableVersion>,
 }
 
-pub async fn versions(agent: &Agent) -> Versions {
+pub async fn versions(update_check: bool) -> Versions {
     let sysd = ping_component(sysd_socket_path(SysdSocketID::Default)).await;
-    let update = if agent
-        .settings()
-        .await
-        .telemetry
-        .update_check
-        .unwrap_or(true)
-    {
+    let update = if update_check {
         latest_version().await
     } else {
         None
@@ -87,7 +80,7 @@ async fn latest_version() -> Option<StableVersion> {
         return v.clone();
     }
     let fetched = async {
-        let info: VersionInfo = ak_platform::http::client_builder()
+        let info: VersionInfo = crate::http::client_builder()
             .build()?
             .get(VERSION_URL)
             .send()
@@ -114,7 +107,7 @@ fn is_newer(upstream: &str, local: &str) -> bool {
 }
 
 /// Anonymous startup ping, same shape as authentik's `disable_startup_analytics` one.
-pub async fn send_startup_analytics() {
+pub async fn send_startup_analytics(product: Option<&str>) {
     if cfg!(debug_assertions)
         || cfg!(test)
         || std::env::var_os("CI").is_some()
@@ -122,21 +115,29 @@ pub async fn send_startup_analytics() {
     {
         return;
     }
-    let Ok(client) = ak_platform::http::client_builder().build() else {
+    let Ok(client) = crate::http::client_builder().build() else {
         return;
     };
     let install_id = hex::encode(Sha512::digest(
         gethostname::gethostname().to_string_lossy().as_bytes(),
     ));
+    let platform = match product {
+        Some(prod) => format!("{prod}:{}:{}", std::env::consts::OS, std::env::consts::ARCH),
+        None => format!("{}:{}", std::env::consts::OS, std::env::consts::ARCH),
+    };
     let _ = client
         .post(ANALYTICS_URL)
         .header(reqwest::header::USER_AGENT, &install_id[..16])
-        .header(reqwest::header::HeaderName::from_static("x-authentik-product"), "platform")
+        .header(
+            reqwest::header::HeaderName::from_static("x-authentik-product"),
+            "platform",
+        )
+        .timeout(Duration::from_secs(5))
         .json(&serde_json::json!({
             "domain": "authentik",
             "name": "pageview",
             "referrer": ak_meta::full_version(),
-            "url": format!("http://localhost/platform?&utm_medium={}:{}", std::env::consts::OS, std::env::consts::ARCH),
+            "url": format!("http://localhost/platform?&utm_medium={platform}"),
         }))
         .send()
         .await;
@@ -157,7 +158,7 @@ mod tests {
     }
 }
 
-async fn ping_component(p: PlatformString) -> ComponentVersion {
+pub async fn ping_component(p: PlatformString) -> ComponentVersion {
     let channel = match grpc_endpoint(p.for_current()).await {
         Ok(c) => c,
         Err(e) => {

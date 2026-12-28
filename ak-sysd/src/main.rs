@@ -3,6 +3,7 @@ use ak_platform::{
     log::{LevelFilter, LogBuilder, set_log_level},
     paths::sysd_config_file,
     string::PlatformString,
+    version::send_startup_analytics,
 };
 use clap::{Parser, Subcommand};
 use clap_complete::Shell;
@@ -118,6 +119,7 @@ pub async fn main() -> Result<()> {
 
     match cli.command {
         Commands::Agent => {
+            tokio::spawn(send_startup_analytics(Some("ak-sysd")));
             runner::run(cli.config).await?;
         }
         Commands::Domains(DomainsCommands::Join {

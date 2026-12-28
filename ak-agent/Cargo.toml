@@ -22,7 +22,6 @@ authentik-client = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
 eyre = { workspace = true }
-gethostname = { workspace = true }
 hex = { workspace = true }
 jsonwebtoken = { workspace = true }
 p256 = { workspace = true, features = ["jwk"] }
@@ -31,7 +30,6 @@ pbjson-types = { workspace = true }
 reqwest = { workspace = true }
 reqwest-middleware = { workspace = true }
 schemars = { workspace = true }
-semver = "1"
 sentry = { workspace = true }
 sentry-tower = { workspace = true, features = ["http"] }
 serde = { workspace = true }
