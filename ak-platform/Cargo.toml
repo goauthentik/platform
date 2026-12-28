@@ -32,6 +32,10 @@ tonic-prost = { workspace = true }
 tower = { workspace = true }
 dirs-next = "2.0.0"
 eyre = { workspace = true }
+gethostname = { workspace = true }
+hex = { workspace = true }
+semver = "1"
+sha2 = { workspace = true }
 oauth2 = { workspace = true }
 ssh-agent-lib = { workspace = true }
 bytes = "1.11.1"

@@ -3,9 +3,11 @@ use ak_agent::{
     agent::ProfileView,
     config::{Settings, SettingsView},
     ssh::status::{SshConfig, SshStatusResponse},
+};
+use ak_platform::{
+    client::domain::{self, Domain},
     version::Versions,
 };
-use ak_platform::client::domain::{self, Domain};
 use ak_platform_authz::AuthRecord;
 use authentik_client::models::SessionUser;
 use tauri::{AppHandle, Emitter as _, State};
@@ -130,7 +132,13 @@ pub(crate) async fn get_ssh_status(state: State<'_, Agent>) -> Result<SshStatusR
 
 #[tauri::command]
 pub(crate) async fn get_versions(state: State<'_, Agent>) -> Result<Versions> {
-    Ok(ak_agent::version::versions(&state).await)
+    let update_check = state
+        .settings()
+        .await
+        .telemetry
+        .update_check
+        .unwrap_or(true);
+    Ok(ak_platform::version::versions(update_check).await)
 }
 
 #[tauri::command]

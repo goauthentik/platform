@@ -73,7 +73,7 @@ pub fn start_tauri(guard: &ClientInitGuard) -> Result<()> {
             // Before the agent, whose events update the tray menu.
             setup::setup_tray(app)?;
             setup::setup_agent(app, agent);
-            tauri::async_runtime::spawn(ak_agent::version::send_startup_analytics());
+            tauri::async_runtime::spawn(ak_platform::version::send_startup_analytics(None));
 
             #[cfg(target_os = "macos")]
             ui::macos::setup_app(app)?;

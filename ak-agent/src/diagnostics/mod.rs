@@ -16,13 +16,14 @@ use ak_platform::{
         AgentSocketID, SysdSocketID, agent_socket_path, sysd_config_file, sysd_socket_path,
         sysd_state_file, xdg_config_path,
     },
+    version::{ComponentVersion, ping_component},
 };
 use chrono::{DateTime, Utc};
 use eyre::{OptionExt as _, Result, bail};
 use serde::Serialize;
 use tokio::process::Command;
 
-use crate::{Agent, config::DpopKeyBackend, dpop::thumbprint, version::ComponentVersion};
+use crate::{Agent, config::DpopKeyBackend, dpop::thumbprint};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -215,7 +216,7 @@ impl Report {
         let mut checks = Vec::new();
 
         let sysd = SysdInfo {
-            version: crate::version::versions(agent).await.sysd,
+            version: ping_component(sysd_socket_path(SysdSocketID::Default)).await,
             capabilities: capabilities().await,
         };
         checks.push(match &sysd.version.error {
