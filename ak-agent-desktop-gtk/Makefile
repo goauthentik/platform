@@ -14,7 +14,7 @@ dev:
 build:
 ifeq ($(CI),true)
 	sudo apt-get update
-	sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libtss2-dev
+	sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libdbus-1-dev libtss2-dev
 endif
 	mkdir -p "${TOP}/bin/${TARGET}"
 	mkdir -p "${TOP}/cache/shared"
@@ -28,6 +28,6 @@ endif
 test:
 ifeq ($(CI),true)
 	sudo apt-get update
-	sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libtss2-dev
+	sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libdbus-1-dev libtss2-dev
 endif
 	$(call cargo_test,ak-agent-desktop-gtk)

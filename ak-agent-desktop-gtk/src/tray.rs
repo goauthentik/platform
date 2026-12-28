@@ -130,7 +130,9 @@ impl Tray {
         let cell = Arc::clone(&tray.handle);
         let agent = tray.agent.clone();
         Bg::handle().spawn(async move {
-            match icon.spawn().await {
+            // ak-sysd may start the agent before the desktop's tray; the icon shows up once it's
+            // there.
+            match icon.assume_sni_available(true).spawn().await {
                 Ok(handle) => {
                     let _ = cell.set(handle);
                     Self::update(&agent, &cell).await;
