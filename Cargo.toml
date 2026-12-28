@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "ak-agent",
     "ak-agent-desktop/src-tauri",
+    "ak-agent-desktop-gtk",
     "ak-agent-desktop-macos",
     "ak-agent-desktop-winui",
     "ak-api-cli",
@@ -181,6 +182,7 @@ hardware-enclave = { git = "https://github.com/BeryJu/hardware-enclave", branch 
 authentik-client = { git = "https://github.com/goauthentik/client-rust", rev = "79bf902ff2d87e0b9359869d112c344553c512fd", version = "2027.2.0-rc1", default-features = false, features = [
     "rustls",
 ] }
+adw = { package = "libadwaita", version = "0.9" }
 base64 = "0.23.0"
 chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.6.1", features = ["derive", "env"] }
@@ -192,6 +194,8 @@ dtor = "1.0.5"
 erased-serde = "0.4.10"
 eyre = "= 0.6.14"
 gethostname = "1.1.0"
+glib-build-tools = "0.22"
+gtk = { package = "gtk4", version = "0.11" }
 hex = "0.4"
 http = "1.4.2"
 httptest = "0.16"

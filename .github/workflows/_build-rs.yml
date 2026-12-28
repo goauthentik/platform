@@ -27,7 +27,7 @@ jobs:
       matrix:
         target:
           - ak-agent
-          - ak-agent-desktop
+          - ak-agent-desktop-gtk
           - ak-agent-desktop-macos
           - ak-agent-desktop-winui
           - ak-browser-support
@@ -52,10 +52,10 @@ jobs:
             platform: macos-26
           - target: ak-platform-authz-polkit
             platform: windows-2025
-          # the SwiftUI and WinUI apps replace the Tauri one on macos and windows
-          - target: ak-agent-desktop
+          # one desktop app per platform: GTK, SwiftUI and WinUI
+          - target: ak-agent-desktop-gtk
             platform: macos-26
-          - target: ak-agent-desktop
+          - target: ak-agent-desktop-gtk
             platform: windows-2025
           - target: ak-agent-desktop-macos
             platform: ubuntu-26.04
@@ -116,20 +116,11 @@ jobs:
           # matches ubuntu-26.04-arm and -e2e caches, which it can't use.
           restore-keys: |
             rs-build-${{ matrix.platform }}${{ inputs.artifact_suffix }}-lock-
-      # ak-agent-desktop needs webkit2gtk and builds directly on the runner.
+      # ak-agent-desktop-gtk needs a newer GTK than the builder's EL 9 has, so it builds
+      # directly on the runner.
       - name: Build builder image
-        if: startsWith(matrix.platform, 'ubuntu') && matrix.target != 'ak-agent-desktop'
+        if: startsWith(matrix.platform, 'ubuntu') && matrix.target != 'ak-agent-desktop-gtk'
         run: make containers/builder/build
-      - if: ${{ matrix.target == 'ak-agent-desktop' }}
-        uses: pnpm/action-setup@v6.1.1
-        with:
-          run_install: false
-      - if: ${{ matrix.target == 'ak-agent-desktop' }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: "${{ matrix.target }}/package.json"
-          cache: "pnpm"
-          cache-dependency-path: "pnpm-lock.yaml"
       # ubuntu builds run inside the builder container image, which already
       # bakes in the pinned toolchain - only macos/windows need it installed
       # on the runner itself.

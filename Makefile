@@ -13,7 +13,7 @@ API_PROTOS := agent.proto agent_auth.proto agent_cache.proto agent_ctrl.proto pi
 API_GO_MODULE := github.com/goauthentik/platform/api/go
 API_PY_PKG := ${PWD}/api/python/authentik_agent_api
 
-TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent-desktop-macos ak-agent-desktop-winui ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-platform-authz-polkit ak-sysd
+TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent-desktop-gtk ak-agent-desktop-macos ak-agent-desktop-winui ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-platform-authz-polkit ak-sysd
 
 all: clean gen  ## Clean build outputs and regenerate code
 
@@ -92,13 +92,15 @@ api-test:  ## Run the public agent API binding tests
 # lockfile and one cargo invocation cover the repo, but clippy can only build
 # them on Windows -- `make ee/wcp/lint` covers them there.
 ifeq ($(OS),Windows_NT)
-# nss and pam are unix-only, the touchid prompt is macOS-only, the polkit agent Linux-only.
-RS_LINT_EXCLUDE := --exclude ak-nss --exclude ak-pam --exclude ak-platform-authz-macos --exclude ak-platform-authz-polkit
+# nss and pam are unix-only, the touchid prompt is macOS-only, the polkit agent and the GTK app
+# are Linux-only.
+RS_LINT_EXCLUDE := --exclude ak-nss --exclude ak-pam --exclude ak-platform-authz-macos --exclude ak-platform-authz-polkit --exclude ak-agent-desktop-gtk
 else
 RS_LINT_EXCLUDE := --exclude ak-ee-wcp --exclude ak-ee-wcp-browser-host --exclude ak-ee-wcp-e2e
-# pam-bindings only compiles against Linux-PAM, the polkit agent against polkit.
+# pam-bindings only compiles against Linux-PAM, the polkit agent against polkit, the GTK app
+# against GTK 4.
 ifneq ($(PLATFORM),gnu/linux)
-RS_LINT_EXCLUDE += --exclude ak-pam --exclude ak-platform-authz-polkit
+RS_LINT_EXCLUDE += --exclude ak-pam --exclude ak-platform-authz-polkit --exclude ak-agent-desktop-gtk
 endif
 # The touchid prompt is a Swift library, built with the macOS SDK.
 ifneq ($(PLATFORM),darwin)
@@ -281,6 +283,9 @@ ak-agent/%:
 
 ak-agent-desktop/%:
 	"$(MAKE)" -C "${TOP}/ak-agent-desktop" $*
+
+ak-agent-desktop-gtk/%:
+	"$(MAKE)" -C "${TOP}/ak-agent-desktop-gtk" $*
 
 ak-agent-desktop-macos/%:
 	"$(MAKE)" -C "${TOP}/ak-agent-desktop-macos" $*

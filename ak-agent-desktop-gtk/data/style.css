@@ -1,0 +1,29 @@
+/* Only what libadwaita's stock style classes don't cover. */
+
+/* authentik's primary blue, as on the web UI's buttons and links. */
+@define-color accent_bg_color #0066cc;
+@define-color accent_color #0066cc;
+:root { --accent-bg-color: #0066cc; --accent-color: #0066cc; }
+
+/* Status pills; libadwaita has no badge widget. */
+.badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: smaller;
+  font-weight: bold;
+  background: alpha(currentColor, 0.12);
+}
+
+/* Code with a copy button. */
+.code-block {
+  border-radius: 6px;
+  background: alpha(currentColor, 0.06);
+}
+.code-block > scrolledwindow > viewport > label {
+  padding: 8px 12px;
+}
+
+/* Ubuntu's Yaru-patched libadwaita hardcodes its link color instead of using the accent. */
+link, link:hover, link:active, button.link {
+  color: @accent_color;
+}

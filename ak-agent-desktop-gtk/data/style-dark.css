@@ -1,0 +1,3 @@
+/* The web UI's dark theme uses a lighter blue for text on dark surfaces. */
+@define-color accent_color #4fb4f9;
+:root { --accent-color: #4fb4f9; }

@@ -88,8 +88,13 @@ pub const DEBUG: Toggle = Toggle {
 pub const CUSTOM_PROMPT: Toggle = Toggle {
     path: &["experimental", "custom_prompt"],
     label: "authentik prompt (preview)",
-    hint: "Shows the requesting app, its code signature, the command you ran and the processes in \
-           between, with Touch ID built in. Off uses the standard macOS dialog.",
+    hint: if cfg!(target_os = "macos") {
+        "Shows the requesting app, its code signature, the command you ran and the processes in \
+         between, with Touch ID built in. Off uses the standard macOS dialog."
+    } else {
+        "Shows the requesting app, the command you ran and the processes in between. Off uses your \
+         desktop's standard dialog."
+    },
     default: false,
 };
 
