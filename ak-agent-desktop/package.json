@@ -27,8 +27,8 @@
         "@tauri-apps/plugin-opener": "^2",
         "@tauri-apps/plugin-os": "~2.4.0",
         "lit": "^3.3.3",
-        "oxfmt": "^0.83.0",
-        "oxlint": "^1.98.0",
+        "oxfmt": "^0.84.0",
+        "oxlint": "^1.99.0",
         "tauri-plugin-sentry-api": "^0.9.0",
         "typescript": "^7.1.2",
         "vite": "^8.4.6"
