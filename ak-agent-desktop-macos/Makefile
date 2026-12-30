@@ -8,7 +8,9 @@ BIN := ak-agent-desktop
 APP_DIR := ${PWD}/app
 GENERATED := ${APP_DIR}/Generated
 SWIFT_SOURCES := "${APP_DIR}/Package.swift" "${APP_DIR}/Sources"
-SWIFT_BUILD := swift build --package-path "${APP_DIR}" --scratch-path "${TOP}cache/${TARGET}"
+# Swift Build, the default since Xcode 27, links without the SDK's version. macOS then takes the app
+# for one built with the macOS 15 SDK, and draws it in that release's style.
+SWIFT_BUILD := swift build --build-system native --package-path "${APP_DIR}" --scratch-path "${TOP}cache/${TARGET}"
 DEV_APP := ${TOP}bin/${TARGET}/authentik Agent Dev.app
 SKELETON := ${TOP}vpkg/macos/authentik Agent.app
 

@@ -146,6 +146,7 @@ private struct ExpiredSessions: View {
                 Divider()
             }
         }
-        .background(.background)
+        // By default it extends into the safe area, painting over the title bar.
+        .background(.background, ignoresSafeAreaEdges: [])
     }
 }
