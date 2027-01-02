@@ -26,7 +26,7 @@ struct VersionInfo {
     stable: StableVersion,
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StableVersion {
     pub version: String,
@@ -34,7 +34,7 @@ pub struct StableVersion {
     pub changelog_url: String,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ComponentVersion {
     pub version: Option<String>,
@@ -42,7 +42,7 @@ pub struct ComponentVersion {
     pub error: Option<String>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Versions {
     pub agent: String,

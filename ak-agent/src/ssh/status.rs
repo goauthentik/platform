@@ -27,7 +27,7 @@ fn known_hosts_names<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
     names
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SshConfig {
     pub socket_path: String,
@@ -59,7 +59,7 @@ pub async fn config(agent: &Agent) -> Result<SshConfig> {
     })
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone, Debug, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum SshStatus {
     /// `ssh` uses our agent for any host.
@@ -71,7 +71,7 @@ pub enum SshStatus {
     NotRunning,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SshStatusResponse {
     pub status: SshStatus,

@@ -42,9 +42,9 @@
       <Directory Id="ak_ProgramDataRoot" Name="$(var.Manufacturer)">
       </Directory>
     </StandardDirectory>
-    <!-- ak-agent-desktop.exe and ak_browser.exe are both Tauri apps, so they
-         render through the machine's Evergreen WebView2 runtime and there is
-         nothing to fall back to when it is absent. Windows 11 ships it as part
+    <!-- ak_browser.exe is a Tauri app, so it renders through the machine's
+         Evergreen WebView2 runtime and there is nothing to fall back to when it
+         is absent. Windows 11 ships it as part
          of the OS and most Windows 10 devices picked it up through Windows
          Update, but neither is a guarantee (LTSC, Server and imaged machines
          turn up without it), so detect it and install it when it is
@@ -137,8 +137,11 @@
         <util:EventSource Log="authentik"
                           Name="authentik User Service"
                           EventMessageFile="[#ak_agent]"/>
+        <!-- Installed under the name the Tauri app had, which sysd's agent
+             starter and upgrades rely on. -->
         <File Id="ak_agent"
-              Source="$(env.ROOT)/bin/agent-desktop/ak-agent-desktop.exe"
+              Name="ak-agent-desktop.exe"
+              Source="$(env.ROOT)/bin/agent-desktop-winui/ak-agent-desktop-winui.exe"
               KeyPath="true" />
         <!-- io.goauthentik.platform:// deep links, so the dashboard can open the app. -->
         <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\io.goauthentik.platform">
@@ -232,6 +235,17 @@
       </Component>
     </DirectoryRef>
 
+    <!-- The Windows App Runtime, which the agent loads from its own directory.
+         MSI validation (ICE03) doesn't know the language IDs of the excluded
+         translations; the built-in XAML strings fall back to another one. -->
+    <ComponentGroup Id="agent_runtime" Directory="agent">
+      <Files Include="$(env.ROOT)/bin/agent-desktop-winui/runtime/**">
+        <Exclude Files="$(env.ROOT)/bin/agent-desktop-winui/runtime/gd-gb/**" />
+        <Exclude Files="$(env.ROOT)/bin/agent-desktop-winui/runtime/mi-NZ/**" />
+        <Exclude Files="$(env.ROOT)/bin/agent-desktop-winui/runtime/ug-CN/**" />
+      </Files>
+    </ComponentGroup>
+
     <Feature Id="root"
              Title="authentik Platform Agent"
              Level="1"
@@ -244,6 +258,7 @@
                Description="System and User agents, required.">
         <ComponentRef Id="sysd" />
         <ComponentRef Id="agent" />
+        <ComponentGroupRef Id="agent_runtime" />
         <MergeRef Id="VCRedistCRT" />
       </Feature>
       <Feature Id="cli"

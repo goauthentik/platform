@@ -6,5 +6,6 @@ pub mod grpc;
 pub mod handoff;
 pub mod ssh;
 pub mod token;
+pub mod ui;
 
 pub use agent::Agent;

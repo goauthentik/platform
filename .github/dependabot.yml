@@ -19,6 +19,10 @@ updates:
           - windows
           - windows-core
           - webview2-com
+      windows-reactor:
+        patterns:
+          - windows-reactor
+          - windows-reactor-setup
       tauri:
         patterns:
           - tauri
