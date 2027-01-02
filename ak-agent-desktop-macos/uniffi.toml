@@ -1,0 +1,5 @@
+[bindings.swift]
+module_name = "AgentCore"
+ffi_module_name = "AgentCoreFFI"
+ffi_module_filename = "module"
+generate_immutable_records = true

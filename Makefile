@@ -13,7 +13,7 @@ API_PROTOS := agent.proto agent_auth.proto agent_cache.proto agent_ctrl.proto pi
 API_GO_MODULE := github.com/goauthentik/platform/api/go
 API_PY_PKG := ${PWD}/api/python/authentik_agent_api
 
-TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent-desktop-winui ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-platform-authz-polkit ak-sysd
+TARGETS := ak-pam ak-nss ak-browser-support ak-cli ak-agent-desktop ak-agent-desktop-macos ak-agent-desktop-winui ak-agent browser-ext ee/psso ee/wcp vpkg/macos vpkg/windows vpkg/linux containers/selenium containers/test containers/e2e containers/ssh ak-platform ak-platform-authz-polkit ak-sysd
 
 all: clean gen  ## Clean build outputs and regenerate code
 
@@ -281,6 +281,9 @@ ak-agent/%:
 
 ak-agent-desktop/%:
 	"$(MAKE)" -C "${TOP}/ak-agent-desktop" $*
+
+ak-agent-desktop-macos/%:
+	"$(MAKE)" -C "${TOP}/ak-agent-desktop-macos" $*
 
 ak-agent-desktop-winui/%:
 	"$(MAKE)" -C "${TOP}/ak-agent-desktop-winui" $*

@@ -293,6 +293,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ak-agent-desktop-macos"
+version = "0.83.0"
+dependencies = [
+ "ak-agent",
+ "ak-meta",
+ "ak-platform",
+ "ak-platform-authz",
+ "eyre",
+ "sentry",
+ "serde_json",
+ "thiserror 2.0.27",
+ "tokio",
+ "tracing",
+ "uniffi",
+ "url",
+]
+
+[[package]]
 name = "ak-agent-desktop-winui"
 version = "0.83.0"
 dependencies = [

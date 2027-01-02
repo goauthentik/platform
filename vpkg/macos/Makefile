@@ -18,7 +18,7 @@ bump:
 .PHONY: local
 local:
 	$(MAKE) -C "${TOP}" RUST_BUILD_FLAGS="-C debug-assertions" -j \
-		ak-agent-desktop/build \
+		ak-agent-desktop-macos/build \
 		ak-sysd/build \
 		ee/psso/build \
 		ak-browser-support/build \
@@ -33,7 +33,7 @@ build-app:
 	mkdir -p "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}/Contents/Resources"
 	chmod +x "${TOP}/bin/cli/ak"
 	chmod +x "${TOP}/bin/sysd/ak-sysd"
-	chmod +x "${TOP}/bin/agent-desktop/ak-agent-desktop"
+	chmod +x "${TOP}/bin/agent-desktop-macos/ak-agent-desktop"
 	chmod +x "${TOP}/bin/browser_support/ak-browser-support"
 	"${TOP}/hack/completions.sh" \
 		"${TOP}/bin/sysd/ak-sysd" \
@@ -51,7 +51,7 @@ endif
 ifneq (${MACOS_SIGN_CERT}, -)
 	cp "$(shell grep -Rl io.goauthentik.platform.agent ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles)" "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}/Contents/embedded.provisionprofile"
 endif
-	cp "${TOP}/bin/agent-desktop/ak-agent-desktop" "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}/Contents/MacOS/"
+	cp "${TOP}/bin/agent-desktop-macos/ak-agent-desktop" "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}/Contents/MacOS/"
 	cp "${TOP}/bin/cli/ak" "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}/Contents/MacOS/"
 	cp "${TOP}/bin/sysd/ak-sysd" "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}/Contents/MacOS/"
 	cp "${TOP}/bin/browser_support/ak-browser-support" "${TOP}/bin/${TARGET}/${MACOS_APP_NAME}/Contents/MacOS/ak-browser-support"

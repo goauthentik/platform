@@ -153,9 +153,17 @@ AK_CUSTOM_PROMPT=1 AK_POLKIT_AGENT=<target dir>/debug/ak-platform-authz-polkit \
 
 #### `ak-agent-desktop/%`
 
-Desktop/systray app (`ak-agent-desktop`), built with Tauri (Rust + TypeScript). Shipped on macOS and Linux; Windows uses `ak-agent-desktop-winui`.
+Desktop/systray app (`ak-agent-desktop`), built with Tauri (Rust + TypeScript). Shipped on Linux; macOS uses `ak-agent-desktop-macos` and Windows `ak-agent-desktop-winui`.
 
 Requirements: Rust toolchain, Node.js ≥ 24 and pnpm. On Linux, `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, and `patchelf`.
+
+#### `ak-agent-desktop-macos/%`
+
+Desktop/menu bar app for macOS 15 and later, built in Swift with SwiftUI. **macOS only**. The agent itself runs in the app's process: this crate links it into a static library, with uniffi Swift bindings generated into `app/Generated/` (not checked in).
+
+`build` puts the executable in `bin/agent-desktop-macos/`, and `vpkg/macos` bundles it as `ak-agent-desktop`. `dev` runs a debug build from a bundle of its own, `authentik Agent Dev.app`, with a separate configuration. Run `lint-fix` to format the Swift sources.
+
+Requirements: Rust toolchain and Xcode 26 or later.
 
 #### `ak-agent-desktop-winui/%`
 
@@ -201,9 +209,9 @@ Requirements: Rust toolchain (`x86_64-pc-windows-msvc`), MSVC build tools, CMake
 
 #### `vpkg/macos/%`
 
-macOS installer package (`authentik Agent Installer.pkg`). Assembles pre-built binaries (ak-agent-desktop, ak-sysd, ak-cli, ak-browser-support, PSSO.appex) into an app bundle, signs it, and produces a distributable `.pkg`. **macOS only**.
+macOS installer package (`authentik Agent Installer.pkg`). Assembles pre-built binaries (ak-agent-desktop-macos, ak-sysd, ak-cli, ak-browser-support, PSSO.appex) into an app bundle, signs it, and produces a distributable `.pkg`. **macOS only**.
 
-Requirements: Pre-built outputs from `ak-agent-desktop/build`, `ak-sysd/build`, `ak-cli/build`, `ak-browser-support/build`, and `ee/psso/build` (`make vpkg/macos/local` builds them all). Apple code-signing certificate and provisioning profile in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`. macOS built-in tools: `codesign`, `pkgbuild`, `productbuild`.
+Requirements: Pre-built outputs from `ak-agent-desktop-macos/build`, `ak-sysd/build`, `ak-cli/build`, `ak-browser-support/build`, and `ee/psso/build` (`make vpkg/macos/local` builds them all). Apple code-signing certificate and provisioning profile in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`. macOS built-in tools: `codesign`, `pkgbuild`, `productbuild`.
 
 #### `vpkg/windows/%`
 

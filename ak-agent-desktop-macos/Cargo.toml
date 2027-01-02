@@ -1,0 +1,39 @@
+[package]
+name = "ak-agent-desktop-macos"
+description = "authentik Agent for the SwiftUI desktop app on macOS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+# The static library is linked into the Swift app.
+crate-type = ["lib", "staticlib"]
+
+[[bin]]
+name = "ak-agent-desktop-macos-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["dep:uniffi", "uniffi/cli"]
+
+[dependencies]
+uniffi = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ak-agent = { workspace = true }
+ak-meta = { workspace = true }
+ak-platform = { workspace = true }
+ak-platform-authz = { workspace = true }
+eyre = { workspace = true }
+sentry = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uniffi = { workspace = true }
+url = { workspace = true }
