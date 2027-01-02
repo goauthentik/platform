@@ -1,0 +1,33 @@
+[package]
+name = "ak-agent-desktop-gtk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "authentik Agent desktop app for Linux, built with GTK 4 and libadwaita"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ak-agent-desktop-gtk"
+path = "src/main.rs"
+
+[build-dependencies]
+glib-build-tools = { workspace = true }
+
+[dependencies]
+ak-agent = { workspace = true }
+ak-meta = { workspace = true }
+ak-platform = { workspace = true }
+ak-platform-authz = { workspace = true }
+adw = { workspace = true, features = ["v1_5"] }
+async-channel = "2"
+eyre = { workspace = true }
+gtk = { workspace = true, features = ["v4_14"] }
+ksni = "0.3"
+reqwest = { workspace = true }
+sentry = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }

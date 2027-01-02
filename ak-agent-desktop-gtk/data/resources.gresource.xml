@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/goauthentik/platform/Agent">
+    <file>style.css</file>
+    <file>style-dark.css</file>
+    <file>icons/scalable/apps/ak-logo.svg</file>
+    <file>tray.png</file>
+    <file>icons/scalable/actions/ak-ai-agent-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-checkmark-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-close-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-copy-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-debug-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-enterprise-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-key-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-security-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-settings-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-user-symbolic.svg</file>
+    <file>icons/scalable/actions/ak-warning-symbolic.svg</file>
+  </gresource>
+</gresources>

@@ -139,7 +139,7 @@ Requirements: Rust toolchain.
 
 #### `ak-platform-authz-polkit/%`
 
-authentik's own authorization prompt for Linux (`ak-platform-authz-polkit`), built in Rust with GTK 4 and libadwaita. **Linux only** (ubuntu-26.04, ubuntu-26.04-arm). Ships with `ak-agent` and `ak-agent-desktop`, which start it for each prompt when `experimental.custom_prompt` is on. It registers with polkit for the agent's process only, so the desktop's own dialog stays in charge of everything else, and is used instead if the prompt can't start.
+authentik's own authorization prompt for Linux (`ak-platform-authz-polkit`), built in Rust with GTK 4 and libadwaita. **Linux only** (ubuntu-26.04, ubuntu-26.04-arm). Ships with `ak-agent` and `ak-agent-desktop-gtk`, which start it for each prompt when `experimental.custom_prompt` is on. It registers with polkit for the agent's process only, so the desktop's own dialog stays in charge of everything else, and is used instead if the prompt can't start.
 
 Requirements: Rust toolchain, `libgtk-4-dev`, `libadwaita-1-dev` (1.4), `libpolkit-agent-1-dev`.
 
@@ -153,9 +153,15 @@ AK_CUSTOM_PROMPT=1 AK_POLKIT_AGENT=<target dir>/debug/ak-platform-authz-polkit \
 
 #### `ak-agent-desktop/%`
 
-Desktop/systray app (`ak-agent-desktop`), built with Tauri (Rust + TypeScript). Shipped on Linux; macOS uses `ak-agent-desktop-macos` and Windows `ak-agent-desktop-winui`.
+Desktop/systray app (`ak-agent-desktop`), built with Tauri (Rust + TypeScript). No longer shipped: Linux uses `ak-agent-desktop-gtk`, macOS `ak-agent-desktop-macos` and Windows `ak-agent-desktop-winui`. Its icons are still used by the packages.
 
 Requirements: Rust toolchain, Node.js ≥ 24 and pnpm. On Linux, `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, and `patchelf`.
+
+#### `ak-agent-desktop-gtk/%`
+
+Desktop/tray app for Linux, built in Rust with GTK 4 and libadwaita. **Linux only** (ubuntu-26.04, ubuntu-26.04-arm). The `authentik-agent-desktop` package installs it as `ak-agent-desktop`. When `ak-sysd` starts it at login it stays in the tray; starting it again opens the window. GNOME only shows the tray icon with the AppIndicator extension.
+
+Requirements: Rust toolchain, `libgtk-4-dev` (4.14), `libadwaita-1-dev` (1.5), `libdbus-1-dev`, and `libtss2-dev`.
 
 #### `ak-agent-desktop-macos/%`
 
@@ -223,7 +229,7 @@ Requirements: Pre-built outputs from `ak-agent-desktop-winui/build`, `ak-sysd/bu
 
 Linux DEB, RPM and Arch Linux packages, produced via `nfpm`. **Linux only** (ubuntu-26.04, ubuntu-26.04-arm).
 
-Requirements: Pre-built outputs from `ak-cli/build`, `ak-sysd/build`, `ak-agent/build`, `ak-agent-desktop/build`, `ak-browser-support/build`, `ak-nss/build`, and `ak-pam/build`. `nfpm` on `PATH`. Packages produced: `authentik-cli`, `authentik-sysd`, `authentik-agent`, `authentik-agent-desktop`, `libnss-authentik`, `libpam-authentik`.
+Requirements: Pre-built outputs from `ak-cli/build`, `ak-sysd/build`, `ak-agent/build`, `ak-agent-desktop-gtk/build`, `ak-browser-support/build`, `ak-nss/build`, `ak-pam/build`, and `ak-platform-authz-polkit/build`. `nfpm` on `PATH`. Packages produced: `authentik-cli`, `authentik-sysd`, `authentik-agent`, `authentik-agent-desktop`, `libnss-authentik`, `libpam-authentik`.
 
 #### `containers/builder/%`
 

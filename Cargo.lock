@@ -293,6 +293,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ak-agent-desktop-gtk"
+version = "0.83.0"
+dependencies = [
+ "ak-agent",
+ "ak-meta",
+ "ak-platform",
+ "ak-platform-authz",
+ "async-channel",
+ "eyre",
+ "glib-build-tools",
+ "gtk4",
+ "ksni",
+ "libadwaita",
+ "reqwest",
+ "sentry",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "ak-agent-desktop-macos"
 version = "0.83.0"
 dependencies = [
@@ -5689,6 +5710,21 @@ checksum = "07293a4e297ac234359b510362495713f75ea345d5307140414f20c69ffeb087"
 dependencies = [
  "bitflags 2.13.2",
  "libc",
+]
+
+[[package]]
+name = "ksni"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a8d7f1e0780c380123b30566c46f273a42612eb54b607724ed99a6f7dedb332"
+dependencies = [
+ "arc-swap",
+ "crossbeam-queue",
+ "futures-util",
+ "pastey",
+ "serde",
+ "tokio",
+ "zbus 5.19.2",
 ]
 
 [[package]]

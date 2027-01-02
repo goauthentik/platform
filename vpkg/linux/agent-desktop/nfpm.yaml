@@ -12,7 +12,7 @@ license: "MIT"
 conflicts:
   - authentik-agent
 contents:
-  - src: ../../bin/agent-desktop/ak-agent-desktop
+  - src: ../../bin/agent-desktop-gtk/ak-agent-desktop-gtk
     dst: /usr/bin/ak-agent-desktop
   - src: ./agent/usr/share/polkit-1/actions/io.goauthentik.platform.policy
     dst: /usr/share/polkit-1/actions/io.goauthentik.platform.policy
@@ -23,8 +23,8 @@ contents:
     dst: /usr/share/applications/io.goauthentik.platform.Prompt.desktop
   - src: ../../ak-agent-desktop/src-tauri/icons/128x128.png
     dst: /usr/share/icons/hicolor/128x128/apps/io.goauthentik.platform.Prompt.png
-  - src: ./agent-desktop/usr/share/applications/authentik-agent-desktop.desktop
-    dst: /usr/share/applications/authentik-agent-desktop.desktop
+  - src: ../../ak-agent-desktop-gtk/data/io.goauthentik.platform.Agent.desktop
+    dst: /usr/share/applications/io.goauthentik.platform.Agent.desktop
   - src: ../../ak-agent-desktop/src-tauri/icons/32x32.png
     dst: /usr/share/icons/hicolor/32x32/apps/authentik-agent-desktop.png
   - src: ../../ak-agent-desktop/src-tauri/icons/128x128.png
@@ -41,12 +41,9 @@ contents:
 overrides:
   deb:
     depends:
-      - "libwebkit2gtk-4.1-0"
-      - "libgtk-3-0"
-      - "libappindicator3-1"
+      - "libgtk-4-1 (>= 4.14)"
+      - "libadwaita-1-0 (>= 1.5)"
       # authentik's own prompt, see ak-platform-authz-polkit
-      - "libgtk-4-1"
-      - "libadwaita-1-0 (>= 1.4)"
       - "libpolkit-agent-1-0"
       # TPM 2.0 libraries for hardware-backed DPoP keys (`t64` names from Debian 13 / Ubuntu 24.04)
       - "libtss2-esys-3.0.2-0t64 | libtss2-esys-3.0.2-0"
@@ -55,12 +52,9 @@ overrides:
       - "libtss2-sys1t64 | libtss2-sys1"
   rpm:
     depends:
-      - "webkit2gtk4.1"
-      - "gtk3"
-      - "libappindicator-gtk3"
+      - "gtk4 >= 4.14"
+      - "libadwaita >= 1.5"
       # authentik's own prompt, see ak-platform-authz-polkit
-      - "gtk4"
-      - "libadwaita >= 1.4"
       - "polkit-libs"
       # TPM 2.0 libraries for hardware-backed DPoP keys
       - "tpm2-tss"
@@ -71,12 +65,9 @@ overrides:
       postremove: ./agent/_rpm/postrm.sh
   archlinux:
     depends:
-      - "webkit2gtk-4.1"
-      - "gtk3"
-      - "libappindicator"
-      # authentik's own prompt, see ak-platform-authz-polkit
       - "gtk4"
       - "libadwaita"
+      # authentik's own prompt, see ak-platform-authz-polkit
       - "polkit"
       # TPM 2.0 libraries for hardware-backed DPoP keys
       - "tpm2-tss"
